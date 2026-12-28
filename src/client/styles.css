@@ -6305,3 +6305,217 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
 :root[data-topbar-light="true"] .doc-page-head .wp-logotype .wp-mark .bar { fill: #111318; }
 :root[data-topbar-light="true"] .topbar .wp-logotype,
 :root[data-topbar-light="true"] .doc-page-head .wp-logotype { color: var(--th-topbar-text, #111318); }
+
+/* ---- Mobile Multi-Workspace Switcher (Slack-style opaque drawer & topbar trigger) ---- */
+.ws-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 210px;
+  padding: 4px 10px 4px 5px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--brand-white);
+  font: inherit;
+  font-size: 13px;
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.ws-trigger:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.ws-trigger-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-trigger-chevron {
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+
+.ws-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: #ffffff;
+  font-family: var(--display);
+  font-weight: var(--fw-bold);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.ws-avatar-sm {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  font-size: 10px;
+}
+.ws-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ws-dialog {
+  width: min(460px, 100%);
+  background: var(--card, #ffffff);
+  color: var(--ink, #111318);
+  opacity: 1;
+}
+.ws-body {
+  display: grid;
+  gap: 14px;
+}
+.ws-subtitle {
+  margin: 0;
+  font-size: 13px;
+}
+.ws-list {
+  display: grid;
+  gap: 8px;
+}
+.ws-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line, #e4e4e7);
+  border-radius: 8px;
+  background: var(--card, #ffffff);
+  padding: 4px 6px 4px 4px;
+}
+.ws-row-active {
+  border-color: var(--brand-yellow, #f43f5e);
+  background: var(--paper, #fafafa);
+}
+.ws-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink, #111318);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.ws-row-main:hover {
+  background: var(--paper-2, #e4e4e7);
+}
+.ws-row-meta {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.ws-row-name {
+  font-size: 14px;
+  font-weight: var(--fw-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-row-host {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-soft, #52525b);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-active-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--brand-yellow, #f43f5e);
+  flex-shrink: 0;
+}
+.ws-row-remove {
+  flex-shrink: 0;
+  color: var(--ink-soft, #52525b);
+  font-size: 18px;
+  line-height: 1;
+  width: 30px;
+  height: 30px;
+}
+.ws-row-remove:hover {
+  color: var(--danger, #a3261e);
+}
+.ws-add-toggle {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px dashed var(--line-strong, #71717a);
+  border-radius: 8px;
+  background: var(--paper, #fafafa);
+  color: var(--ink, #111318);
+  font: inherit;
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+.ws-add-toggle:hover {
+  border-color: var(--brand-yellow, #f43f5e);
+  color: var(--brand-yellow, #f43f5e);
+}
+.ws-add-form {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line, #e4e4e7);
+  border-radius: 8px;
+  background: var(--paper, #fafafa);
+}
+.ws-add-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ws-saved-block {
+  display: grid;
+  gap: 8px;
+}
+.server-switch-wrap {
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
+}
+.ws-saved-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.ws-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 5px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong, #71717a);
+  background: var(--paper, #fafafa);
+  color: var(--ink, #111318);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+.ws-chip:hover {
+  border-color: var(--brand-yellow, #f43f5e);
+}
+
+@media (max-width: 800px) {
+  .ws-trigger {
+    max-width: 160px;
+  }
+}

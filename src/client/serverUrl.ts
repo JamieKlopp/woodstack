@@ -1,23 +1,25 @@
 /**
- * Where the Waypoint server lives, and how the native apps authenticate with it.
+ * Where the Woodstack server lives, and how the native apps authenticate with it.
  *
- * In a normal browser the client is served by the Waypoint server itself, so every URL stays relative
+ * In a normal browser the client is served by the Woodstack server itself, so every URL stays relative
  * (href()) and the session cookie does the work. Nothing here changes that.
  *
  * Inside the native iOS/Android shells the client is bundled into the app and loaded from
- * capacitor://localhost (iOS) or https://localhost (Android). Requests therefore go to the server
- * address the user entered on first launch, and authenticate with a Bearer session token, because
- * cookies set by a remote server are not reliably kept for those cross-origin WebView origins.
+ * capacitor://localhost (iOS) or https://localhost (Android). Requests therefore go to the active
+ * server address, and authenticate with a per-workspace Bearer session token, because cookies set by
+ * a remote server are not reliably kept for those cross-origin WebView origins.
  */
 
 export const SERVER_URL_KEY = 'waypoint.serverUrl'
 export const SESSION_TOKEN_KEY = 'waypoint.sessionToken'
+export const WORKSPACE_TOKENS_KEY = 'woodstack.workspaceTokens'
 
 type Listener = () => void
 
 let nativeOverride: boolean | null = null
 let serverUrl = ''
 let sessionToken = ''
+let workspaceTokens: Record<string, string> = {}
 let loaded = false
 const listeners = new Set<Listener>()
 
@@ -41,12 +43,20 @@ export function setNativeAppForTests(value: boolean | null): void {
   nativeOverride = value
 }
 
+/** Test hook. Resets in-memory server/token state so unit tests start clean. */
+export function resetServerStateForTests(): void {
+  serverUrl = ''
+  sessionToken = ''
+  workspaceTokens = {}
+  loaded = false
+}
+
 export class ServerUrlError extends Error {}
 
 /**
  * Normalizes what a person types into a server address: adds https:// when no scheme is given,
  * drops trailing slashes, query strings, and fragments, and keeps a sub-path if there is one.
- * Returns the address without a trailing slash, e.g. "https://boards.example.com" or "http://10.0.0.5:3000/waypoint".
+ * Returns the address without a trailing slash, e.g. "https://boards.example.com" or "http://10.0.0.5:3000/woodstack".
  */
 export function normalizeServerUrl(input: string): string {
   let value = (input ?? '').trim()
@@ -85,6 +95,16 @@ export function getSessionToken(): string {
   return sessionToken
 }
 
+/** Returns the stored Bearer session token for a specific workspace URL (if any). */
+export function getWorkspaceSessionToken(url: string): string {
+  try {
+    const normalized = normalizeServerUrl(url)
+    return workspaceTokens[normalized] ?? ''
+  } catch {
+    return ''
+  }
+}
+
 export function needsServerSetup(): boolean {
   return isNativeApp() && !serverUrl
 }
@@ -98,7 +118,7 @@ function emit(): void {
   for (const fn of listeners) fn()
 }
 
-async function prefGet(key: string): Promise<string | null> {
+export async function prefGet(key: string): Promise<string | null> {
   if (isNativeApp()) {
     try {
       const { Preferences } = await import('@capacitor/preferences').catch(() => { throw new Error('preferences unavailable') })
@@ -115,7 +135,7 @@ async function prefGet(key: string): Promise<string | null> {
   }
 }
 
-async function prefSet(key: string, value: string | null): Promise<void> {
+export async function prefSet(key: string, value: string | null): Promise<void> {
   if (isNativeApp()) {
     try {
       const { Preferences } = await import('@capacitor/preferences').catch(() => { throw new Error('preferences unavailable') })
@@ -133,11 +153,37 @@ async function prefSet(key: string, value: string | null): Promise<void> {
   }
 }
 
-/** Loads the saved server address and session token. Call once before the app renders. */
+function parseTokenMap(raw: string | null): Record<string, string> {
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const clean: Record<string, string> = {}
+    for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof val !== 'string' || !val) continue
+      try {
+        clean[normalizeServerUrl(key)] = val
+      } catch {
+        /* ignore malformed keys */
+      }
+    }
+    return clean
+  } catch {
+    return {}
+  }
+}
+
+async function persistTokenMap(): Promise<void> {
+  const keys = Object.keys(workspaceTokens)
+  await prefSet(WORKSPACE_TOKENS_KEY, keys.length > 0 ? JSON.stringify(workspaceTokens) : null)
+}
+
+/** Loads the saved server address and per-workspace session tokens. Call once before the app renders. */
 export async function loadServerSettings(): Promise<void> {
   if (loaded) return
   loaded = true
   if (!isNativeApp()) return
+  workspaceTokens = parseTokenMap(await prefGet(WORKSPACE_TOKENS_KEY))
   const saved = await prefGet(SERVER_URL_KEY)
   if (saved) {
     try {
@@ -146,14 +192,31 @@ export async function loadServerSettings(): Promise<void> {
       serverUrl = ''
     }
   }
-  sessionToken = (await prefGet(SESSION_TOKEN_KEY)) ?? ''
+  const legacyToken = (await prefGet(SESSION_TOKEN_KEY)) ?? ''
+  if (serverUrl) {
+    if (workspaceTokens[serverUrl]) {
+      sessionToken = workspaceTokens[serverUrl]
+    } else if (legacyToken) {
+      workspaceTokens[serverUrl] = legacyToken
+      sessionToken = legacyToken
+      await persistTokenMap()
+    } else {
+      sessionToken = ''
+    }
+  } else {
+    sessionToken = ''
+  }
 }
 
+/**
+ * Switches the active server URL and swaps in ONLY that workspace's isolated session token
+ * (never carrying over a token from the previous server).
+ */
 export async function setServerUrl(value: string): Promise<string> {
   const normalized = normalizeServerUrl(value)
   if (normalized !== serverUrl) {
-    sessionToken = ''
-    await prefSet(SESSION_TOKEN_KEY, null)
+    sessionToken = workspaceTokens[normalized] ?? ''
+    await prefSet(SESSION_TOKEN_KEY, sessionToken || null)
   }
   serverUrl = normalized
   await prefSet(SERVER_URL_KEY, normalized)
@@ -170,17 +233,40 @@ export async function clearServerUrl(): Promise<void> {
 }
 
 export async function setSessionToken(token: string | null): Promise<void> {
-  sessionToken = token ?? ''
-  await prefSet(SESSION_TOKEN_KEY, token)
+  const next = token ?? ''
+  sessionToken = next
+  await prefSet(SESSION_TOKEN_KEY, next || null)
+  if (serverUrl) {
+    if (next) workspaceTokens[serverUrl] = next
+    else delete workspaceTokens[serverUrl]
+    await persistTokenMap()
+  }
+}
+
+/** Permanently purges the stored Bearer token for a removed workspace. */
+export async function purgeWorkspaceToken(url: string): Promise<void> {
+  let normalized: string
+  try {
+    normalized = normalizeServerUrl(url)
+  } catch {
+    return
+  }
+  delete workspaceTokens[normalized]
+  await persistTokenMap()
+  if (serverUrl === normalized) {
+    sessionToken = ''
+    await prefSet(SESSION_TOKEN_KEY, null)
+  }
 }
 
 export interface ProbeResult {
   ok: boolean
   message: string
   version?: string
+  app?: string
 }
 
-/** Checks that an address answers like a Waypoint server (GET /healthz returns {"ok":true}). */
+/** Checks that an address answers like a Woodstack server (GET /healthz returns {"ok":true}). */
 export async function probeServer(address: string, timeoutMs = 8000): Promise<ProbeResult> {
   let base: string
   try {
@@ -207,7 +293,12 @@ export async function probeServer(address: string, timeoutMs = 8000): Promise<Pr
       data = null
     }
     if (!data || data.ok !== true) return { ok: false, message: 'That address answered, but it does not look like a Woodstack server' }
-    return { ok: true, message: 'Connected', version: typeof data.version === 'string' ? data.version : undefined }
+    return {
+      ok: true,
+      message: 'Connected',
+      version: typeof data.version === 'string' ? data.version : undefined,
+      app: typeof data.app === 'string' ? data.app : undefined,
+    }
   } catch (err) {
     const aborted = err instanceof Error && err.name === 'AbortError'
     return {
@@ -234,7 +325,7 @@ export function apiUrl(path: string): string {
   return webHref(path)
 }
 
-/** URL for a live connection. Waypoint streams updates over server-sent events; WebSocket URLs are derived the same way. */
+/** URL for a live connection. Woodstack streams updates over server-sent events; WebSocket URLs are derived the same way. */
 export function wsUrl(path: string): string {
   const http = apiUrl(path)
   const absolute = /^https?:/i.test(http) ? http : new URL(http, typeof location !== 'undefined' ? location.origin : 'http://localhost').toString()
@@ -255,7 +346,7 @@ export function withAssetToken(url: string): string {
   return url + (url.includes('?') ? '&' : '?') + 'access_token=' + encodeURIComponent(sessionToken)
 }
 
-/** Absolute URL for a file or image served by Waypoint. On the web this is the same as the relative href. */
+/** Absolute URL for a file or image served by Woodstack. On the web this is the same as the relative href. */
 export function assetUrl(url: string, relative: string): string {
   if (!url) return url
   if (/^(https?:|data:|blob:)/i.test(relative)) return relative

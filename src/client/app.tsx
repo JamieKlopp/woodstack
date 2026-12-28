@@ -28,8 +28,10 @@ import { FeedbackDialog } from './feedback'
 import { AttachmentPage } from './attachmentPage'
 import { BellIcon, NotificationBubbles } from './notificationBubbleView'
 import { NOTIFICATIONS_OPEN_EVENT, badgeText } from './notificationBubbles'
-import { ServerConnectScreen, ServerSwitchLink, forgetServer, useServerUrl } from './serverConnect'
+import { ServerConnectScreen, ServerSwitchLink, useServerUrl } from './serverConnect'
 import { isNativeApp } from './serverUrl'
+import { getRememberedWorkspaceUser, rememberWorkspaceUser } from './workspaces'
+import { WorkspaceSwitcherButton, WorkspaceSwitcherModal, finishWorkspaceTransition } from './workspaceSwitcher'
 import { AiConnectorsDialog } from './aiConnectors'
 import { ErrorBoundary } from './errorBoundary'
 
@@ -48,6 +50,7 @@ function AppRoutes() {
   const loadSession = useStore((s) => s.loadSession)
   const serverUrl = useServerUrl()
   const [switchingServer, setSwitchingServer] = useState(false)
+  const [workspaceSwitcherOpen, setWorkspaceSwitcherOpen] = useState(false)
   useEffect(() => {
     if (route.name === 'invite' || route.name === 'intake') return
     if (isNativeApp() && !serverUrl) return
@@ -62,7 +65,7 @@ function AppRoutes() {
       <ServerConnectScreen
         onConnected={() => {
           setSwitchingServer(false)
-          void loadSession()
+          void finishWorkspaceTransition()
         }}
         onCancel={serverUrl ? () => setSwitchingServer(false) : undefined}
       />
@@ -74,18 +77,33 @@ function AppRoutes() {
   if (status === 'loading') return <Splash label={"Opening " + appName()} />
   if (status === 'error') {
     return (
-      <Gate title={appName() + " is not reachable"} body={error}>
-        {isNativeApp() && (
-          <button className="ghost" type="button" onClick={() => setSwitchingServer(true)}>
-            Switch server
-          </button>
-        )}
-      </Gate>
+      <>
+        <Gate title={appName() + " is not reachable"} body={error}>
+          {isNativeApp() && (
+            <button className="ghost" type="button" onClick={() => setWorkspaceSwitcherOpen(true)}>
+              Switch workspace
+            </button>
+          )}
+        </Gate>
+        {workspaceSwitcherOpen && isNativeApp() && <WorkspaceSwitcherModal onClose={() => setWorkspaceSwitcherOpen(false)} />}
+      </>
     )
   }
-  if (status === 'signed-out') return <Login onSwitchServer={() => setSwitchingServer(true)} />
+  if (status === 'signed-out') {
+    return (
+      <>
+        <Login onSwitchServer={() => setWorkspaceSwitcherOpen(true)} />
+        {workspaceSwitcherOpen && isNativeApp() && <WorkspaceSwitcherModal onClose={() => setWorkspaceSwitcherOpen(false)} />}
+      </>
+    )
+  }
   if (status === 'identity') return <Rebind />
-  return <Shell onSwitchServer={() => setSwitchingServer(true)} />
+  return (
+    <>
+      <Shell onSwitchServer={() => setWorkspaceSwitcherOpen(true)} />
+      {workspaceSwitcherOpen && isNativeApp() && <WorkspaceSwitcherModal onClose={() => setWorkspaceSwitcherOpen(false)} />}
+    </>
+  )
 }
 
 function Splash({ label }: { label: string }) {
@@ -113,21 +131,12 @@ function Gate({ title, body, children }: { title: string; body: string; children
   )
 }
 
-// The last person who signed in on this browser, so the sign-in form is one password away.
-const LAST_USER_KEY = 'waypoint.lastUser'
+// The last person who signed in (scoped per workspace in native apps, so usernames never leak across tenants).
 export function rememberUser(username: string | null | undefined) {
-  try {
-    if (username) localStorage.setItem(LAST_USER_KEY, username)
-  } catch {
-    /* private mode */
-  }
+  rememberWorkspaceUser(username)
 }
 function rememberedUser(): string {
-  try {
-    return localStorage.getItem(LAST_USER_KEY) ?? ''
-  } catch {
-    return ''
-  }
+  return getRememberedWorkspaceUser()
 }
 
 // A site session without a person (an old sign-in, or the person was suspended). Re-use the
@@ -164,6 +173,7 @@ interface SsoProvider {
 }
 
 function Login({ onSwitchServer }: { onSwitchServer: () => void }) {
+  const serverUrl = useServerUrl()
   const [user, setUser] = useState(rememberedUser)
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -172,6 +182,10 @@ function Login({ onSwitchServer }: { onSwitchServer: () => void }) {
   const loadSession = useStore((s) => s.loadSession)
 
   useEffect(() => {
+    setUser(rememberedUser())
+    setPassword('')
+    setError('')
+    setSsoProviders([])
     let active = true
     api<{ enabled: boolean; providers: SsoProvider[] }>('api/auth/sso/providers')
       .then((res) => {
@@ -183,7 +197,7 @@ function Login({ onSwitchServer }: { onSwitchServer: () => void }) {
     return () => {
       active = false
     }
-  }, [])
+  }, [serverUrl])
   async function submit(event: FormEvent) {
     event.preventDefault()
     setBusy(true)
@@ -351,6 +365,7 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
         <a className="brand" href={href('')} onClick={(event) => { event.preventDefault(); go('') }}>
           <WaypointLogotype tone="light" randomSpin />
         </a>
+        <WorkspaceSwitcherButton onOpen={onSwitchServer} />
         <nav className="top-nav">
           <a href="/" aria-current={route.name === 'home' ? 'page' : undefined} onClick={(event) => { event.preventDefault(); go('') }}>
             Boards
@@ -447,15 +462,8 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
                 </MenuItem>
               )}
               {isNativeApp() && (
-                <MenuItem
-                  onClick={() => {
-                    void api('logout', { method: 'POST' })
-                      .catch(() => undefined)
-                      .then(() => forgetServer())
-                      .then(() => onSwitchServer())
-                  }}
-                >
-                  Switch server
+                <MenuItem onClick={onSwitchServer}>
+                  Switch workspace
                 </MenuItem>
               )}
             </Menu>

@@ -27,6 +27,7 @@ interface Store {
   loadBoard: (id: string) => Promise<void>
   loadCard: (id: string) => Promise<void>
   closeCard: () => void
+  resetForWorkspaceSwitch: () => void
   loadNotifications: () => Promise<void>
   showToast: (toast: Toast | null) => void
   reorderCard: (cardId: string, listId: string, index: number) => void
@@ -88,6 +89,21 @@ export const useStore = create<Store>((set, get) => ({
   },
   closeCard() {
     set({ card: null })
+  },
+  resetForWorkspaceSwitch() {
+    events?.close()
+    events = null
+    set({
+      session: null,
+      status: 'loading',
+      error: '',
+      boards: [],
+      customThemes: [],
+      snapshot: null,
+      card: null,
+      notifications: [],
+      toast: null,
+    })
   },
   async loadNotifications() {
     const me = get().session?.me

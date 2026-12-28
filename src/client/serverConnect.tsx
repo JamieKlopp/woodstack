@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { getBranding } from '../shared/branding'
 import { WaypointLogotype } from './logotype'
-import { clearServerUrl, getServerUrl, isNativeApp, onServerChange, probeServer, setServerUrl } from './serverUrl'
+import { clearServerUrl, getServerUrl, isNativeApp, onServerChange } from './serverUrl'
+import { addWorkspace, removeWorkspace, switchWorkspace, type WorkspaceEntry } from './workspaces'
+import { finishWorkspaceTransition, useWorkspaces, WorkspaceAvatar } from './workspaceSwitcher'
 
 /** Re-renders when the configured server changes (native apps only). */
 export function useServerUrl(): string {
@@ -19,10 +21,10 @@ export function serverHost(url: string): string {
   }
 }
 
-/** "Connect to Waypoint Server" form, shown on first launch and from "Switch server". */
+/** "Connect to Woodstack Server" form, shown on first launch and when adding/switching servers. */
 export function ServerConnectForm({ onConnected, onCancel }: { onConnected: () => void; onCancel?: () => void }) {
-  const current = getServerUrl()
-  const [address, setAddress] = useState(current)
+  const { workspaces, serverUrl } = useWorkspaces()
+  const [address, setAddress] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -30,14 +32,12 @@ export function ServerConnectForm({ onConnected, onCancel }: { onConnected: () =
     event.preventDefault()
     setBusy(true)
     setError('')
-    const result = await probeServer(address)
-    if (!result.ok) {
-      setError(result.message)
-      setBusy(false)
-      return
-    }
     try {
-      await setServerUrl(address)
+      const result = await addWorkspace(address, { activate: true })
+      if (!result.ok) {
+        setError(result.message)
+        return
+      }
       onConnected()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'That server address is not valid')
@@ -46,12 +46,69 @@ export function ServerConnectForm({ onConnected, onCancel }: { onConnected: () =
     }
   }
 
+  async function pickSaved(ws: WorkspaceEntry) {
+    setBusy(true)
+    setError('')
+    try {
+      await switchWorkspace(ws.id)
+      onConnected()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleRemove(ws: WorkspaceEntry) {
+    setBusy(true)
+    setError('')
+    try {
+      await removeWorkspace(ws.id)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <form className="gate-card server-connect" onSubmit={submit}>
       <h1>Connect to {getBranding().appName} Server</h1>
-      <p>Enter the address of your self-hosted {getBranding().appName} server. You can change it later from the sign-in screen or the account menu.</p>
+      <p>
+        Enter the address of your {getBranding().appName} Cloud or self-hosted server. You can switch between multiple
+        workspaces anytime.
+      </p>
+
+      {workspaces.length > 0 && (
+        <div className="ws-saved-block">
+          <span className="field-label">Saved workspaces</span>
+          <div className="ws-list" role="list">
+            {workspaces.map((ws) => {
+              const isActive = ws.id === serverUrl
+              return (
+                <div key={ws.id} className={isActive ? 'ws-row ws-row-active' : 'ws-row'} role="listitem">
+                  <button type="button" className="ws-row-main" disabled={busy} onClick={() => void pickSaved(ws)}>
+                    <WorkspaceAvatar name={ws.name} accent={ws.accent} logoUrl={ws.logoUrl} size="sm" />
+                    <span className="ws-row-meta">
+                      <strong className="ws-row-name">{ws.name}</strong>
+                      <span className="ws-row-host">{serverHost(ws.url)}</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn ws-row-remove"
+                    disabled={busy}
+                    aria-label={'Remove ' + ws.name}
+                    title={'Remove ' + ws.name}
+                    onClick={() => void handleRemove(ws)}
+                  >
+                    ×
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       <label className="field">
-        <span className="field-label">Server address</span>
+        <span className="field-label">{workspaces.length > 0 ? 'Add another server' : 'Server address'}</span>
         <input
           name="server"
           type="url"
@@ -62,7 +119,7 @@ export function ServerConnectForm({ onConnected, onCancel }: { onConnected: () =
           value={address}
           onChange={(event) => setAddress(event.target.value)}
           placeholder="https://hq.woodstack.ai"
-          autoFocus
+          autoFocus={workspaces.length === 0}
         />
       </label>
       {error && (
@@ -91,18 +148,55 @@ export function ServerConnectScreen({ onConnected, onCancel }: { onConnected: ()
   )
 }
 
-/** Small "Connected to … · Switch server" line for the sign-in screen. Renders nothing on the web. */
+/**
+ * Active workspace bar + quick one-tap saved workspace chips for the sign-in screen.
+ * Renders nothing on the web.
+ */
 export function ServerSwitchLink({ onSwitch }: { onSwitch: () => void }) {
-  const url = useServerUrl()
-  if (!isNativeApp() || !url) return null
+  const { workspaces, active, serverUrl } = useWorkspaces()
+  const [busyId, setBusyId] = useState<string | null>(null)
+  if (!isNativeApp() || !serverUrl) return null
+
+  const others = workspaces.filter((ws) => ws.id !== serverUrl)
+
+  async function quickSwitch(ws: WorkspaceEntry) {
+    setBusyId(ws.id)
+    try {
+      await switchWorkspace(ws.id)
+      await finishWorkspaceTransition()
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   return (
-    <p className="server-switch">
-      Connected to <strong>{serverHost(url)}</strong>
-      {' · '}
-      <button type="button" className="link-button" onClick={onSwitch}>
-        Switch server
-      </button>
-    </p>
+    <div className="server-switch-wrap">
+      <p className="server-switch">
+        Connected to <strong>{active?.name ?? serverHost(serverUrl)}</strong>
+        {active?.name && active.name !== serverHost(serverUrl) ? <span className="muted"> ({serverHost(serverUrl)})</span> : null}
+        {' · '}
+        <button type="button" className="link-button" onClick={onSwitch}>
+          Switch workspace
+        </button>
+      </p>
+      {others.length > 0 && (
+        <div className="ws-saved-chips" aria-label="Other saved workspaces">
+          {others.map((ws) => (
+            <button
+              key={ws.id}
+              type="button"
+              className="ws-chip"
+              disabled={busyId !== null}
+              onClick={() => void quickSwitch(ws)}
+              title={'Switch to ' + ws.name + ' (' + serverHost(ws.url) + ')'}
+            >
+              <WorkspaceAvatar name={ws.name} accent={ws.accent} logoUrl={ws.logoUrl} size="sm" />
+              <span>{ws.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
