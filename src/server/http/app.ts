@@ -111,9 +111,12 @@ import { createSavedView, deleteSavedView, listSavedViews } from '../services/sa
 import {
   buildOidcRedirectUri,
   completeOidcCallback,
+  deleteAdminOidcConfig,
   getAdminOidcConfig,
   getPublicSsoProviders,
+  isSsoEnforced,
   startOidcAuthorization,
+  testOidcDiscovery,
   updateAdminOidcConfig,
   type FetchLike,
 } from '../services/oidcSso'
@@ -380,6 +383,9 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
       recordLoginFailure(ip, ctx.config, ctx.now().getTime())
       throw new HttpError(401, 'unauthenticated', 'That password is not right')
     }
+    if (isSsoEnforced(ctx) && (!member || member.role !== 'admin')) {
+      throw forbidden('This workspace requires Single Sign-On. Sign in with your identity provider.')
+    }
     clearLoginFailures(ip)
     const token = openSession(ctx, { memberId: member?.id ?? null, ip, userAgent: c.req.header('user-agent') ?? null })
     writeSessionCookie(c, ctx, token)
@@ -404,20 +410,29 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
   })
 
   app.get('/api/auth/oidc/callback', async (c) => {
-    const { member } = await completeOidcCallback(
-      ctx,
-      {
-        code: c.req.query('code') ?? null,
-        state: c.req.query('state') ?? null,
-        error: c.req.query('error') ?? null,
-        errorDescription: c.req.query('error_description') ?? null,
-      },
-      oidcFetch,
-    )
-    const ip = clientIp(c, ctx.config) || 'unknown'
-    const token = openSession(ctx, { memberId: member.id, ip, userAgent: c.req.header('user-agent') ?? null })
-    writeSessionCookie(c, ctx, token)
-    return c.redirect(ctx.config.basePath, 302)
+    try {
+      const { member } = await completeOidcCallback(
+        ctx,
+        {
+          code: c.req.query('code') ?? null,
+          state: c.req.query('state') ?? null,
+          error: c.req.query('error') ?? null,
+          errorDescription: c.req.query('error_description') ?? null,
+        },
+        oidcFetch,
+      )
+      const ip = clientIp(c, ctx.config) || 'unknown'
+      const token = openSession(ctx, { memberId: member.id, ip, userAgent: c.req.header('user-agent') ?? null })
+      writeSessionCookie(c, ctx, token)
+      return c.redirect(ctx.config.basePath, 302)
+    } catch (err) {
+      const accept = c.req.header('accept') ?? ''
+      if (accept.includes('text/html') && err instanceof HttpError) {
+        const sep = ctx.config.basePath.includes('?') ? '&' : '?'
+        return c.redirect(`${ctx.config.basePath}${sep}sso_error=${encodeURIComponent(err.code)}`, 302)
+      }
+      throw err
+    }
   })
 
   app.post('/logout', (c) => {
@@ -731,25 +746,71 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
 
   app.get('/api/admin/sso', (c) => {
     adminActor(c)
-    return c.json(getAdminOidcConfig(ctx))
+    const origin = new URL(c.req.url).origin
+    return c.json(getAdminOidcConfig(ctx, origin))
   })
 
-  app.patch('/api/admin/sso', async (c) => {
+  const saveAdminSso: MiddlewareHandler<AppEnv> = async (c) => {
     const actor = adminActor(c)
     const body = await readJson(c)
+    const origin = new URL(c.req.url).origin
+    const allowedDomains =
+      typeof body.allowedDomains === 'string' ? body.allowedDomains.slice(0, 1000) : stringList(body, 'allowedDomains')
     return c.json(
-      updateAdminOidcConfig(ctx, actor, {
-        enabled: boolField(body, 'enabled'),
-        preset: strField(body, 'preset', 40),
-        displayName: strField(body, 'displayName', 80),
-        issuer: strField(body, 'issuer', 500),
-        clientId: strField(body, 'clientId', 256),
-        clientSecret: nullableStr(body, 'clientSecret', 2048),
-        scopes: strField(body, 'scopes', 300),
-        allowedDomains: stringList(body, 'allowedDomains'),
-        jitProvisioning: boolField(body, 'jitProvisioning'),
-      }),
+      updateAdminOidcConfig(
+        ctx,
+        actor,
+        {
+          enabled: boolField(body, 'enabled'),
+          preset: strField(body, 'preset', 40),
+          providerPreset: strField(body, 'providerPreset', 40),
+          displayName: strField(body, 'displayName', 80),
+          issuer: strField(body, 'issuer', 500),
+          issuerUrl: strField(body, 'issuerUrl', 500),
+          tenantHint: strField(body, 'tenantHint', 200),
+          oktaDomain: strField(body, 'oktaDomain', 200),
+          oktaAuthServer: strField(body, 'oktaAuthServer', 20),
+          clientId: strField(body, 'clientId', 256),
+          clientSecret: body.clientSecret === null ? null : typeof body.clientSecret === 'string' ? body.clientSecret.slice(0, 2048) : undefined,
+          clearClientSecret: boolField(body, 'clearClientSecret'),
+          scopes: strField(body, 'scopes', 300),
+          allowedDomains,
+          jitProvisioning: boolField(body, 'jitProvisioning'),
+          autoProvision: boolField(body, 'autoProvision'),
+          defaultRole: strField(body, 'defaultRole', 20),
+          enforceSso: boolField(body, 'enforceSso'),
+        },
+        process.env,
+        origin,
+      ),
     )
+  }
+
+  app.put('/api/admin/sso', saveAdminSso)
+  app.patch('/api/admin/sso', saveAdminSso)
+
+  app.post('/api/admin/sso/test', async (c) => {
+    adminActor(c)
+    const body = await readJson(c).catch(() => ({} as Record<string, unknown>))
+    const result = await testOidcDiscovery(
+      ctx,
+      {
+        issuer: strField(body, 'issuer', 500),
+        issuerUrl: strField(body, 'issuerUrl', 500),
+        preset: strField(body, 'preset', 40) ?? strField(body, 'providerPreset', 40),
+        tenantHint: strField(body, 'tenantHint', 200),
+        oktaDomain: strField(body, 'oktaDomain', 200),
+        oktaAuthServer: strField(body, 'oktaAuthServer', 20),
+      },
+      oidcFetch,
+    )
+    return c.json(result)
+  })
+
+  app.delete('/api/admin/sso', (c) => {
+    const actor = adminActor(c)
+    const origin = new URL(c.req.url).origin
+    return c.json(deleteAdminOidcConfig(ctx, actor, origin))
   })
 
   app.get('/api/admin/users', (c) => {

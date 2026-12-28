@@ -9,6 +9,7 @@ import { PeopleInvitesDialog } from './invites'
 import { BrandingPanel } from './brandingAdmin'
 import { AgentsAdminPanel } from './agentsAdmin'
 import { AuditLogPanel } from './auditLogPanel'
+import { SsoAdminPanel } from './ssoAdmin'
 
 interface BoardAccess { boardId: string; title: string; role: Role; visibility: string; archived: boolean; addedAt: string }
 interface AdminUser {
@@ -182,6 +183,7 @@ export function AdminPage() {
               </tbody>
             </table>
           </div>
+          <SsoAdminPanel onChanged={() => void refresh()} />
           <AgentsAdminPanel users={users} onChanged={() => void refresh()} />
           <BrandingPanel onChanged={() => void refresh()} />
           <section className="adm-audit-unified">

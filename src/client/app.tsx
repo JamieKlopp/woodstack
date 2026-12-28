@@ -6,7 +6,9 @@ import { isCustomThemeKey } from '../shared/customTheme'
 import type { CSSProperties } from 'react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Notification } from '../shared/types'
+import { describeSsoError, getSsoButtonLabel, type OidcPresetInput } from '../shared/ssoPresets'
 import { api, href } from './api'
+import { SsoProviderIcon } from './ssoAdmin'
 import { ago } from './format'
 import { BoardPage } from './board'
 import { HomePage } from './home'
@@ -169,7 +171,7 @@ function Rebind() {
 interface SsoProvider {
   id: 'oidc'
   displayName: string
-  preset: 'okta' | 'entra' | 'google' | 'custom'
+  preset: OidcPresetInput
 }
 
 function Login({ onSwitchServer }: { onSwitchServer: () => void }) {
@@ -179,17 +181,32 @@ function Login({ onSwitchServer }: { onSwitchServer: () => void }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [ssoProviders, setSsoProviders] = useState<SsoProvider[]>([])
+  const [ssoEnforced, setSsoEnforced] = useState(false)
   const loadSession = useStore((s) => s.loadSession)
 
   useEffect(() => {
     setUser(rememberedUser())
     setPassword('')
-    setError('')
+    const params = new URLSearchParams(window.location.search)
+    const ssoErrCode = params.get('sso_error')
+    if (ssoErrCode) {
+      setError(describeSsoError(ssoErrCode))
+      params.delete('sso_error')
+      const qs = params.toString()
+      const cleanUrl = window.location.pathname + (qs ? '?' + qs : '') + window.location.hash
+      window.history.replaceState(null, '', cleanUrl)
+    } else {
+      setError('')
+    }
     setSsoProviders([])
+    setSsoEnforced(false)
     let active = true
-    api<{ enabled: boolean; providers: SsoProvider[] }>('api/auth/sso/providers')
+    api<{ enabled: boolean; providers: SsoProvider[]; enforceSso?: boolean }>('api/auth/sso/providers')
       .then((res) => {
-        if (active && res?.enabled && Array.isArray(res.providers)) setSsoProviders(res.providers)
+        if (active && res?.enabled && Array.isArray(res.providers)) {
+          setSsoProviders(res.providers)
+          setSsoEnforced(Boolean(res.enforceSso))
+        }
       })
       .catch(() => {
         /* SSO endpoint unavailable or disabled; stay silent */
@@ -221,6 +238,19 @@ function Login({ onSwitchServer }: { onSwitchServer: () => void }) {
       <form className="gate-card" onSubmit={submit}>
         <h1 className="sr-only">{appName()}</h1>
         <p>A quiet board for the work in front of you. Sign in to go straight to your boards.</p>
+        {ssoEnforced && ssoProviders.length > 0 && (
+          <div className="sso-enforced-wrap">
+            {ssoProviders.map((provider) => (
+              <a key={provider.id} className="sso-button sso-button-primary" href={href('api/auth/oidc/start')}>
+                <SsoProviderIcon preset={provider.preset} size={18} />
+                <span>{getSsoButtonLabel(provider.preset, provider.displayName)}</span>
+              </a>
+            ))}
+            <div className="gate-divider" role="separator">
+              <span>admin break-glass</span>
+            </div>
+          </div>
+        )}
         <label className="field">
           <span className="field-label">Email or username</span>
           <input
@@ -228,26 +258,27 @@ function Login({ onSwitchServer }: { onSwitchServer: () => void }) {
             value={user}
             onChange={(event) => setUser(event.target.value)}
             autoComplete="username"
-            autoFocus={!user}
+            autoFocus={!user && !ssoEnforced}
             placeholder="you@company.com (leave blank for workspace password)"
           />
         </label>
         <label className="field">
           <span className="field-label">Password</span>
-          <input type="password" name="password" autoFocus={!!user} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" />
+          <input type="password" name="password" autoFocus={!!user && !ssoEnforced} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" />
         </label>
         {error && <p className="banner bad">{error}</p>}
         <button className="primary" type="submit" disabled={busy || !password}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
-        {ssoProviders.length > 0 && (
+        {!ssoEnforced && ssoProviders.length > 0 && (
           <>
             <div className="gate-divider" role="separator">
               <span>or</span>
             </div>
             {ssoProviders.map((provider) => (
               <a key={provider.id} className="sso-button" href={href('api/auth/oidc/start')}>
-                Sign in with {provider.displayName}
+                <SsoProviderIcon preset={provider.preset} size={18} />
+                <span>{getSsoButtonLabel(provider.preset, provider.displayName)}</span>
               </a>
             ))}
           </>

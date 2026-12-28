@@ -1,8 +1,18 @@
 import { createHash, createPublicKey, randomBytes, timingSafeEqual, verify as cryptoVerify } from 'node:crypto'
 import type { JsonWebKey } from 'node:crypto'
+import {
+  composePresetIssuer,
+  getSsoPreset,
+  normalizeOidcPreset,
+  parseAllowedDomainsInput,
+  type OidcPreset,
+  type OktaAuthServerMode,
+  type SsoDefaultRole,
+} from '../../shared/ssoPresets'
 import type { Ctx } from '../context'
 import { nowIso } from '../context'
-import { HttpError, badRequest, forbidden } from '../util/errors'
+import { isBlockedHostname } from '../security/ssrf'
+import { HttpError, badRequest } from '../util/errors'
 import { newId } from '../util/ids'
 import { decryptSecret, encryptSecret } from './aiProviders'
 import { audit } from './admin'
@@ -15,39 +25,55 @@ import type { Actor, MemberRow } from './rows'
  * Gated behind ctx.config.ssoEnabled (WOODSTACK_SSO_ENABLED=true).
  */
 
-export type OidcPreset = 'okta' | 'entra' | 'google' | 'custom'
+export type { OidcPreset, OktaAuthServerMode, SsoDefaultRole }
 export type FetchLike = typeof fetch
 
 const OIDC_META_KEY = 'sso_oidc_config_json'
 const TX_TTL_MS = 10 * 60 * 1000
+const DISCOVERY_TIMEOUT_MS = 8_000
 const CLOCK_SKEW_SEC = 30
-const VALID_PRESETS: OidcPreset[] = ['okta', 'entra', 'google', 'custom']
+const DEFAULT_SCOPES = 'openid email profile'
 
 export interface OidcStoredConfig {
   enabled: boolean
   preset: OidcPreset
   displayName: string
   issuer: string
+  tenantHint: string
+  oktaAuthServer: OktaAuthServerMode
   clientId: string
   clientSecretEnc: string | null
   scopes: string
   allowedDomains: string[]
   jitProvisioning: boolean
+  defaultRole: SsoDefaultRole
+  enforceSso: boolean
+  lastVerifiedAt: string | null
   updatedAt: string
   updatedBy: string | null
 }
 
 export interface OidcAdminConfigView {
   ssoFeatureEnabled: boolean
+  featureGateActive: boolean
   enabled: boolean
   preset: OidcPreset
+  providerPreset: OidcPreset
   displayName: string
   issuer: string
+  issuerUrl: string
+  tenantHint: string
+  oktaAuthServer: OktaAuthServerMode
   clientId: string
   hasClientSecret: boolean
   scopes: string
   allowedDomains: string[]
   jitProvisioning: boolean
+  autoProvision: boolean
+  defaultRole: SsoDefaultRole
+  enforceSso: boolean
+  callbackUrl: string
+  lastVerifiedAt: string | null
   updatedAt: string | null
   updatedBy: string | null
 }
@@ -61,6 +87,7 @@ export interface SsoProviderPublic {
 export interface SsoProvidersResponse {
   enabled: boolean
   providers: SsoProviderPublic[]
+  enforceSso?: boolean
 }
 
 export interface OidcDiscoveryDoc {
@@ -68,6 +95,19 @@ export interface OidcDiscoveryDoc {
   authorization_endpoint: string
   token_endpoint: string
   jwks_uri: string
+  code_challenge_methods_supported?: string[]
+  scopes_supported?: string[]
+}
+
+export interface OidcDiscoveryTestResult {
+  ok: boolean
+  issuer?: string
+  authorizationEndpoint?: string
+  tokenEndpoint?: string
+  jwksUri?: string
+  supportsS256?: boolean
+  scopesSupported?: string[]
+  error?: string
 }
 
 interface PendingOidcTx {
@@ -118,27 +158,10 @@ function purgeExpiredTx(map: Map<string, PendingOidcTx>, nowMs: number): void {
 // SSRF-safe URL validation
 // ---------------------------------------------------------------------------
 
-function isPrivateOrLoopbackHost(hostname: string): boolean {
-  const h = hostname.toLowerCase().replace(/^[|]$/g, '')
-  if (!h) return true
-  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) return true
-  if (h === '::1' || h === '::' || h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd')) return true
-  if (h.startsWith('::ffff:')) return isPrivateOrLoopbackHost(h.slice(7))
-  const ipv4 = h.match(/^(d{1,3}).(d{1,3}).(d{1,3}).(d{1,3})$/)
-  if (ipv4) {
-    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])]
-    if (a === 0 || a === 10 || a === 127) return true
-    if (a === 169 && b === 254) return true
-    if (a === 172 && b >= 16 && b <= 31) return true
-    if (a === 192 && b === 168) return true
-    if (a === 100 && b >= 64 && b <= 127) return true
-  }
-  return false
-}
-
 export function validateOidcUrl(raw: string, label: string): string {
   const trimmed = raw.trim()
   if (!trimmed) throw badRequest(`${label} is required`)
+  if (trimmed.length > 500) throw badRequest(`${label} is too long`)
   let parsed: URL
   try {
     parsed = new URL(trimmed)
@@ -147,7 +170,7 @@ export function validateOidcUrl(raw: string, label: string): string {
   }
   if (parsed.protocol !== 'https:') throw badRequest(`${label} must use https://`)
   if (parsed.username || parsed.password) throw badRequest(`${label} must not contain credentials`)
-  if (isPrivateOrLoopbackHost(parsed.hostname)) {
+  if (isBlockedHostname(parsed.hostname)) {
     throw badRequest(`${label} cannot target localhost or private network addresses`)
   }
   return parsed.toString().replace(/\/+$/, '')
@@ -158,10 +181,15 @@ export function validateOidcUrl(raw: string, label: string): string {
 // ---------------------------------------------------------------------------
 
 function defaultDisplayName(preset: OidcPreset): string {
-  if (preset === 'okta') return 'Okta'
-  if (preset === 'entra') return 'Microsoft Entra ID'
-  if (preset === 'google') return 'Google Workspace'
-  return 'SSO'
+  return getSsoPreset(preset).defaultDisplayName
+}
+
+function normalizeDefaultRole(raw: unknown): SsoDefaultRole {
+  return raw === 'viewer' ? 'viewer' : 'member'
+}
+
+function normalizeOktaAuthServer(raw: unknown): OktaAuthServerMode {
+  return raw === 'org' ? 'org' : 'default'
 }
 
 function readStoredConfig(ctx: Ctx): OidcStoredConfig | null {
@@ -170,19 +198,27 @@ function readStoredConfig(ctx: Ctx): OidcStoredConfig | null {
   try {
     const parsed = JSON.parse(row.value) as Partial<OidcStoredConfig>
     if (!parsed || typeof parsed !== 'object') return null
-    const preset: OidcPreset = VALID_PRESETS.includes(parsed.preset as OidcPreset) ? (parsed.preset as OidcPreset) : 'custom'
+    const preset: OidcPreset = normalizeOidcPreset(parsed.preset) ?? 'custom'
     return {
       enabled: Boolean(parsed.enabled),
       preset,
-      displayName: typeof parsed.displayName === 'string' && parsed.displayName.trim() ? parsed.displayName.trim() : defaultDisplayName(preset),
+      displayName:
+        typeof parsed.displayName === 'string' && parsed.displayName.trim()
+          ? parsed.displayName.trim()
+          : defaultDisplayName(preset),
       issuer: typeof parsed.issuer === 'string' ? parsed.issuer.trim().replace(/\/+$/, '') : '',
+      tenantHint: typeof parsed.tenantHint === 'string' ? parsed.tenantHint.trim() : '',
+      oktaAuthServer: normalizeOktaAuthServer(parsed.oktaAuthServer),
       clientId: typeof parsed.clientId === 'string' ? parsed.clientId.trim() : '',
       clientSecretEnc: typeof parsed.clientSecretEnc === 'string' && parsed.clientSecretEnc ? parsed.clientSecretEnc : null,
-      scopes: typeof parsed.scopes === 'string' && parsed.scopes.trim() ? parsed.scopes.trim() : 'openid profile email',
+      scopes: typeof parsed.scopes === 'string' && parsed.scopes.trim() ? parsed.scopes.trim() : DEFAULT_SCOPES,
       allowedDomains: Array.isArray(parsed.allowedDomains)
-        ? parsed.allowedDomains.filter((d): d is string => typeof d === 'string').map((d) => d.trim().toLowerCase()).filter(Boolean)
+        ? parseAllowedDomainsInput(parsed.allowedDomains)
         : [],
       jitProvisioning: Boolean(parsed.jitProvisioning),
+      defaultRole: normalizeDefaultRole(parsed.defaultRole),
+      enforceSso: Boolean(parsed.enforceSso),
+      lastVerifiedAt: typeof parsed.lastVerifiedAt === 'string' && parsed.lastVerifiedAt ? parsed.lastVerifiedAt : null,
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
       updatedBy: typeof parsed.updatedBy === 'string' ? parsed.updatedBy : null,
     }
@@ -202,45 +238,74 @@ function isUsableConfig(cfg: OidcStoredConfig | null): cfg is OidcStoredConfig {
   return !!(cfg && cfg.enabled && cfg.issuer && cfg.clientId)
 }
 
+export function isSsoEnforced(ctx: Ctx): boolean {
+  if (!ctx.config.ssoEnabled) return false
+  const cfg = readStoredConfig(ctx)
+  return isUsableConfig(cfg) && cfg.enforceSso
+}
+
 export function getPublicSsoProviders(ctx: Ctx): SsoProvidersResponse {
   if (!ctx.config.ssoEnabled) return { enabled: false, providers: [] }
   const cfg = readStoredConfig(ctx)
   if (!isUsableConfig(cfg)) return { enabled: false, providers: [] }
-  return {
+  const res: SsoProvidersResponse = {
     enabled: true,
     providers: [{ id: 'oidc', displayName: cfg.displayName, preset: cfg.preset }],
   }
+  if (cfg.enforceSso) res.enforceSso = true
+  return res
 }
 
-export function getAdminOidcConfig(ctx: Ctx): OidcAdminConfigView {
+export function getAdminOidcConfig(ctx: Ctx, requestOrigin = ''): OidcAdminConfigView {
   const cfg = readStoredConfig(ctx)
+  const callbackUrl = requestOrigin || ctx.config.publicUrl ? buildOidcRedirectUri(ctx, requestOrigin) : '/api/auth/oidc/callback'
   if (!cfg) {
     return {
       ssoFeatureEnabled: ctx.config.ssoEnabled,
+      featureGateActive: ctx.config.ssoEnabled,
       enabled: false,
-      preset: 'okta',
-      displayName: 'Okta',
-      issuer: '',
+      preset: 'google',
+      providerPreset: 'google',
+      displayName: 'Google',
+      issuer: 'https://accounts.google.com',
+      issuerUrl: 'https://accounts.google.com',
+      tenantHint: '',
+      oktaAuthServer: 'default',
       clientId: '',
       hasClientSecret: false,
-      scopes: 'openid profile email',
+      scopes: DEFAULT_SCOPES,
       allowedDomains: [],
       jitProvisioning: false,
+      autoProvision: false,
+      defaultRole: 'member',
+      enforceSso: false,
+      callbackUrl,
+      lastVerifiedAt: null,
       updatedAt: null,
       updatedBy: null,
     }
   }
   return {
     ssoFeatureEnabled: ctx.config.ssoEnabled,
+    featureGateActive: ctx.config.ssoEnabled,
     enabled: cfg.enabled,
     preset: cfg.preset,
+    providerPreset: cfg.preset,
     displayName: cfg.displayName,
     issuer: cfg.issuer,
+    issuerUrl: cfg.issuer,
+    tenantHint: cfg.tenantHint,
+    oktaAuthServer: cfg.oktaAuthServer,
     clientId: cfg.clientId,
     hasClientSecret: Boolean(cfg.clientSecretEnc),
     scopes: cfg.scopes,
     allowedDomains: cfg.allowedDomains,
     jitProvisioning: cfg.jitProvisioning,
+    autoProvision: cfg.jitProvisioning,
+    defaultRole: cfg.defaultRole,
+    enforceSso: cfg.enforceSso,
+    callbackUrl,
+    lastVerifiedAt: cfg.lastVerifiedAt,
     updatedAt: cfg.updatedAt || null,
     updatedBy: cfg.updatedBy,
   }
@@ -249,13 +314,22 @@ export function getAdminOidcConfig(ctx: Ctx): OidcAdminConfigView {
 export interface UpdateOidcConfigInput {
   enabled?: boolean
   preset?: string
+  providerPreset?: string
   displayName?: string
   issuer?: string
+  issuerUrl?: string
+  tenantHint?: string
+  oktaDomain?: string
+  oktaAuthServer?: string
   clientId?: string
   clientSecret?: string | null
+  clearClientSecret?: boolean
   scopes?: string
-  allowedDomains?: string[]
+  allowedDomains?: string[] | string
   jitProvisioning?: boolean
+  autoProvision?: boolean
+  defaultRole?: string
+  enforceSso?: boolean
 }
 
 const DOMAIN_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/
@@ -265,17 +339,36 @@ export function updateAdminOidcConfig(
   actor: Actor,
   input: UpdateOidcConfigInput,
   env: NodeJS.ProcessEnv = process.env,
+  requestOrigin = '',
 ): OidcAdminConfigView {
   const prev = readStoredConfig(ctx)
 
-  const presetRaw = input.preset !== undefined ? input.preset : prev?.preset ?? 'okta'
-  if (!VALID_PRESETS.includes(presetRaw as OidcPreset)) {
-    throw badRequest('preset must be one of okta, entra, google, or custom')
+  const rawPreset = input.providerPreset !== undefined ? input.providerPreset : input.preset
+  let preset: OidcPreset = prev?.preset ?? 'google'
+  if (rawPreset !== undefined) {
+    const normalized = normalizeOidcPreset(rawPreset)
+    if (!normalized) {
+      throw badRequest('preset must be one of google, microsoft, okta, or custom')
+    }
+    preset = normalized
   }
-  const preset = presetRaw as OidcPreset
 
   const enabled = input.enabled !== undefined ? Boolean(input.enabled) : prev?.enabled ?? false
-  const issuerRaw = input.issuer !== undefined ? input.issuer : prev?.issuer ?? ''
+  const tenantHint = (
+    input.tenantHint !== undefined
+      ? input.tenantHint
+      : input.oktaDomain !== undefined
+        ? input.oktaDomain
+        : prev?.tenantHint ?? ''
+  ).trim().slice(0, 200)
+  const oktaAuthServer =
+    input.oktaAuthServer !== undefined ? normalizeOktaAuthServer(input.oktaAuthServer) : prev?.oktaAuthServer ?? 'default'
+
+  const explicitIssuer = input.issuerUrl !== undefined ? input.issuerUrl : input.issuer
+  let issuerRaw = explicitIssuer !== undefined ? explicitIssuer : prev?.issuer ?? ''
+  if (!issuerRaw.trim() && (preset === 'google' || tenantHint)) {
+    issuerRaw = composePresetIssuer(preset, { tenantHint, oktaDomain: tenantHint, oktaAuthServer })
+  }
   const issuer = issuerRaw.trim() ? validateOidcUrl(issuerRaw, 'issuer') : ''
   const clientId = (input.clientId !== undefined ? input.clientId : prev?.clientId ?? '').trim()
   if (clientId.length > 256) throw badRequest('clientId is too long')
@@ -284,37 +377,55 @@ export function updateAdminOidcConfig(
     throw badRequest('issuer and clientId are required when OIDC SSO is enabled')
   }
 
-  const displayName = (
-    input.displayName !== undefined ? input.displayName : prev?.displayName ?? defaultDisplayName(preset)
-  )
-    .trim()
-    .slice(0, 80) || defaultDisplayName(preset)
+  const displayName =
+    (input.displayName !== undefined ? input.displayName : prev?.displayName ?? defaultDisplayName(preset))
+      .trim()
+      .slice(0, 80) || defaultDisplayName(preset)
 
-  const scopesRaw = (input.scopes !== undefined ? input.scopes : prev?.scopes ?? 'openid profile email').trim()
+  const scopesRaw = (input.scopes !== undefined ? input.scopes : prev?.scopes ?? DEFAULT_SCOPES).trim()
   const scopeParts = scopesRaw.split(/\s+/).filter(Boolean)
   if (!scopeParts.includes('openid')) scopeParts.unshift('openid')
   const scopes = Array.from(new Set(scopeParts)).join(' ').slice(0, 300)
 
   let allowedDomains = prev?.allowedDomains ?? []
   if (input.allowedDomains !== undefined) {
+    const parsed = parseAllowedDomainsInput(input.allowedDomains)
     const cleaned: string[] = []
-    for (const raw of input.allowedDomains) {
-      const d = raw.trim().toLowerCase().replace(/^@/, '')
-      if (!d) continue
-      if (!DOMAIN_RE.test(d)) throw badRequest(`Invalid allowed domain: ${raw}`)
+    for (const d of parsed) {
+      if (!DOMAIN_RE.test(d)) throw badRequest(`Invalid allowed domain: ${d}`)
       if (!cleaned.includes(d)) cleaned.push(d)
     }
     allowedDomains = cleaned
   }
 
-  const jitProvisioning = input.jitProvisioning !== undefined ? Boolean(input.jitProvisioning) : prev?.jitProvisioning ?? false
+  const rawJit = input.autoProvision !== undefined ? input.autoProvision : input.jitProvisioning
+  const jitProvisioning = rawJit !== undefined ? Boolean(rawJit) : prev?.jitProvisioning ?? false
 
+  let defaultRole: SsoDefaultRole = prev?.defaultRole ?? 'member'
+  if (input.defaultRole !== undefined) {
+    if (input.defaultRole !== 'member' && input.defaultRole !== 'viewer') {
+      throw badRequest('defaultRole must be member or viewer')
+    }
+    defaultRole = input.defaultRole
+  }
+
+  const enforceSso = input.enforceSso !== undefined ? Boolean(input.enforceSso) : prev?.enforceSso ?? false
+  if (enforceSso) {
+    if (!enabled || !issuer || !clientId) {
+      throw badRequest('Enable and configure OIDC SSO before enforcing SSO-only sign-in')
+    }
+    if (!ctx.config.ssoEnabled) {
+      throw badRequest('WOODSTACK_SSO_ENABLED must be enabled on this server before enforcing SSO-only sign-in')
+    }
+  }
+
+  // Preserve existing encrypted client_secret when omitted or blank; clear only on explicit null / clearClientSecret.
   let clientSecretEnc = prev?.clientSecretEnc ?? null
   let secretChanged = false
-  if (input.clientSecret === null || input.clientSecret === '') {
+  if (input.clearClientSecret === true || input.clientSecret === null) {
     clientSecretEnc = null
     secretChanged = prev?.clientSecretEnc !== null
-  } else if (typeof input.clientSecret === 'string') {
+  } else if (typeof input.clientSecret === 'string' && input.clientSecret.trim() !== '') {
     const trimmedSecret = input.clientSecret.trim()
     if (trimmedSecret.length > 2048) throw badRequest('clientSecret is too long')
     const keyEnv = ctx.config.encryptionKey ? { ...env, WOODSTACK_ENCRYPTION_KEY: ctx.config.encryptionKey } : env
@@ -322,16 +433,22 @@ export function updateAdminOidcConfig(
     secretChanged = true
   }
 
+  const issuerChanged = prev?.issuer !== issuer
   const next: OidcStoredConfig = {
     enabled,
     preset,
     displayName,
     issuer,
+    tenantHint,
+    oktaAuthServer,
     clientId,
     clientSecretEnc,
     scopes,
     allowedDomains,
     jitProvisioning,
+    defaultRole,
+    enforceSso,
+    lastVerifiedAt: issuerChanged ? null : prev?.lastVerifiedAt ?? null,
     updatedAt: nowIso(ctx),
     updatedBy: actor.member.id,
   }
@@ -349,13 +466,32 @@ export function updateAdminOidcConfig(
       issuer,
       clientId,
       jitProvisioning,
+      defaultRole,
+      enforceSso,
       allowedDomainsCount: allowedDomains.length,
       secretUpdated: secretChanged,
       hasClientSecret: Boolean(clientSecretEnc),
     },
   )
 
-  return getAdminOidcConfig(ctx)
+  return getAdminOidcConfig(ctx, requestOrigin)
+}
+
+export function deleteAdminOidcConfig(ctx: Ctx, actor: Actor, requestOrigin = ''): OidcAdminConfigView {
+  const prev = readStoredConfig(ctx)
+  ctx.db.run('DELETE FROM meta WHERE key = ?', [OIDC_META_KEY])
+  audit(
+    ctx,
+    actor,
+    'sso_config_deleted',
+    { id: 'oidc', name: prev?.displayName ?? 'SSO' },
+    'Disabled and cleared OIDC SSO configuration',
+    {
+      previousPreset: prev?.preset ?? null,
+      previousEnabled: prev?.enabled ?? false,
+    },
+  )
+  return getAdminOidcConfig(ctx, requestOrigin)
 }
 
 // ---------------------------------------------------------------------------
@@ -419,9 +555,23 @@ export function buildOidcRedirectUri(ctx: Ctx, requestOrigin: string): string {
 export async function fetchOidcDiscovery(issuer: string, fetchImpl: FetchLike = fetch): Promise<OidcDiscoveryDoc> {
   const safeIssuer = validateOidcUrl(issuer, 'issuer')
   const url = `${safeIssuer}/.well-known/openid-configuration`
-  const res = await fetchImpl(url, { headers: { accept: 'application/json' } })
+  const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+    ? AbortSignal.timeout(DISCOVERY_TIMEOUT_MS)
+    : undefined
+  let res: Response
+  try {
+    res = await fetchImpl(url, { headers: { accept: 'application/json' }, ...(signal ? { signal } : {}) })
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Network error'
+    throw new HttpError(502, 'sso_discovery_failed', `OIDC discovery request failed: ${msg}`)
+  }
   if (!res.ok) throw new HttpError(502, 'sso_discovery_failed', `OIDC discovery failed (HTTP ${res.status})`)
-  const doc = (await res.json()) as Partial<OidcDiscoveryDoc>
+  let doc: Partial<OidcDiscoveryDoc>
+  try {
+    doc = (await res.json()) as Partial<OidcDiscoveryDoc>
+  } catch {
+    throw new HttpError(502, 'sso_discovery_invalid', 'OIDC discovery response was not valid JSON')
+  }
   if (
     !doc ||
     typeof doc.issuer !== 'string' ||
@@ -436,6 +586,70 @@ export async function fetchOidcDiscovery(issuer: string, fetchImpl: FetchLike = 
     authorization_endpoint: validateOidcUrl(doc.authorization_endpoint, 'discovery.authorization_endpoint'),
     token_endpoint: validateOidcUrl(doc.token_endpoint, 'discovery.token_endpoint'),
     jwks_uri: validateOidcUrl(doc.jwks_uri, 'discovery.jwks_uri'),
+    code_challenge_methods_supported: Array.isArray(doc.code_challenge_methods_supported)
+      ? doc.code_challenge_methods_supported.filter((m): m is string => typeof m === 'string')
+      : undefined,
+    scopes_supported: Array.isArray(doc.scopes_supported)
+      ? doc.scopes_supported.filter((s): s is string => typeof s === 'string')
+      : undefined,
+  }
+}
+
+export async function testOidcDiscovery(
+  ctx: Ctx,
+  input: {
+    issuer?: string
+    issuerUrl?: string
+    preset?: string
+    tenantHint?: string
+    oktaDomain?: string
+    oktaAuthServer?: string
+  } = {},
+  fetchImpl: FetchLike = fetch,
+): Promise<OidcDiscoveryTestResult> {
+  const stored = readStoredConfig(ctx)
+  const rawPreset = input.preset ? normalizeOidcPreset(input.preset) : stored?.preset ?? 'custom'
+  let rawIssuer = (input.issuerUrl ?? input.issuer ?? '').trim()
+  if (!rawIssuer && rawPreset) {
+    const composed = composePresetIssuer(rawPreset, {
+      tenantHint: input.tenantHint ?? stored?.tenantHint,
+      oktaDomain: input.oktaDomain ?? stored?.tenantHint,
+      oktaAuthServer: normalizeOktaAuthServer(input.oktaAuthServer ?? stored?.oktaAuthServer),
+      issuer: stored?.issuer,
+    })
+    rawIssuer = composed
+  }
+  if (!rawIssuer) {
+    throw badRequest('issuerUrl is required to test OIDC discovery')
+  }
+  // Throws HttpError(400) on non-HTTPS, credentials, or private/loopback/SSRF hosts.
+  const safeIssuer = validateOidcUrl(rawIssuer, 'issuerUrl')
+
+  try {
+    const doc = await fetchOidcDiscovery(safeIssuer, fetchImpl)
+    const supportsS256 = Array.isArray(doc.code_challenge_methods_supported)
+      ? doc.code_challenge_methods_supported.includes('S256')
+      : false
+
+    if (stored && stored.issuer === safeIssuer) {
+      writeStoredConfig(ctx, { ...stored, lastVerifiedAt: nowIso(ctx) })
+    }
+
+    return {
+      ok: true,
+      issuer: doc.issuer,
+      authorizationEndpoint: doc.authorization_endpoint,
+      tokenEndpoint: doc.token_endpoint,
+      jwksUri: doc.jwks_uri,
+      supportsS256,
+      ...(doc.scopes_supported ? { scopesSupported: doc.scopes_supported } : {}),
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'OIDC discovery check failed'
+    return {
+      ok: false,
+      error: msg,
+    }
   }
 }
 
@@ -791,7 +1005,7 @@ export async function completeOidcCallback(
     return { member: byEmail, provisioned: false }
   }
 
-  // 3) Optional JIT provisioning (always default role: 'member', NEVER 'admin')
+  // 3) Optional JIT provisioning (uses configured defaultRole: 'member' or 'viewer', NEVER 'admin')
   if (!cfg.jitProvisioning) {
     auditSsoLoginFailure(ctx, 'jit_disabled', { issuer: claims.iss, email: claims.email })
     throw new HttpError(403, 'sso_jit_disabled', 'No Woodstack account exists for this email and automatic provisioning is disabled')
@@ -799,12 +1013,13 @@ export async function completeOidcCallback(
 
   const displayName = claims.name || claims.email.split('@')[0]
   const desiredHandle = claims.preferredUsername ? claims.preferredUsername.split('@')[0] : claims.email.split('@')[0]
+  const provisionedRole: SsoDefaultRole = cfg.defaultRole === 'viewer' ? 'viewer' : 'member'
   const member = ctx.db.tx(() => {
     const created = createMember(ctx, {
       displayName,
       username: uniqueUsername(ctx, desiredHandle),
       email: claims.email,
-      role: 'member',
+      role: provisionedRole,
     })
     ctx.db.run(
       'INSERT INTO sso_identities (id, workspace_id, provider_issuer, subject, member_id, email, created_at, last_login_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',

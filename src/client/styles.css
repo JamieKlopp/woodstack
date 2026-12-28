@@ -6519,3 +6519,223 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
     max-width: 160px;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Admin Single Sign-On (OIDC) Panel & Login Provider Marks
+   --------------------------------------------------------------------------- */
+.sso-provider-icon {
+  flex: 0 0 auto;
+  display: inline-block;
+  vertical-align: middle;
+}
+.sso-enforced-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sso-button-primary {
+  background: var(--card);
+  border-color: var(--brand-yellow);
+}
+.adm-sso-panel {
+  margin-top: 24px;
+  padding: 20px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.adm-sso-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.adm-sso-head h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.adm-sso-head p {
+  margin: 0;
+}
+.adm-sso-badges {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.adm-sso-gate-notice {
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  font-size: 13px;
+  color: var(--ink);
+}
+.adm-sso-gate-notice code {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.adm-sso-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.adm-sso-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+}
+.adm-sso-preset-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px;
+  text-align: left;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+.adm-sso-preset-card:hover {
+  border-color: var(--brand-yellow);
+  background: var(--card);
+}
+.adm-sso-preset-card.is-selected {
+  border-color: var(--brand-yellow);
+  box-shadow: 0 0 0 1px var(--brand-yellow);
+  background: var(--card);
+}
+.adm-sso-preset-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.adm-sso-preset-desc {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+.adm-sso-callback-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.adm-sso-callback-uri {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--mono);
+  font-size: 12px;
+  word-break: break-all;
+  color: var(--ink);
+}
+.adm-sso-setup-hints {
+  padding: 10px 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+.adm-sso-setup-hints summary {
+  cursor: pointer;
+  font-weight: var(--fw-semibold, 600);
+}
+.adm-sso-setup-hints ol {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--ink-soft);
+}
+.adm-sso-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.adm-sso-toggle-row {
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+.adm-sso-secret-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.adm-sso-secret-row input {
+  flex: 1;
+}
+.adm-sso-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.adm-sso-discovery {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.adm-sso-discovery.is-ok {
+  border-color: var(--wp-success);
+}
+.adm-sso-discovery.is-bad {
+  border-color: var(--wp-danger);
+}
+.adm-sso-discovery-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.adm-sso-discovery-meta {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 12px;
+}
+.adm-sso-discovery-meta dt {
+  color: var(--ink-soft);
+  font-weight: var(--fw-semibold, 600);
+}
+.adm-sso-discovery-meta dd {
+  margin: 0;
+  word-break: break-all;
+}
+.adm-sso-discovery-meta code {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.adm-sso-discovery-err {
+  margin: 0;
+  font-size: 13px;
+  color: var(--danger);
+}
+.adm-sso-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.adm-sso-verified-at {
+  font-size: 12px;
+}
