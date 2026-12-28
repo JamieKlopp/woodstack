@@ -134,7 +134,7 @@ These internal endpoints accept only direct loopback requests.
 
 ## Mobile apps
 
-Native iOS and Android apps are built with Capacitor. They bundle the web client and connect to any self-hosted Woodstack server. See [docs/MOBILE.md](docs/MOBILE.md). The default look is the Carbon & International Orange brand kit; see [docs/BRAND.md](docs/BRAND.md).
+Native iOS and Android apps are built with Capacitor. They bundle the web client and connect to any self-hosted Woodstack server. See [docs/MOBILE.md](docs/MOBILE.md). The default look is the Carbon & Coral-Rose Brand Kit v2 (W-Joinery Monogram); see [docs/BRAND.md](docs/BRAND.md).
 
 ## Contributing
 

@@ -8,9 +8,9 @@ export function useBranding() {
 }
 
 /**
- * Woodstack logo. Always draws the adaptive T1 Architectural Slab mark and the "Woodstack" wordmark in the W1 Geist
- * SemiBold style. An enterprise installation can add its own logo and installation label, which appear
- * beside the Woodstack brand (never in place of it).
+ * Woodstack logo. Always draws the adaptive W-Joinery Monogram (Brand Kit v2, Direction B) and the unboxed
+ * "Woodstack" wordmark in Geist SemiBold (-0.032em). An enterprise installation can add its own logo and
+ * installation label, which appear beside the Woodstack brand (never in place of it).
  */
 export function WaypointLogotype({
   tone = 'light',
@@ -31,13 +31,17 @@ export function WaypointLogotype({
   const aria = label ? CORE_APP_NAME + ' · ' + label : CORE_APP_NAME
   return (
     <span className={cls} role="img" aria-label={aria}>
-      {/* T1 Architectural Slab mark, adaptive: only the top signal bar follows the active accent
-          (--brand-signal on light surfaces, --brand-signal-dark on dark surfaces; Coral-Rose by default).
-          The lower bars follow the wordmark color: Carbon #111318 on light surfaces, White #FFFFFF on dark. */}
-      <svg className="wp-mark" viewBox="0 0 512 512" aria-hidden="true" focusable="false">
-        <rect className="signal" x="52" y="81" width="272" height="94" rx="10" />
-        <rect className="bar" x="120" y="209" width="340" height="94" rx="10" />
-        <rect className="bar" x="52" y="337" width="340" height="94" rx="10" />
+      {/* W-Joinery Monogram, adaptive (locked 40px perpendicular diagonal joinery seam, viewBox 0 0 512 512).
+          The left truss (.ws-truss) follows currentColor: Carbon #111318 on light surfaces, White #FFFFFF on dark.
+          The rising signal beam (.ws-signal) follows var(--ws-accent, #F43F5E), bound to the active accent
+          palette's signal color for the surface (--brand-signal on light, --brand-signal-dark on dark). */}
+      <svg className="wp-mark" viewBox="0 0 512 512" fill="none" aria-hidden="true" focusable="false">
+        <polygon
+          className="ws-truss"
+          points="35,96 109,96 164,287.3 219,96 293,96 327.2,214.9 290.2,343.6 256,224.7 201,416 127,416"
+          fill="currentColor"
+        />
+        <polygon className="ws-signal" points="403,96 477,96 385,416 311,416" fill="var(--ws-accent, #F43F5E)" />
       </svg>
       <span className="wp-word" aria-hidden="true">
         {CORE_APP_NAME}

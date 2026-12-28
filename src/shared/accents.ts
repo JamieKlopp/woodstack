@@ -2,14 +2,14 @@
  * Woodstack Flexible Accent Palette v2 (adopted December 27, 2026).
  *
  * Eight bespoke accents. Each has a light-surface base and, where the base is too dark on Carbon #111318,
- * a brighter dark-surface companion. Only the T1 Architectural Slab mark's top signal bar, accent UI, and
- * primary buttons follow the accent; the two lower mark bars stay Carbon #111318 on light surfaces and
+ * a brighter dark-surface companion. Only the W-Joinery Monogram's rising signal beam, accent UI, and
+ * primary buttons follow the accent; the left truss stays Carbon #111318 on light surfaces and
  * White #FFFFFF on dark surfaces.
  *
  * Board theme keys: the default theme ('default') is Coral-Rose. Each other accent is also a board theme key
  * ('signal-orange', ...). 'coral-rose' is accepted as an alias of 'default'. The older curated theme keys
  * (cobalt, coral, terracotta, cedar, coastal, lavender, midnight, forest) keep their own look; only the
- * mark's signal bar follows the matching accent.
+ * mark's signal beam follows the matching accent.
  */
 
 export type AccentKey =
@@ -33,7 +33,7 @@ export interface AccentSurface {
   button: string
   buttonHover: string
   buttonInk: string
-  /** T1 mark top signal bar. */
+  /** W-Joinery Monogram rising signal beam. */
   signal: string
 }
 

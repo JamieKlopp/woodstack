@@ -382,7 +382,7 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
       : null
   const shellRaw = route.name === 'board' && snapshot?.board.id === route.boardId ? boardTheme(snapshot.board.theme) : 'default'
   const shellTheme = boardThemeAttr(shellRaw, shellCustom, shellRaw)
-  // Accent palette v2: the T1 mark's signal bar (and accent UI on accent themes) follows the active board theme.
+  // Accent palette v2: the W-Joinery Monogram's signal beam (and accent UI on accent themes) follows the active board theme.
   useRootAccent(shellRaw, shellCustom)
   return (
     <div

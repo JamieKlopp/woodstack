@@ -183,7 +183,7 @@ describe('Woodstack brand cannot be removed or replaced', () => {
     expect(brandTitle()).toBe('Woodstack · Label')
   })
 
-  it('always renders the T1 mark and the Woodstack wordmark in the logotype', () => {
+  it('always renders the W-Joinery Monogram and the Woodstack wordmark in the logotype', () => {
     const src = readFileSync(path.join(__dirname, '..', 'src', 'client', 'logotype.tsx'), 'utf8')
     expect(src).toContain('wp-mark')
     expect(src).toContain('{CORE_APP_NAME}')

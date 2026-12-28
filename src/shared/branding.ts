@@ -1,5 +1,5 @@
 /**
- * Instance branding. The defaults below are Woodstack's Carbon & International Orange look. A deployment can override the
+ * Instance branding. The defaults below are Woodstack's Carbon & Coral-Rose look. A deployment can override the
  * app name, tagline, logos, palette, and add its own board themes through environment variables and an
  * optional theme pack (WOODSTACK_THEME_PACK / WAYPOINT_THEME_PACK). See ARCHITECTURE.md, "Instance branding and theme packs".
  *

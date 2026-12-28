@@ -247,12 +247,13 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
     .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
     .mark { width: 30px; height: 30px; display: grid; place-items: center; }
     .mark svg { display: block; width: 30px; height: 30px; }
-    .mark .signal { fill: #F43F5E; }
-    .mark .bar { fill: #111318; }
+    .mark { color: #111318; --ws-accent: #F43F5E; }
+    .mark .ws-truss { fill: currentColor; }
+    .mark .ws-signal { fill: var(--ws-accent, #F43F5E); }
     @media (prefers-color-scheme: dark) {
-      .mark .bar { fill: #FFFFFF; }
+      .mark { color: #FFFFFF; }
     }
-    .brand-name { font-weight: 700; font-size: 16px; letter-spacing: -0.01em; }
+    .brand-name { font-family: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-weight: 600; font-size: 16px; letter-spacing: -0.032em; }
     h1 { margin: 0 0 8px; font-size: 20px; line-height: 1.3; }
     p { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
     .meta {
@@ -296,7 +297,7 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
 </head>
 <body>
   <main class="card">
-    <div class="brand"><div class="mark" aria-hidden="true"><svg viewBox="0 0 512 512" focusable="false"><rect class="signal" x="52" y="81" width="272" height="94" rx="10"/><rect class="bar" x="120" y="209" width="340" height="94" rx="10"/><rect class="bar" x="52" y="337" width="340" height="94" rx="10"/></svg></div><span class="brand-name">Woodstack</span></div>
+    <div class="brand"><div class="mark" aria-hidden="true"><svg viewBox="0 0 512 512" fill="none" focusable="false"><polygon class="ws-truss" points="35,96 109,96 164,287.3 219,96 293,96 327.2,214.9 290.2,343.6 256,224.7 201,416 127,416" fill="currentColor"/><polygon class="ws-signal" points="403,96 477,96 385,416 311,416" fill="var(--ws-accent, #F43F5E)"/></svg></div><span class="brand-name">Woodstack</span></div>
     ${opts.bodyHtml}
   </main>
 </body>

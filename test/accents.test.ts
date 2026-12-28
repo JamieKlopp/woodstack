@@ -117,14 +117,27 @@ describe('flexible accent palette v2', () => {
     expect(nearestAccent('#808080')).toBe('carbon-mono')
   })
 
-  it('draws an adaptive T1 mark whose signal bar follows the accent and whose bars follow the surface', () => {
-    expect(logotype).toContain('className="signal"')
-    expect(logotype.match(/className="bar"/g)?.length).toBe(2)
+  it('draws the adaptive W-Joinery Monogram whose signal beam follows --ws-accent and whose truss follows the surface', () => {
+    expect(logotype).toContain('className="ws-truss"')
+    expect(logotype).toContain('className="ws-signal"')
+    expect(logotype).toContain('points="35,96 109,96 164,287.3 219,96 293,96 327.2,214.9 290.2,343.6 256,224.7 201,416 127,416"')
+    expect(logotype).toContain('points="403,96 477,96 385,416 311,416"')
+    expect(logotype).toContain('fill="currentColor"')
+    expect(logotype).toContain('fill="var(--ws-accent, #F43F5E)"')
+    expect(logotype).not.toContain('className="signal"')
     expect(logotype).not.toContain('--wp-mark-tile')
-    expect(css).toContain('.wp-logotype.wp-light .wp-mark .signal { fill: var(--brand-signal-dark, #F43F5E); }')
-    expect(css).toContain('.wp-logotype.wp-dark .wp-mark .signal { fill: var(--brand-signal, #F43F5E); }')
-    expect(css).toContain('.wp-logotype.wp-light .wp-mark .bar { fill: #FFFFFF; }')
-    expect(css).toContain('.wp-logotype.wp-dark .wp-mark .bar { fill: #111318; }')
+    expect(css).toContain('.wp-mark .ws-truss { fill: currentColor; }')
+    expect(css).toContain('.wp-mark .ws-signal { fill: var(--ws-accent, #F43F5E); }')
+    expect(css).toContain('.wp-logotype.wp-light { --ws-accent: var(--brand-signal-dark, #F43F5E); color: #FFFFFF; }')
+    expect(css).toContain('.wp-logotype.wp-dark { --ws-accent: var(--brand-signal, #F43F5E); color: #111318; }')
+    expect(css).toContain('letter-spacing: -0.032em;')
+    // Every accent defines both surface signal colors that --ws-accent binds to.
+    for (const key of ['signal-orange', 'ochre-amber', 'timber-pine', 'lagoon-teal', 'blueprint-cobalt', 'plum-iris', 'carbon-mono']) {
+      const block = css.slice(css.indexOf(':root[data-accent="' + key + '"]'))
+      const body = block.slice(0, block.indexOf('}'))
+      expect(body, key).toContain('--brand-signal:')
+      expect(body, key).toContain('--brand-signal-dark:')
+    }
   })
 
   it('saves accent themes, accepts the coral-rose alias, and keeps legacy themes', async () => {

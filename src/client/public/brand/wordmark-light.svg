@@ -1,21 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 64" width="320" height="64" role="img" aria-label="Woodstack">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 64" width="320" height="64" fill="none" role="img" aria-label="Woodstack">
   <defs>
     <style>
       .ws-wm {
-        font-family: 'Geist', system-ui, -apple-system, sans-serif;
+        font-family: 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         font-weight: 600;
         font-size: 40px;
-        letter-spacing: -0.035em;
+        letter-spacing: -0.032em;
         fill: #111318;
       }
     </style>
   </defs>
-  <g transform="translate(4, 6) scale(0.1015625)">
-    <rect width="512" height="512" rx="112" fill="#111318"/>
-    
-  <rect x="52" y="81" width="272" height="94" rx="10" fill="#F43F5E"/>
-  <rect x="120" y="209" width="340" height="94" rx="10" fill="#FFFFFF"/>
-  <rect x="52" y="337" width="340" height="94" rx="10" fill="#FFFFFF"/>
+  <g transform="translate(4, 7) scale(0.09765625)">
+    <polygon class="ws-truss" points="35,96 109,96 164,287.3 219,96 293,96 327.2,214.9 290.2,343.6 256,224.7 201,416 127,416" fill="#111318"/>
+    <polygon class="ws-signal" points="403,96 477,96 385,416 311,416" fill="#F43F5E"/>
   </g>
-  <text x="72" y="45" class="ws-wm">Woodstack</text>
+  <text x="68" y="45.5" class="ws-wm">Woodstack</text>
 </svg>

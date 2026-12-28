@@ -39,7 +39,7 @@
   src: url("./fonts/JetBrainsMonoVariable.woff2") format("woff2");
 }
 
-/* Woodstack default theme: T1 Architectural Slab + W1 Geist SemiBold wordmark — Carbon & International Orange (T1/W1 + P1).
+/* Woodstack default theme: W-Joinery Monogram + Geist SemiBold wordmark (-0.032em) — Carbon & Coral-Rose.
    Carbon #111318, International Orange #F97316, Deep Orange #EA580C, Warm Orange #FB923C, Pure White #FFFFFF.
    The --wp-* tokens are the runtime theme; brand/tokens/ holds the production kit tokens. A theme pack can override any of these custom
    properties, including the --wp-* ones (see ARCHITECTURE.md and docs/BRAND.md). */
@@ -736,7 +736,7 @@ body.dragging { cursor: grabbing; }
 
 
 
-/* Instance logo (src/client/logotype.tsx): the T1 mark plus the app name in the W1 wordmark, or the theme pack's logo image. */
+/* Instance logo (src/client/logotype.tsx): the W-Joinery Monogram plus the app name in the Geist SemiBold wordmark, or the theme pack's logo image. */
 .wp-logotype {
   display: inline-flex;
   align-items: center;
@@ -751,11 +751,11 @@ body.dragging { cursor: grabbing; }
   white-space: nowrap;
 }
 .wp-logotype.wp-dark { color: var(--brand-black); }
-/* W1 wordmark: Geist SemiBold, -0.035em tracking. */
+/* Wordmark: unboxed Geist SemiBold, -0.032em tracking (Brand Kit v2). */
 .wp-logotype .wp-word {
   font-family: var(--wp-font-wordmark, "Geist", "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
   font-weight: 600;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.032em;
 }
 .wp-mark { display: block; height: 30px; width: 30px; flex: 0 0 auto; }
 .wp-logotype.wp-stacked { flex-direction: column; height: auto; gap: 10px; font-size: 30px; }
@@ -6195,11 +6195,11 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
 
 
 /* =====================================================================
-   Flexible Accent Palette v2 + adaptive T1 Architectural Slab mark
+   Flexible Accent Palette v2 + adaptive W-Joinery Monogram
    Default accent: Coral-Rose. <html data-accent="<accent>"> follows the active board theme.
    <html data-accent-ui="on"> is set only when the board theme itself is an accent theme
    (default / Coral-Rose or one of the seven other accents); older curated, custom, and image
-   themes keep their own colors and only the mark's signal bar follows the mapped accent.
+   themes keep their own colors and only the mark's signal beam follows the mapped accent.
    ===================================================================== */
 :root {
   --accent-base: #F43F5E;
@@ -6219,6 +6219,8 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
   --btn-accent-ink-dark: #111318;
   --brand-signal-dark: #F43F5E;
   --brand-signal-mark: #F43F5E;
+  /* Brand Kit v2 adaptive mark contract: signal beam fill is var(--ws-accent, #F43F5E). */
+  --ws-accent: var(--brand-signal, #F43F5E);
   --accent-mark: #F43F5E;
 }
 
@@ -6292,17 +6294,17 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
   text-decoration-color: var(--accent-base);
 }
 
-/* Adaptive T1 mark. tone "light" sits on dark surfaces (top bar, gate screens); tone "dark" on light surfaces. */
-.wp-mark .bar { fill: currentColor; }
-.wp-logotype.wp-light .wp-mark .signal { fill: var(--brand-signal-dark, #F43F5E); }
-.wp-logotype.wp-dark .wp-mark .signal { fill: var(--brand-signal, #F43F5E); }
-.wp-logotype.wp-light .wp-mark .bar { fill: #FFFFFF; }
-.wp-logotype.wp-dark .wp-mark .bar { fill: #111318; }
+/* Adaptive W-Joinery Monogram. tone "light" sits on dark surfaces (top bar, gate screens); tone "dark" on light surfaces.
+   The truss follows currentColor (set from the logotype color); the signal beam follows --ws-accent. */
+.wp-mark .ws-truss { fill: currentColor; }
+.wp-mark .ws-signal { fill: var(--ws-accent, #F43F5E); }
+.wp-logotype.wp-light { --ws-accent: var(--brand-signal-dark, #F43F5E); color: #FFFFFF; }
+.wp-logotype.wp-dark { --ws-accent: var(--brand-signal, #F43F5E); color: #111318; }
 /* A saved custom theme can give the top bar a light background: use the light-surface mark there. */
-:root[data-topbar-light="true"] .topbar .wp-logotype .wp-mark .signal,
-:root[data-topbar-light="true"] .doc-page-head .wp-logotype .wp-mark .signal { fill: var(--brand-signal, #F43F5E); }
-:root[data-topbar-light="true"] .topbar .wp-logotype .wp-mark .bar,
-:root[data-topbar-light="true"] .doc-page-head .wp-logotype .wp-mark .bar { fill: #111318; }
+:root[data-topbar-light="true"] .topbar .wp-logotype .wp-mark,
+:root[data-topbar-light="true"] .doc-page-head .wp-logotype .wp-mark { --ws-accent: var(--brand-signal, #F43F5E); }
+:root[data-topbar-light="true"] .topbar .wp-logotype .wp-mark .ws-truss,
+:root[data-topbar-light="true"] .doc-page-head .wp-logotype .wp-mark .ws-truss { fill: #111318; }
 :root[data-topbar-light="true"] .topbar .wp-logotype,
 :root[data-topbar-light="true"] .doc-page-head .wp-logotype { color: var(--th-topbar-text, #111318); }
 

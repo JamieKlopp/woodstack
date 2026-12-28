@@ -1,5 +1,5 @@
-/* Woodstack Brand Design Tokens — P1 Carbon & International Orange
- * Mark: T1 Architectural Slab | Wordmark: W1 Geist SemiBold (-0.035em)
+/* Woodstack Brand Design Tokens — Brand Kit v2 Carbon & Coral-Rose
+ * Mark: W-Joinery Monogram (Direction B) | Wordmark: Geist SemiBold (-0.032em)
  * Copyright 2026 Jamie Klopp — GNU AGPLv3 + Commercial License
  */
 
@@ -12,10 +12,10 @@
   --ws-alabaster: #FAFAFA;
   --ws-soft-surface: #F4F4F5;
   --ws-border-light: #E4E4E7;
-  --ws-orange: #F97316;
-  --ws-orange-hover: #EA580C;
-  --ws-orange-highlight: #FB923C;
-  --ws-orange-tint: #FFF7ED;
+  --ws-orange: #F43F5E;
+  --ws-orange-hover: #E11D48;
+  --ws-orange-highlight: #FB7185;
+  --ws-orange-tint: #FEF0F2;
 
   /* Semantic Light Theme */
   --ws-bg: #FAFAFA;
@@ -24,15 +24,15 @@
   --ws-border: #E4E4E7;
   --ws-text: #111318;
   --ws-text-muted: #52525B;
-  --ws-accent: #F97316;
-  --ws-accent-hover: #EA580C;
-  --ws-accent-soft: #FFF7ED;
+  --ws-accent: #F43F5E;
+  --ws-accent-hover: #E11D48;
+  --ws-accent-soft: #FEF0F2;
 
   /* Typography */
   --ws-font-display: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
   --ws-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --ws-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  --ws-wordmark-tracking: -0.035em;
+  --ws-wordmark-tracking: -0.032em;
 
   /* Radii */
   --ws-radius-sm: 6px;
@@ -49,7 +49,7 @@
   --ws-border: #252A34;
   --ws-text: #FFFFFF;
   --ws-text-muted: #94A3B8;
-  --ws-accent: #F97316;
-  --ws-accent-hover: #FB923C;
-  --ws-accent-soft: rgba(249, 115, 22, 0.16);
+  --ws-accent: #F43F5E;
+  --ws-accent-hover: #FB7185;
+  --ws-accent-soft: rgba(244, 63, 94, 0.12);
 }

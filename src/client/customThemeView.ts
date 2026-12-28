@@ -94,7 +94,7 @@ function topbarIsLight(hex: string | undefined): boolean {
 }
 
 /**
- * Mirrors the active accent onto <html> (data-accent) so the adaptive T1 mark's signal bar and, for accent
+ * Mirrors the active accent onto <html> (data-accent) so the adaptive W-Joinery Monogram's signal beam and, for accent
  * themes, the accent UI follow the board theme. Dialogs and portals render outside the app shell, so the
  * attribute lives on the root element.
  *

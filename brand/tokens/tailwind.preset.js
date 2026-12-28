@@ -1,5 +1,5 @@
 /**
- * Woodstack Tailwind CSS v3 Preset — P1 Carbon & International Orange
+ * Woodstack Tailwind CSS v3 Preset — Brand Kit v2 Carbon & Coral-Rose
  * Copyright 2026 Jamie Klopp — GNU AGPLv3 + Commercial License
  */
 module.exports = {
@@ -14,10 +14,10 @@ module.exports = {
           alabaster: "#FAFAFA",
           soft: "#F4F4F5",
           border: "#E4E4E7",
-          orange: "#F97316",
-          "orange-hover": "#EA580C",
-          "orange-highlight": "#FB923C",
-          "orange-tint": "#FFF7ED",
+          orange: "#F43F5E",
+          "orange-hover": "#E11D48",
+          "orange-highlight": "#FB7185",
+          "orange-tint": "#FEF0F2",
         },
       },
       fontFamily: {
@@ -26,7 +26,7 @@ module.exports = {
         mono: ["JetBrains Mono", "ui-monospace", "SFMono-Regular", "monospace"],
       },
       letterSpacing: {
-        wordmark: "-0.035em",
+        wordmark: "-0.032em",
       },
       borderRadius: {
         "ws-sm": "6px",
