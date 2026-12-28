@@ -61,7 +61,7 @@ export function ServerConnectForm({ onConnected, onCancel }: { onConnected: () =
           spellCheck={false}
           value={address}
           onChange={(event) => setAddress(event.target.value)}
-          placeholder="https://boards.example.com"
+          placeholder="https://hq.woodstack.ai"
           autoFocus
         />
       </label>

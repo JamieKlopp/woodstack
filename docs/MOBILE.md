@@ -4,7 +4,7 @@ Woodstack ships native iOS and Android apps built with [Capacitor](https://capac
 
 - iOS project: `ios/` (Xcode, Swift Package Manager, iOS 16+)
 - Android project: `android/` (Gradle, min SDK 26)
-- Capacitor config: `capacitor.config.ts` (`appId: app.waypoint.board`, `appName: Woodstack`, `webDir: dist/public`)
+- Capacitor config: `capacitor.config.ts` (`appId: ai.woodstack.app`, `appName: Woodstack`, `webDir: dist/public`)
 
 ## How it works
 

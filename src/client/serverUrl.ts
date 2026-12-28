@@ -50,7 +50,7 @@ export class ServerUrlError extends Error {}
  */
 export function normalizeServerUrl(input: string): string {
   let value = (input ?? '').trim()
-  if (!value) throw new ServerUrlError('Enter your Waypoint server address')
+  if (!value) throw new ServerUrlError('Enter your Woodstack server address')
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) {
     if (/^[a-z][a-z0-9+.-]*:/i.test(value) && !/^[^:/]+:\d+/.test(value)) {
       throw new ServerUrlError('Use an http:// or https:// address')
@@ -198,7 +198,7 @@ export async function probeServer(address: string, timeoutMs = 8000): Promise<Pr
       cache: 'no-store',
       signal: controller.signal,
     })
-    if (!res.ok) return { ok: false, message: 'That address answered, but not like a Waypoint server (HTTP ' + res.status + ')' }
+    if (!res.ok) return { ok: false, message: 'That address answered, but not like a Woodstack server (HTTP ' + res.status + ')' }
     let data: Record<string, unknown> | null = null
     try {
       const parsed: unknown = await res.json()
@@ -206,7 +206,7 @@ export async function probeServer(address: string, timeoutMs = 8000): Promise<Pr
     } catch {
       data = null
     }
-    if (!data || data.ok !== true) return { ok: false, message: 'That address answered, but it does not look like a Waypoint server' }
+    if (!data || data.ok !== true) return { ok: false, message: 'That address answered, but it does not look like a Woodstack server' }
     return { ok: true, message: 'Connected', version: typeof data.version === 'string' ? data.version : undefined }
   } catch (err) {
     const aborted = err instanceof Error && err.name === 'AbortError'

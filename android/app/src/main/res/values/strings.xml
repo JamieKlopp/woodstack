@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Waypoint</string>
-    <string name="title_activity_main">Waypoint</string>
-    <string name="package_name">app.waypoint.board</string>
-    <string name="custom_url_scheme">app.waypoint.board</string>
+    <string name="app_name">Woodstack</string>
+    <string name="title_activity_main">Woodstack</string>
+    <string name="package_name">ai.woodstack.app</string>
+    <string name="custom_url_scheme">ai.woodstack.app</string>
 </resources>

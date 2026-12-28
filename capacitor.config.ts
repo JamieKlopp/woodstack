@@ -3,7 +3,7 @@ import type { CapacitorConfig } from '@capacitor/cli'
 // Native shells for Woodstack. The web client is bundled into the app (webDir) and connects to
 // whichever self-hosted Woodstack server the user enters on first launch. See docs/MOBILE.md.
 const config: CapacitorConfig = {
-  appId: 'app.waypoint.board',
+  appId: 'ai.woodstack.app',
   appName: 'Woodstack',
   webDir: 'dist/public',
   backgroundColor: '#111318',
