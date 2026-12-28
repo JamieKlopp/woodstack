@@ -187,4 +187,30 @@ describe('comment.created and mention.created outbound webhooks', () => {
     const generic = formatWebhookPayload('generic', 'comment.created', 'b1', '2026-12-27T00:00:00.000Z', data) as any
     expect(generic.data).toEqual(data)
   })
+
+  it('parses Unicode @mentions without truncation and resolves accented member names', async () => {
+    expect(parseCommentMentions('Hola @josé and @агент, email test@example.com')).toEqual(['josé', 'агент'])
+    const { t, admin, card } = await setup(['comment.created', 'mention.created'])
+    await asUser(t.app, t.password, 'José Rivera', 'jose')
+    const received = capture()
+    const res = await api(t.app, admin, '/api/cards/' + card.id + '/comments', json({ body: 'Hola @josé, please review' }))
+    expect(res.status).toBe(201)
+    await wait()
+    expect(received.map((r) => r.event).sort()).toEqual(['comment.created', 'mention.created'])
+    const mentionEv = received.find((r) => r.event === 'mention.created')!
+    expect(mentionEv.body.data.mentions).toEqual(['josé'])
+    expect(mentionEv.body.data.mentionedMembers.map((m: any) => m.username)).toContain('jose')
+  })
+
+  it('does not fire mention.created when no workspace member matches the @handle', async () => {
+    const { t, admin, card } = await setup(['comment.created', 'mention.created'])
+    const received = capture()
+    const res = await api(t.app, admin, '/api/cards/' + card.id + '/comments', json({ body: 'Paging @nobody-here' }))
+    expect(res.status).toBe(201)
+    await wait()
+    expect(received.map((r) => r.event)).toEqual(['comment.created'])
+    expect(received[0].body.data.mentions).toEqual(['nobody-here'])
+    expect(received[0].body.data.mentionedMembers).toEqual([])
+  })
 })
+

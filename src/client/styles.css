@@ -3478,7 +3478,7 @@ select:focus {
 .pm-col-name { flex: 1 1 240px; min-width: 200px; padding: 0 4px 0 6px; }
 .pm-col-list { width: 108px; }
 .pm-col-who { width: 66px; justify-content: center; }
-.pm-col-date { width: 114px; }
+.pm-col-date { width: 128px; }
 .pm-col-dur { width: 52px; justify-content: center; }
 .pm-col-pct { width: 62px; }
 .pm-col-pred { width: 104px; }
@@ -3648,6 +3648,15 @@ select:focus {
   font-size: 11.5px;
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
+}
+.pm-subday-ts {
+  display: block;
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink);
+  font-size: 11px;
 }
 
 .pm-num-input {

@@ -16,12 +16,23 @@ import type {
   CommsTransmission,
   CommsVoiceMode,
   ControlTowerSnapshot,
+  Member,
   Notification,
   SessionInfo,
 } from '../shared/types'
 import { api, ApiError, clientId, href } from './api'
 import { eventsUrl } from './serverUrl'
 import { checkToggleEpoch, reconcileLoadedBoard, reconcileLoadedCard } from './checkToggle'
+
+/**
+ * Module-level stable empty arrays for Zustand 5 selectors.
+ * Returning a freshly allocated `[]` inside `useStore((s) => ...)` violates
+ * `useSyncExternalStore` snapshot referential stability and triggers React #185.
+ */
+export const EMPTY_MEMBERS: Member[] = []
+export const EMPTY_ACTIVE_WORK: ActiveWorkSession[] = []
+export const EMPTY_TEMPLATES: NonNullable<BoardSnapshot['templates']> = []
+export const EMPTY_CUSTOM_THEMES: CustomTheme[] = []
 
 export interface Toast {
   text: string

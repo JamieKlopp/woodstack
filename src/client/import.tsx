@@ -12,7 +12,7 @@ import type {
 import { BOARD_DEFAULT_VIEWS, BOARD_VIEW_PRESETS, viewPresetLabels } from '../shared/viewPresets'
 import { api } from './api'
 import { boardPath, go } from './route'
-import { useStore } from './store'
+import { EMPTY_MEMBERS, useStore } from './store'
 import { messageOf } from './ui'
 
 type HubMode =
@@ -94,7 +94,7 @@ function sourceKindFor(mode: HubMode): ImportSourceKind | '' {
 }
 
 export function ImportPage() {
-  const members = useStore((s) => s.session?.members ?? [])
+  const members = useStore((s) => s.session?.members) ?? EMPTY_MEMBERS
   const admin = useStore((s) => s.session?.me?.role === 'admin')
 
   const [tab, setTab] = useState<HubMode>('trello_json')

@@ -51,7 +51,7 @@ function resolveThreadRoot(ctx: Ctx, cardId: string, parentCommentId: string): s
  * @mention handles in comment text for outbound webhooks. A handle starts at the beginning of the
  * text or after whitespace or an opening bracket/quote, so e-mail addresses (alice@example.com) are ignored.
  */
-const COMMENT_MENTION_RE = /(?:^|[\s([{"'])@([a-zA-Z0-9][a-zA-Z0-9._-]{0,63})/g
+const COMMENT_MENTION_RE = /(?:^|[\s([{"'])@([\p{L}\p{N}][\p{L}\p{N}\p{M}._-]{0,63})/gu
 
 export interface CommentMentionMember {
   id: string
@@ -97,13 +97,20 @@ export function resolveMentionedMembers(ctx: Ctx, handles: string[]): CommentMen
   const added = new Set<string>()
   for (const raw of handles) {
     const h = raw.toLowerCase()
-    const compact = h.replace(/[^a-z0-9]/g, '')
+    const hNorm = raw
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+    const compact = hNorm.replace(/[^a-z0-9]/g, '')
     const matches = members.filter((m) => {
-      if ((m.username ?? '').toLowerCase() === h) return true
+      const uname = (m.username ?? '').toLowerCase()
+      if (uname && (uname === h || uname === hNorm)) return true
+      const dname = (m.display_name ?? '').trim().toLowerCase()
+      if (dname && (dname === h || dname.split(/\s+/)[0] === h)) return true
       const slug = slugifyName(m.display_name ?? '')
-      if (slug && (slug === h || slug.replace(/-/g, '') === compact)) return true
+      if (slug && (slug === hNorm || (compact.length > 0 && slug.replace(/-/g, '') === compact))) return true
       const local = (m.email ?? '').split('@')[0]?.toLowerCase()
-      return !!local && local === h
+      return !!local && (local === h || local === hNorm)
     })
     for (const m of matches) {
       if (added.has(m.id)) continue
@@ -146,6 +153,7 @@ function dispatchCommentWebhooks(
 ): void {
   try {
     const mentions = parseCommentMentions(comment.body)
+    const mentionedMembers = resolveMentionedMembers(ctx, mentions)
     const data: Record<string, unknown> = {
       boardId: card.board_id,
       boardTitle,
@@ -160,12 +168,12 @@ function dispatchCommentWebhooks(
       },
       body: comment.body,
       mentions,
-      mentionedMembers: resolveMentionedMembers(ctx, mentions),
+      mentionedMembers,
       cardUrl: commentCardUrl(ctx, card.board_id, card.id),
       createdAt: comment.created_at,
     }
     dispatchBoardWebhookEvent(ctx, card.board_id, 'comment.created', data)
-    if (mentions.length > 0) dispatchBoardWebhookEvent(ctx, card.board_id, 'mention.created', data)
+    if (mentionedMembers.length > 0) dispatchBoardWebhookEvent(ctx, card.board_id, 'mention.created', data)
   } catch {
     // Webhook fan-out must never fail comment creation.
   }

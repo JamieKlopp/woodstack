@@ -4,7 +4,7 @@ const appName = () => getBranding().appName
 import { boardThemeAttr, customThemeDark, customThemeKind, customThemeStyle, resolveBoardTheme, useRootAccent } from './customThemeView'
 import { isCustomThemeKey } from '../shared/customTheme'
 import type { CSSProperties } from 'react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Notification } from '../shared/types'
 import { describeSsoError, getSsoButtonLabel, type OidcPresetInput } from '../shared/ssoPresets'
 import { api, href } from './api'
@@ -22,7 +22,7 @@ import { JiraPage } from './jira'
 import { AdminPage } from './admin'
 import { ChangePasswordDialog, InviteAcceptPage, PeopleInvitesDialog } from './invites'
 import { PublicIntakeFormPage } from './intakeForm'
-import { useStore } from './store'
+import { EMPTY_MEMBERS, useStore } from './store'
 import { Avatar, Menu, MenuItem, messageOf } from './ui'
 import { WaypointLogotype } from './logotype'
 import { boardTheme } from '../shared/palette'
@@ -561,7 +561,8 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
   }
 
 function SwitchPerson({ onClose, onPick }: { onClose: () => void; onPick: (id: string) => Promise<void> }) {
-  const people = useStore((s) => s.session?.members.filter((member) => !member.deactivated) ?? [])
+  const allMembers = useStore((s) => s.session?.members)
+  const people = useMemo(() => (allMembers ? allMembers.filter((member) => !member.deactivated) : EMPTY_MEMBERS), [allMembers])
   const me = useStore((s) => s.session?.me?.id)
   return (
     <div className="backdrop" onMouseDown={onClose}>

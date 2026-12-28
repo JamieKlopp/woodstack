@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react'
 import type { Member, SearchResponse } from '../shared/types'
 import { api } from './api'
 import { boardPath, go, useRoute } from './route'
-import { useStore } from './store'
+import { EMPTY_MEMBERS, useStore } from './store'
 import { messageOf } from './ui'
 
 export function SearchPage() {
   useRoute()
-  const members = useStore((s) => s.session?.members ?? [])
+  const members = useStore((s) => s.session?.members) ?? EMPTY_MEMBERS
   const boards = useStore((s) => s.boards)
   const loadBoards = useStore((s) => s.loadBoards)
   const params = new URLSearchParams(location.search)

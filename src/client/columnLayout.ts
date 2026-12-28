@@ -24,11 +24,11 @@ export const COLLAPSED_COLUMN_WIDTH = 22
 
 export const TIMELINE_COLUMNS: ColumnSpec[] = [
   { id: 'num', label: '#', defaultWidth: 34, minWidth: 28, maxWidth: 80, collapsible: false },
-  { id: 'name', label: 'Task Name', defaultWidth: 240, minWidth: 120, maxWidth: 560, collapsible: false },
-  { id: 'list', label: 'List', defaultWidth: 108, minWidth: 60, maxWidth: 320, collapsible: true },
-  { id: 'who', label: 'Assignee', defaultWidth: 110, minWidth: 56, maxWidth: 320, collapsible: true },
-  { id: 'start', label: 'Start', defaultWidth: 114, minWidth: 72, maxWidth: 320, collapsible: true },
-  { id: 'end', label: 'End', defaultWidth: 114, minWidth: 72, maxWidth: 320, collapsible: true },
+  { id: 'name', label: 'Task Name', defaultWidth: 216, minWidth: 120, maxWidth: 560, collapsible: false },
+  { id: 'list', label: 'List', defaultWidth: 98, minWidth: 60, maxWidth: 320, collapsible: true },
+  { id: 'who', label: 'Assignee', defaultWidth: 96, minWidth: 56, maxWidth: 320, collapsible: true },
+  { id: 'start', label: 'Start', defaultWidth: 128, minWidth: 88, maxWidth: 320, collapsible: true },
+  { id: 'end', label: 'End', defaultWidth: 128, minWidth: 88, maxWidth: 320, collapsible: true },
   { id: 'dur', label: 'Dur', defaultWidth: 52, minWidth: 40, maxWidth: 320, collapsible: true },
   { id: 'pct', label: '%', defaultWidth: 62, minWidth: 44, maxWidth: 320, collapsible: true },
   { id: 'pred', label: 'Predecessors', defaultWidth: 104, minWidth: 60, maxWidth: 320, collapsible: true },

@@ -247,6 +247,138 @@ describe('React hooks order (static check of src/client)', () => {
   })
 })
 
+
+const ALLOCATING_ARRAY_METHODS = new Set([
+  'filter',
+  'map',
+  'slice',
+  'concat',
+  'flatMap',
+  'flat',
+  'toSorted',
+  'toReversed',
+  'toSpliced',
+  'entries',
+  'keys',
+  'values',
+])
+
+export interface SelectorViolation {
+  file: string
+  line: number
+  reason: string
+}
+
+/**
+ * Flags Zustand 5 `useStore(selector)` calls whose selector can return a freshly
+ * allocated array, object, Set, or Map on every invocation (triggering React #185
+ * via `useSyncExternalStore` snapshot inequality).
+ */
+export function findUnstableStoreSelectors(text: string, file = 'file.tsx'): SelectorViolation[] {
+  const ast = parseAst(text, { lang: file.endsWith('.ts') ? 'ts' : 'tsx' }, file) as unknown as AnyNode
+  const violations: SelectorViolation[] = []
+
+  const checkReturnExpr = (expr: AnyNode | null | undefined, lineFallback: number) => {
+    if (!expr) return
+    const ln = lineOf(text, expr.start ?? lineFallback)
+    if (expr.type === 'ArrayExpression') {
+      violations.push({ file, line: ln, reason: 'returns fresh array literal inside useStore selector' })
+      return
+    }
+    if (expr.type === 'ObjectExpression') {
+      violations.push({ file, line: ln, reason: 'returns fresh object literal inside useStore selector' })
+      return
+    }
+    if (expr.type === 'NewExpression') {
+      const callee = expr.callee as AnyNode | undefined
+      const cname = callee?.type === 'Identifier' ? String(callee.name) : 'object'
+      violations.push({ file, line: ln, reason: `returns new ${cname}() inside useStore selector` })
+      return
+    }
+    if (expr.type === 'CallExpression') {
+      const callee = expr.callee as AnyNode | undefined
+      if (callee?.type === 'MemberExpression') {
+        const prop = callee.property as AnyNode | undefined
+        const method = prop?.type === 'Identifier' ? String(prop.name) : ''
+        if (ALLOCATING_ARRAY_METHODS.has(method)) {
+          violations.push({ file, line: ln, reason: `returns .${method}() allocation inside useStore selector` })
+          return
+        }
+      }
+    }
+    if (expr.type === 'LogicalExpression') {
+      checkReturnExpr(expr.left as AnyNode, ln)
+      checkReturnExpr(expr.right as AnyNode, ln)
+      return
+    }
+    if (expr.type === 'ConditionalExpression') {
+      checkReturnExpr(expr.consequent as AnyNode, ln)
+      checkReturnExpr(expr.alternate as AnyNode, ln)
+      return
+    }
+    if (expr.type === 'ChainExpression' || expr.type === 'ParenthesizedExpression' || expr.type === 'TSAsExpression') {
+      checkReturnExpr(expr.expression as AnyNode, ln)
+      return
+    }
+  }
+
+  const checkSelectorFn = (fn: AnyNode) => {
+    const body = fn.body as AnyNode | undefined
+    if (body?.type === 'BlockStatement') {
+      const walkReturns = (n: AnyNode) => {
+        if (n !== fn && FN_TYPES.has(n.type)) return
+        if (n.type === 'ReturnStatement') {
+          checkReturnExpr(n.argument as AnyNode, n.start)
+          return
+        }
+        for (const child of children(n)) walkReturns(child)
+      }
+      walkReturns(fn.body as AnyNode)
+    } else {
+      checkReturnExpr(fn.body as AnyNode, fn.start)
+    }
+  }
+
+  const visit = (node: AnyNode) => {
+    const callee = node.callee as AnyNode | undefined
+    if (node.type === 'CallExpression' && callee?.type === 'Identifier' && callee.name === 'useStore') {
+      const arg0 = (node.arguments as AnyNode[] | undefined)?.[0]
+      if (arg0 && FN_TYPES.has(arg0.type)) {
+        checkSelectorFn(arg0)
+      }
+    }
+    for (const c of children(node)) visit(c)
+  }
+  visit(ast)
+  return violations
+}
+
+describe('Zustand 5 selector stability (static check of src/client)', () => {
+  it('flags the P0 CardFace React #185 bug pattern ([] and .filter inside useStore)', () => {
+    const bad = [
+      'export function CardFace({ id }: { id: string }) {',
+      '  const list = useStore((s) => {',
+      '    const aw = s.snapshot?.activeWork',
+      '    if (!aw || aw.length === 0) return []',
+      '    return aw.filter((w) => w.cardId === id)',
+      '  })',
+      '  const members = useStore((s) => s.session?.members ?? [])',
+      '  return list.length + members.length',
+      '}',
+    ].join('\n')
+    const v = findUnstableStoreSelectors(bad, 'CardFace.tsx')
+    expect(v.length).toBe(3)
+    expect(v.some((x) => x.reason.includes('fresh array literal'))).toBe(true)
+    expect(v.some((x) => x.reason.includes('.filter()'))).toBe(true)
+  })
+
+  it('every useStore selector in src/client returns a referentially stable value', () => {
+    const files = [...listFiles(clientDir, '.tsx'), ...listFiles(clientDir, '.ts')]
+    const violations = files.flatMap((f) => findUnstableStoreSelectors(fs.readFileSync(f, 'utf8'), path.relative(root, f)))
+    expect(violations.map((v) => v.file + ':' + v.line + ' ' + v.reason)).toEqual([])
+  })
+})
+
 // ---------------------------------------------------------------------------
 // Browser regression: render BoardPage (and the read-only EmbedApp) through the
 // loading -> loaded transition in real Chromium, plus the top-level ErrorBoundary.

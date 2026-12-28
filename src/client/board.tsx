@@ -1,5 +1,5 @@
 const appName = () => getBranding().appName
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { getBranding, themeFallbackCanvas } from '../shared/branding'
 import { BOARD_THEMES } from '../shared/palette'
 import { boardHex, boardTheme, labelHex, onColor } from '../shared/palette'
@@ -28,7 +28,7 @@ import { WorkloadView } from './workload'
 import { WebhooksModal } from './webhooksModal'
 import { boardPath, go } from './route'
 import { viewPresetLabels } from '../shared/viewPresets'
-import { memberName, useStore } from './store'
+import { EMPTY_ACTIVE_WORK, EMPTY_CUSTOM_THEMES, EMPTY_MEMBERS, EMPTY_TEMPLATES, memberName, useStore } from './store'
 import { Avatar, Dialog, memberById, Menu, MENU_OPEN_EVENT, MenuItem, messageOf } from './ui'
 
 type Drag =
@@ -155,7 +155,7 @@ export function BoardPage({ boardId, view, cardId }: { boardId: string; view: Bo
   const showToast = useStore((s) => s.showToast)
   const reorderCard = useStore((s) => s.reorderCard)
   const reorderList = useStore((s) => s.reorderList)
-  const members = useStore((s) => s.session?.members ?? [])
+  const members = useStore((s) => s.session?.members) ?? EMPTY_MEMBERS
   const [error, setError] = useState('')
   const [filters, setFilters] = useState<BoardFilters>({ q: '', member: '', due: '', files: false, labels: [] })
   const [sort, setSort] = useState<CardSort>('position')
@@ -998,12 +998,12 @@ function CardFace({
 }) {
   const due = dueOf(card.dueAt, card.dueComplete)
   const people = card.memberIds.map((id) => memberById(members, id)).filter((person) => person != null)
-  const activeSessions = useStore((s) => {
-    const list = s.snapshot?.activeWork
-    if (!list || list.length === 0) return []
+  const activeWorkList = useStore((s) => s.snapshot?.activeWork)
+  const activeSessions = useMemo(() => {
+    if (!activeWorkList || activeWorkList.length === 0) return EMPTY_ACTIVE_WORK
     const nowIso = new Date().toISOString()
-    return list.filter((w) => w.cardId === card.id && w.expiresAt > nowIso)
-  })
+    return activeWorkList.filter((w) => w.cardId === card.id && w.expiresAt > nowIso)
+  }, [activeWorkList, card.id])
   return (
     <>
       {card.cover ? (
@@ -1393,7 +1393,7 @@ function Composer({ listId, onDone }: { listId: string; onDone: () => void }) {
   const [text, setText] = useState('')
   const loadBoard = useStore((s) => s.loadBoard)
   const showToast = useStore((s) => s.showToast)
-  const templates = useStore((s) => s.snapshot?.templates ?? [])
+  const templates = useStore((s) => s.snapshot?.templates) ?? EMPTY_TEMPLATES
   const [busy, setBusy] = useState(false)
   async function submit() {
     if (!text.trim() || busy) return
@@ -1546,7 +1546,7 @@ function Help({ onClose }: { onClose: () => void }) {
 function BoardSettings({ board, onClose }: { board: BoardSummary; onClose: () => void }) {
   const loadBoard = useStore((s) => s.loadBoard)
   const loadBoards = useStore((s) => s.loadBoards)
-  const members = useStore((s) => s.session?.members ?? [])
+  const members = useStore((s) => s.session?.members) ?? EMPTY_MEMBERS
   const showToast = useStore((s) => s.showToast)
   const [title, setTitle] = useState(board.title)
   const [description, setDescription] = useState(board.description)
@@ -1881,7 +1881,7 @@ function BackgroundControls({ board, onError }: { board: BoardSummary; onError: 
     }
   }
   const theme = boardTheme(board.theme)
-  const customThemes = useStore((s) => (s.snapshot?.board.id === board.id ? s.snapshot.customThemes ?? [] : []))
+  const customThemes = useStore((s) => (s.snapshot?.board.id === board.id ? s.snapshot.customThemes : undefined)) ?? EMPTY_CUSTOM_THEMES
   const [designer, setDesigner] = useState<{ editing: CustomTheme | null } | null>(null)
   const canDesign = board.canAdmin && !board.archivedAt
   async function deleteTheme(target: CustomTheme) {
@@ -2284,7 +2284,7 @@ function ArchiveView({ boardId, canEdit, canAdmin }: { boardId: string; canEdit:
 }
 
 function ActivityView({ boardId }: { boardId: string }) {
-  const members = useStore((s) => s.session?.members ?? [])
+  const members = useStore((s) => s.session?.members) ?? EMPTY_MEMBERS
   const [entries, setEntries] = useState<ActivityEntry[]>([])
   const [done, setDone] = useState(false)
   async function more(before?: number) {

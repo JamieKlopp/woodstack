@@ -115,7 +115,7 @@ export function ScheduleTimeline({
   const [autoSchedule, setAutoSchedule] = useState(true)
   const [listFilter, setListFilter] = useState('')
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set())
-  const [splitWidth, setSplitWidth] = useState(640)
+  const [splitWidth, setSplitWidth] = useState(720)
   const [bannerError, setBannerError] = useState('')
   const [busy, setBusy] = useState(false)
   const [aiBuilderOpen, setAiBuilderOpen] = useState(false)
@@ -1887,7 +1887,15 @@ export function ScheduleTimeline({
 
                     {/* Start date */}
                     <div className={columns.isCollapsed('start') ? 'pm-cell pm-col-date col-collapsed-cell' : 'pm-cell pm-col-date'} data-col="start">
-                      {row.isSummary || !canEdit ? (
+                      {isSubDayZoom ? (
+                        <span
+                          className="pm-date-ro pm-subday-ts"
+                          data-testid="tl-start-subday"
+                          title={card.startAt ? new Date(card.startAt).toLocaleString() : 'No start time'}
+                        >
+                          {card.startAt ? formatShortDateTime(card.startAt) : info.startDay ? formatShortDay(info.startDay) : '—'}
+                        </span>
+                      ) : row.isSummary || !canEdit ? (
                         <span className="pm-date-ro">{info.startDay ? formatShortDay(info.startDay) : '—'}</span>
                       ) : (
                         <input
@@ -1906,7 +1914,15 @@ export function ScheduleTimeline({
 
                     {/* End date */}
                     <div className={columns.isCollapsed('end') ? 'pm-cell pm-col-date col-collapsed-cell' : 'pm-cell pm-col-date'} data-col="end">
-                      {row.isSummary || !canEdit ? (
+                      {isSubDayZoom ? (
+                        <span
+                          className="pm-date-ro pm-subday-ts"
+                          data-testid="tl-end-subday"
+                          title={card.dueAt ? new Date(card.dueAt).toLocaleString() : 'No end time'}
+                        >
+                          {card.dueAt ? formatShortDateTime(card.dueAt) : info.endDay ? formatShortDay(info.endDay) : '—'}
+                        </span>
+                      ) : row.isSummary || !canEdit ? (
                         <span className="pm-date-ro">{info.endDay ? formatShortDay(info.endDay) : '—'}</span>
                       ) : (
                         <input

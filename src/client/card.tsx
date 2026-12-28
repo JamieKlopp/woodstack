@@ -1,6 +1,6 @@
 import { getBranding } from '../shared/branding'
 const appName = () => getBranding().appName
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { LABEL_COLOR_KEYS, LABEL_COLORS, labelHex, onColor } from '../shared/palette'
 import { SURFACE_SWATCHES } from '../shared/color'
 import { parseMiroUrl } from '../shared/miro'
@@ -10,7 +10,7 @@ import { ago } from './format'
 import { ActivityFeed } from './activityFeed'
 import { renderMarkdown } from './markdown'
 import { boardPath, go } from './route'
-import { memberName, useStore } from './store'
+import { EMPTY_ACTIVE_WORK, EMPTY_MEMBERS, memberName, useStore } from './store'
 import { AgentBadge, Avatar, memberById, MentionField, messageOf } from './ui'
 import { AttachmentViewer, attachmentForHref } from './attachmentViewer'
 import { DateTimeField } from './dateTimeField'
@@ -21,7 +21,7 @@ export function CardSheet({ cardId, boardId, onClose }: { cardId: string; boardI
   const loadCard = useStore((s) => s.loadCard)
   const loadBoard = useStore((s) => s.loadBoard)
   const closeCard = useStore((s) => s.closeCard)
-  const members = useStore((s) => s.session?.members ?? [])
+  const members = useStore((s) => s.session?.members) ?? EMPTY_MEMBERS
   const snapshot = useStore((s) => (s.snapshot?.board.id === boardId ? s.snapshot : null))
   const showToast = useStore((s) => s.showToast)
   const [error, setError] = useState('')
@@ -148,12 +148,12 @@ function Detail({
   const [workBusy, setWorkBusy] = useState(false)
   const applyActiveWorkUpsert = useStore((s) => s.applyActiveWorkUpsert)
   const applyActiveWorkStop = useStore((s) => s.applyActiveWorkStop)
-  const cardActiveSessions = useStore((s) => {
-    const list = s.snapshot?.activeWork
-    if (!list || list.length === 0) return []
+  const activeWorkList = useStore((s) => s.snapshot?.activeWork)
+  const cardActiveSessions = useMemo(() => {
+    if (!activeWorkList || activeWorkList.length === 0) return EMPTY_ACTIVE_WORK
     const nowIso = new Date().toISOString()
-    return list.filter((w) => w.cardId === card.id && w.expiresAt > nowIso)
-  })
+    return activeWorkList.filter((w) => w.cardId === card.id && w.expiresAt > nowIso)
+  }, [activeWorkList, card.id])
   const myActiveWork = me ? cardActiveSessions.find((w) => w.actorMemberId === me.id) ?? null : null
 
   async function handleStartWork() {

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import type { Member, Notification } from '../shared/types'
 import { api } from './api'
 import { boardPath, go } from './route'
-import { useStore } from './store'
+import { EMPTY_MEMBERS, useStore } from './store'
 import { Avatar } from './ui'
 import {
   NOTIFICATION_EVENT,
@@ -63,7 +63,7 @@ interface Bubble {
  */
 export function NotificationBubbles({ anchorRef }: { anchorRef: { current: HTMLElement | null } }) {
   const meId = useStore((s) => s.session?.me?.id ?? null)
-  const members = useStore((s) => s.session?.members ?? [])
+  const members = useStore((s) => s.session?.members) ?? EMPTY_MEMBERS
   const [bubbles, setBubbles] = useState<Bubble[]>([])
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null)
   const [theme, setTheme] = useState<CSSProperties>({})

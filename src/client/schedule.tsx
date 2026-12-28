@@ -21,7 +21,7 @@ import {
 } from '../shared/schedule'
 import { api } from './api'
 import { Avatar, messageOf } from './ui'
-import { useStore } from './store'
+import { EMPTY_MEMBERS, useStore } from './store'
 import { ScheduleTimeline } from './timeline'
 import { AiPmBuilderButton, AiPmBuilderWindow } from './aiPmPanel'
 import { useTimelineUndo } from './timelineUndo'
@@ -58,7 +58,7 @@ export function ScheduleView({
 }) {
   const loadBoard = useStore((s) => s.loadBoard)
   const showToast = useStore((s) => s.showToast)
-  const members = useStore((s) => s.session?.members ?? [])
+  const members = useStore((s) => s.session?.members) ?? EMPTY_MEMBERS
   const [calMode, setCalMode] = useState<'month' | 'week'>('month')
   const [zoom, setZoom] = useState<ScheduleZoom>('week')
   const [colorBy, setColorBy] = useState<ColorBy>('label')

@@ -96,7 +96,7 @@ export async function main(): Promise<void> {
   }
   serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
     const host = info.address === '0.0.0.0' ? '127.0.0.1' : info.address
-    console.log(`Waypoint listening on http://${host}:${info.port}${config.basePath === '/' ? '' : config.basePath}`)
+    console.log(`Woodstack listening on http://${host}:${info.port}${config.basePath === '/' ? '' : config.basePath}`)
   })
 }
 
