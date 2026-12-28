@@ -14,6 +14,8 @@ const ALL_EVENTS: Array<{ value: WebhookEventType; label: string }> = [
   { value: 'card.updated', label: 'Card updated' },
   { value: 'card.completed', label: 'Card completed' },
   { value: 'intake.submitted', label: 'Intake form submitted' },
+  { value: 'comment.created', label: 'Comment posted' },
+  { value: 'mention.created', label: '@Mention in comment' },
 ]
 
 const PRESETS: Array<{ value: WebhookPreset; label: string }> = [

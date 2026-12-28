@@ -5,7 +5,8 @@ import { badRequest, forbidden, notFound } from '../util/errors'
 import { logActivity } from './activity'
 import { cardRef, cardWithAccess, commentDto } from './cards'
 import { notify, notifyMentions } from './notifications'
-import type { Actor, CommentRow } from './rows'
+import { dispatchBoardWebhookEvent } from './webhooks'
+import type { Actor, CommentRow, MemberRow } from './rows'
 
 function excerpt(text: string): string {
   const clean = text.replace(/\s+/g, ' ').trim()
@@ -44,6 +45,130 @@ function resolveThreadRoot(ctx: Ctx, cardId: string, parentCommentId: string): s
     current = up
   }
   return current.id
+}
+
+/**
+ * @mention handles in comment text for outbound webhooks. A handle starts at the beginning of the
+ * text or after whitespace or an opening bracket/quote, so e-mail addresses (alice@example.com) are ignored.
+ */
+const COMMENT_MENTION_RE = /(?:^|[\s([{"'])@([a-zA-Z0-9][a-zA-Z0-9._-]{0,63})/g
+
+export interface CommentMentionMember {
+  id: string
+  name: string
+  username: string
+  memberType: 'human' | 'agent'
+}
+
+/** Parses unique @handles from a comment body, preserving the order and letter case as written. */
+export function parseCommentMentions(text: string): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  if (!text) return out
+  for (const m of text.matchAll(COMMENT_MENTION_RE)) {
+    // Trailing dots, dashes or underscores are sentence punctuation, not part of the handle.
+    const handle = m[1].replace(/[._-]+$/, '')
+    if (!handle) continue
+    const key = handle.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(handle)
+  }
+  return out
+}
+
+function slugifyName(name: string): string {
+  return name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+/** Resolves parsed handles to active workspace members/agents by username, slugified display name, or email local-part. */
+export function resolveMentionedMembers(ctx: Ctx, handles: string[]): CommentMentionMember[] {
+  if (handles.length === 0) return []
+  const members = ctx.db.all<MemberRow>(
+    'SELECT * FROM members WHERE workspace_id = ? AND deactivated_at IS NULL ORDER BY created_at, id',
+    [ctx.workspaceId],
+  )
+  const resolved: CommentMentionMember[] = []
+  const added = new Set<string>()
+  for (const raw of handles) {
+    const h = raw.toLowerCase()
+    const compact = h.replace(/[^a-z0-9]/g, '')
+    const matches = members.filter((m) => {
+      if ((m.username ?? '').toLowerCase() === h) return true
+      const slug = slugifyName(m.display_name ?? '')
+      if (slug && (slug === h || slug.replace(/-/g, '') === compact)) return true
+      const local = (m.email ?? '').split('@')[0]?.toLowerCase()
+      return !!local && local === h
+    })
+    for (const m of matches) {
+      if (added.has(m.id)) continue
+      added.add(m.id)
+      resolved.push({
+        id: m.id,
+        name: m.display_name,
+        username: m.username,
+        memberType: m.member_type === 'agent' ? 'agent' : 'human',
+      })
+    }
+  }
+  return resolved
+}
+
+/** Public base URL for links in webhook payloads, or null when none is configured. */
+function webhookPublicBase(ctx: Ctx): string | null {
+  const candidates = [process.env.PUBLIC_BASE_URL, process.env.WOODSTACK_PUBLIC_URL, ctx.config.publicUrl]
+  for (const c of candidates) {
+    const v = (c ?? '').trim().replace(/\/+$/, '')
+    if (v && /^https?:\/\//i.test(v)) return v
+  }
+  return null
+}
+
+/** Deep link to a card: absolute when a public base URL is configured, otherwise a relative path. */
+export function commentCardUrl(ctx: Ctx, boardId: string, cardId: string): string {
+  const basePath = (ctx.config.basePath || '/').replace(/\/+$/, '')
+  const rel = basePath + '/b/' + encodeURIComponent(boardId) + '/c/' + encodeURIComponent(cardId)
+  const base = webhookPublicBase(ctx)
+  return base ? base + rel : rel
+}
+
+function dispatchCommentWebhooks(
+  ctx: Ctx,
+  actor: Actor,
+  card: { id: string; board_id: string; title: string },
+  boardTitle: string,
+  comment: CommentRow,
+): void {
+  try {
+    const mentions = parseCommentMentions(comment.body)
+    const data: Record<string, unknown> = {
+      boardId: card.board_id,
+      boardTitle,
+      cardId: card.id,
+      cardTitle: card.title,
+      commentId: comment.id,
+      parentCommentId: comment.parent_comment_id ?? null,
+      author: {
+        id: actor.member.id,
+        name: actor.member.display_name,
+        memberType: actor.member.member_type === 'agent' ? 'agent' : 'human',
+      },
+      body: comment.body,
+      mentions,
+      mentionedMembers: resolveMentionedMembers(ctx, mentions),
+      cardUrl: commentCardUrl(ctx, card.board_id, card.id),
+      createdAt: comment.created_at,
+    }
+    dispatchBoardWebhookEvent(ctx, card.board_id, 'comment.created', data)
+    if (mentions.length > 0) dispatchBoardWebhookEvent(ctx, card.board_id, 'mention.created', data)
+  } catch {
+    // Webhook fan-out must never fail comment creation.
+  }
 }
 
 export function addComment(
@@ -99,6 +224,7 @@ export function addComment(
     return comment
   })
   ctx.bus.publish({ type: 'board', boardId: card.board_id, cardId, clientId: actor.clientId })
+  dispatchCommentWebhooks(ctx, actor, card, access.board.title, row)
   return commentDto(row)
 }
 

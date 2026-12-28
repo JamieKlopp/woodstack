@@ -792,6 +792,8 @@ export type WebhookEventType =
   | 'card.updated'
   | 'card.completed'
   | 'intake.submitted'
+  | 'comment.created'
+  | 'mention.created'
   | 'webhook.test'
 
 export interface WebhookDelivery {

@@ -16,6 +16,8 @@ export const SUBSCRIBABLE_WEBHOOK_EVENTS: readonly WebhookEventType[] = [
   'card.updated',
   'card.completed',
   'intake.submitted',
+  'comment.created',
+  'mention.created',
 ]
 const SUBSCRIBABLE_SET = new Set<string>(SUBSCRIBABLE_WEBHOOK_EVENTS)
 const MAX_DELIVERIES_PER_WEBHOOK = 50
@@ -177,6 +179,30 @@ function summarizeEvent(event: WebhookEventType, data: Record<string, unknown>):
         title: 'Intake form submitted',
         text: `New public intake submission: ${label || 'New request'}`,
       }
+    case 'comment.created':
+    case 'mention.created': {
+      const commentCard = typeof data.cardTitle === 'string' ? data.cardTitle : ''
+      const authorObj = data.author as { name?: unknown } | undefined
+      const authorName = typeof authorObj?.name === 'string' ? authorObj.name : ''
+      const body = typeof data.body === 'string' ? data.body.replace(/\s+/g, ' ').trim() : ''
+      const excerpt = body.length > 200 ? body.slice(0, 199) + '…' : body
+      const handles = Array.isArray(data.mentions) ? data.mentions.filter((m): m is string => typeof m === 'string') : []
+      const url = typeof data.cardUrl === 'string' ? data.cardUrl : ''
+      const on = commentCard ? ' on "' + commentCard + '"' : ''
+      const by = authorName ? ' by ' + authorName : ''
+      const link = url ? '\n' + url : ''
+      if (event === 'mention.created') {
+        const who = handles.length ? handles.map((h) => '@' + h).join(', ') : 'Someone'
+        return {
+          title: 'Mention in comment',
+          text: who + ' mentioned' + on + by + (excerpt ? ': ' + excerpt : '') + link,
+        }
+      }
+      return {
+        title: 'Comment posted',
+        text: 'New comment' + on + by + (excerpt ? ': ' + excerpt : '') + link,
+      }
+    }
     case 'webhook.test':
       return {
         title: 'Woodstack webhook test',
