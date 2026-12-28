@@ -57,7 +57,7 @@ export const DEFAULT_BRANDING: Branding = {
   instanceLabel: null,
   instanceLogoUrl: null,
   tagline: 'Self-hosted boards, timelines, and Gantt charts for teams.',
-  defaultThemeName: 'Woodstack Default',
+  defaultThemeName: 'Coral-Rose',
   logoUrl: null,
   logoStackedUrl: null,
   faviconUrl: null,

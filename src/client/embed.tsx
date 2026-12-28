@@ -1,6 +1,6 @@
 import { brandTitle, getBranding } from '../shared/branding'
 const appName = () => getBranding().appName
-import { boardThemeAttr, customThemeDark, customThemeKind, customThemeStyle, resolveBoardTheme, useRootCustomTheme } from './customThemeView'
+import { boardThemeAttr, customThemeDark, customThemeKind, customThemeStyle, resolveBoardTheme, useRootAccent, useRootCustomTheme } from './customThemeView'
 import { isCustomThemeKey } from '../shared/customTheme'
 import { useCallback, useEffect, useState } from 'react'
 import { themeFallbackCanvas } from '../shared/branding'
@@ -67,6 +67,10 @@ export function EmbedApp({ boardId, token }: { boardId: string; token: string })
 
   // Called on every render, including before the embed data loads, so the hook order stays stable.
   useRootCustomTheme(
+    data ? resolveBoardTheme(data.snapshot.board.theme, data.snapshot.customThemes, data.snapshot.board.thumbnailThemeTokens, data.snapshot.board.backgroundThemeTokens) : null,
+  )
+  useRootAccent(
+    data ? data.snapshot.board.theme : 'default',
     data ? resolveBoardTheme(data.snapshot.board.theme, data.snapshot.customThemes, data.snapshot.board.thumbnailThemeTokens, data.snapshot.board.backgroundThemeTokens) : null,
   )
 

@@ -202,8 +202,9 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
       --border: #e2e8f0;
       --text: #0f172a;
       --muted: #475569;
-      --accent: #f43f5e;
-      --accent-hover: #e11d48;
+      --accent: #e11d48;
+      --accent-hover: #be123c;
+      --accent-ink: #ffffff;
       --danger-bg: #fff1f2;
       --danger-text: #be123c;
     }
@@ -217,6 +218,7 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
         --muted: #94a3b8;
         --accent: #f43f5e;
         --accent-hover: #fb7185;
+        --accent-ink: #111318;
         --danger-bg: #3b0d18;
         --danger-text: #fda4af;
       }
@@ -243,9 +245,12 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
       box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
     }
     .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
-    .mark {
-      width: 30px; height: 30px; border-radius: 8px; background: var(--accent);
-      color: #fff; font-weight: 800; display: grid; place-items: center; font-size: 16px;
+    .mark { width: 30px; height: 30px; display: grid; place-items: center; }
+    .mark svg { display: block; width: 30px; height: 30px; }
+    .mark .signal { fill: #F43F5E; }
+    .mark .bar { fill: #111318; }
+    @media (prefers-color-scheme: dark) {
+      .mark .bar { fill: #FFFFFF; }
     }
     .brand-name { font-weight: 700; font-size: 16px; letter-spacing: -0.01em; }
     h1 { margin: 0 0 8px; font-size: 20px; line-height: 1.3; }
@@ -284,14 +289,14 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
       flex: 1; padding: 11px 16px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer;
       border: 1px solid var(--border);
     }
-    .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .btn-primary { background: var(--accent); color: var(--accent-ink, #fff); border-color: var(--accent); }
     .btn-primary:hover { background: var(--accent-hover); }
     .btn-secondary { background: var(--surface-alt); color: var(--text); }
   </style>
 </head>
 <body>
   <main class="card">
-    <div class="brand"><div class="mark">W</div><span class="brand-name">Woodstack</span></div>
+    <div class="brand"><div class="mark" aria-hidden="true"><svg viewBox="0 0 512 512" focusable="false"><rect class="signal" x="52" y="81" width="272" height="94" rx="10"/><rect class="bar" x="120" y="209" width="340" height="94" rx="10"/><rect class="bar" x="52" y="337" width="340" height="94" rx="10"/></svg></div><span class="brand-name">Woodstack</span></div>
     ${opts.bodyHtml}
   </main>
 </body>

@@ -1,7 +1,7 @@
 import { brandTitle, getBranding } from '../shared/branding'
 import { useBranding } from './logotype'
 const appName = () => getBranding().appName
-import { boardThemeAttr, customThemeDark, customThemeKind, customThemeStyle, resolveBoardTheme } from './customThemeView'
+import { boardThemeAttr, customThemeDark, customThemeKind, customThemeStyle, resolveBoardTheme, useRootAccent } from './customThemeView'
 import { isCustomThemeKey } from '../shared/customTheme'
 import type { CSSProperties } from 'react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -337,6 +337,8 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
       : null
   const shellRaw = route.name === 'board' && snapshot?.board.id === route.boardId ? boardTheme(snapshot.board.theme) : 'default'
   const shellTheme = boardThemeAttr(shellRaw, shellCustom, shellRaw)
+  // Accent palette v2: the T1 mark's signal bar (and accent UI on accent themes) follows the active board theme.
+  useRootAccent(shellRaw, shellCustom)
   return (
     <div
       className="app"

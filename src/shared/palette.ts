@@ -1,4 +1,5 @@
 import { isCustomThemeKey } from './customTheme'
+import { ACCENTS, ACCENT_THEME_KEYS } from './accents'
 /**
  * Board accent colors. Keys are stored in the data, so they never change; only the hex values and names are
  * restyled. Waypoint's neutral palette: indigo, slate, and warm neutrals. A theme pack can rename and recolor
@@ -76,7 +77,19 @@ export interface BoardThemeInfo {
 }
 
 export const BOARD_THEMES: Record<string, BoardThemeInfo> = {
-  default: { name: 'Woodstack Default', mood: 'Carbon & Orange', canvas: null, preview: { bg: '#fafafa', list: '#f4f4f5', card: '#ffffff', accent: '#f97316' } },
+  default: { name: 'Coral-Rose', mood: 'Default · Carbon & Coral-Rose', canvas: null, preview: { bg: '#fafafa', list: '#f4f4f5', card: '#ffffff', accent: '#f43f5e' } },
+  // Flexible Accent Palette v2: the other seven accents, on the default neutral canvas.
+  ...Object.fromEntries(
+    ACCENT_THEME_KEYS.map((key) => [
+      key,
+      {
+        name: ACCENTS[key].name,
+        mood: 'Accent',
+        canvas: null,
+        preview: { bg: '#fafafa', list: '#f4f4f5', card: '#ffffff', accent: ACCENTS[key].light.accent.toLowerCase() },
+      },
+    ]),
+  ),
   cobalt: { name: 'Electric Cobalt', mood: 'Vibrant', canvas: '#dbe6fb', preview: { bg: '#dbe6fb', list: '#c9d9f7', card: '#ffffff', accent: '#1d4ed8' } },
   coral: { name: 'Sunset Coral', mood: 'Vibrant', canvas: '#ffd9cc', preview: { bg: '#ffd9cc', list: '#ffc9b8', card: '#fffaf8', accent: '#c2331f' } },
   terracotta: { name: 'Terracotta & Sage', mood: 'Earthy', canvas: '#e9dccb', preview: { bg: '#e9dccb', list: '#dccbb5', card: '#fdf9f3', accent: '#9c4a2b' } },
@@ -100,6 +113,14 @@ export type BoardTheme =
   | 'lavender'
   | 'midnight'
   | 'forest'
+  | 'coral-rose'
+  | 'signal-orange'
+  | 'ochre-amber'
+  | 'timber-pine'
+  | 'lagoon-teal'
+  | 'blueprint-cobalt'
+  | 'plum-iris'
+  | 'carbon-mono'
   | 'thumbnail'
   | 'background'
   | `custom:${string}`
@@ -126,6 +147,8 @@ export function isImageTheme(value: unknown): boolean {
 }
 
 export function boardTheme(value: string | null | undefined): BoardTheme {
+  // 'coral-rose' is an alias of the default theme (Coral-Rose).
+  if (value === 'coral-rose') return 'default'
   if (isBoardTheme(value)) return value
   if (isThumbnailTheme(value)) return 'thumbnail'
   if (isBackgroundTheme(value)) return 'background'

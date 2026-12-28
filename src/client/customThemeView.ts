@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { accentForTheme, isAccentTheme, type AccentKey } from '../shared/accents'
 import type { CustomTheme, ThemeTokens } from '../shared/customTheme'
 import { isCustomThemeKey, isDarkTokens, themeTokenStyle } from '../shared/customTheme'
 
@@ -79,4 +80,41 @@ export function boardThemeAttr(theme: string | null | undefined, resolved: Custo
   if (resolved) return 'custom'
   if (theme === 'thumbnail' || theme === 'background' || isCustomThemeKey(theme)) return 'default'
   return fallback
+}
+
+/* ---------- Flexible Accent Palette v2 ---------- */
+
+function topbarIsLight(hex: string | undefined): boolean {
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return false
+  const ch = (o: number) => {
+    const v = parseInt(hex.slice(o, o + 2), 16) / 255
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * ch(1) + 0.7152 * ch(3) + 0.0722 * ch(5) > 0.4
+}
+
+/**
+ * Mirrors the active accent onto <html> (data-accent) so the adaptive T1 mark's signal bar and, for accent
+ * themes, the accent UI follow the board theme. Dialogs and portals render outside the app shell, so the
+ * attribute lives on the root element.
+ *
+ * theme: the board's stored theme key (or the data-theme value). custom: the resolved custom/image theme, if any.
+ */
+export function useRootAccent(theme: string | null | undefined, custom: CustomTheme | null): void {
+  const stored = theme ?? 'default'
+  const accent: AccentKey = custom ? accentForTheme(stored === 'custom' ? 'custom' : stored, custom.tokens.accent) : accentForTheme(stored)
+  const ui = !custom && isAccentTheme(stored) ? 'on' : 'off'
+  const lightTopbar = !!custom && customThemeKind(custom) === 'saved' && topbarIsLight(custom.tokens.topbar)
+  useEffect(() => {
+    const root = document.documentElement
+    root.setAttribute('data-accent', accent)
+    root.setAttribute('data-accent-ui', ui)
+    if (lightTopbar) root.setAttribute('data-topbar-light', 'true')
+    else root.removeAttribute('data-topbar-light')
+    return () => {
+      root.removeAttribute('data-accent')
+      root.removeAttribute('data-accent-ui')
+      root.removeAttribute('data-topbar-light')
+    }
+  }, [accent, ui, lightTopbar])
 }

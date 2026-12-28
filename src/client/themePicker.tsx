@@ -12,6 +12,13 @@ const THEME_HEADER: Record<string, string> = {
   lavender: '#332c4d',
   midnight: '#080d1a',
   forest: '#07110c',
+  'signal-orange': '#111318',
+  'ochre-amber': '#111318',
+  'timber-pine': '#111318',
+  'lagoon-teal': '#111318',
+  'blueprint-cobalt': '#111318',
+  'plum-iris': '#111318',
+  'carbon-mono': '#111318',
 }
 
 /**

@@ -91,7 +91,7 @@ describe('installable web app assets', () => {
       const svg = await t.app.request('/favicon.svg')
       expect(svg.status).toBe(200)
       expect(svg.headers.get('content-type')).toBe('image/svg+xml')
-      expect(await svg.text()).toContain('#F97316')
+      expect(await svg.text()).toContain('#F43F5E')
       const ico = new Uint8Array(await (await t.app.request('/favicon.ico')).arrayBuffer())
       expect(ico[4]).toBe(3)
     } finally {

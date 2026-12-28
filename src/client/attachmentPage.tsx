@@ -1,6 +1,6 @@
 import { brandTitle, getBranding } from '../shared/branding'
 const appName = () => getBranding().appName
-import { boardThemeAttr, customThemeDark, customThemeKind, customThemeStyle, resolveBoardTheme, useRootCustomTheme } from './customThemeView'
+import { boardThemeAttr, customThemeDark, customThemeKind, customThemeStyle, resolveBoardTheme, useRootAccent, useRootCustomTheme } from './customThemeView'
 import type { CustomTheme, ThemeTokens } from '../shared/customTheme'
 import { useEffect, useState } from 'react'
 import type { Attachment } from '../shared/types'
@@ -58,6 +58,7 @@ export function AttachmentPage({ attachmentId }: { attachmentId: string }) {
   const customTheme = info ? (info.boardTheme === 'thumbnail' || info.boardTheme === 'background' ? resolveBoardTheme(info.boardTheme, [], info.thumbnailThemeTokens, info.backgroundThemeTokens) : info.customTheme ?? null) : null
   const theme = info ? boardThemeAttr(info.boardTheme, customTheme, boardTheme(info.boardTheme)) : 'default'
   useRootCustomTheme(customTheme)
+  useRootAccent(info ? info.boardTheme : 'default', customTheme)
   useEffect(() => {
     document.title = file ? file.name + ' · ' + brandTitle() : 'Document viewer · ' + brandTitle()
   }, [file])

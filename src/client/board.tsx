@@ -5,7 +5,7 @@ import { BOARD_THEMES } from '../shared/palette'
 import { boardHex, boardTheme, labelHex, onColor } from '../shared/palette'
 import { ThemePicker } from './themePicker'
 import { ThemeDesigner } from './themeDesigner'
-import { boardThemeAttr, customThemeDark, customThemeKind, customThemeStyle, resolveBoardTheme, useRootCustomTheme } from './customThemeView'
+import { boardThemeAttr, customThemeDark, customThemeKind, customThemeStyle, resolveBoardTheme, useRootAccent, useRootCustomTheme } from './customThemeView'
 import type { CustomTheme } from '../shared/customTheme'
 import { isCustomThemeKey } from '../shared/customTheme'
 import { parseMiroUrl } from '../shared/miro'
@@ -141,6 +141,12 @@ export function BoardPage({ boardId, view, cardId }: { boardId: string; view: Bo
   const snapshot = useStore((s) => s.snapshot)
   // Custom theme colors are mirrored to <html> so dialogs and the page body pick them up.
   useRootCustomTheme(
+    snapshot?.board.id === boardId
+      ? resolveBoardTheme(snapshot.board.theme, snapshot.customThemes, snapshot.board.thumbnailThemeTokens, snapshot.board.backgroundThemeTokens)
+      : null,
+  )
+  useRootAccent(
+    snapshot?.board.id === boardId ? snapshot.board.theme : 'default',
     snapshot?.board.id === boardId
       ? resolveBoardTheme(snapshot.board.theme, snapshot.customThemes, snapshot.board.thumbnailThemeTokens, snapshot.board.backgroundThemeTokens)
       : null,

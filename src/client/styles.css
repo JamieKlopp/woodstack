@@ -46,7 +46,7 @@
 :root {
   /* Carbon & International Orange palette (P1) */
   --wp-carbon: #111318;
-  --wp-orange: #f97316;
+  --wp-orange: #f43f5e;
   --wp-orange-deep: #ea580c;
   --wp-orange-warm: #fb923c;
   --wp-white: #ffffff;
@@ -168,7 +168,7 @@ img { max-width: 100%; }
 .topbar .top-nav a { color: var(--brand-white); }
 .topbar .top-nav a:hover { background: rgba(255, 255, 255, 0.16); }
 .top-nav a[aria-current="page"], .nav-link[aria-current="page"] { background: var(--brand-yellow); color: var(--on-accent); }
-.topbar .top-nav a[aria-current="page"] { background: var(--brand-yellow); color: var(--on-accent); }
+.topbar .top-nav a[aria-current="page"] { background: var(--btn-accent, #E11D48); color: var(--btn-accent-ink, #FFFFFF); }
 .top-search { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .topbar .icon-btn { color: var(--brand-white); }
 .topbar .icon-btn:hover { background: rgba(255, 255, 255, 0.16); }
@@ -200,8 +200,8 @@ input:focus, textarea:focus, select:focus, button:focus-visible, a:focus-visible
 .icon-btn { text-decoration: none; width: 34px; height: 34px; display: grid; place-items: center; font-size: 18px; }
 .icon-btn:hover, .text-btn:hover, .ghost:hover, .menu-item:hover { background: rgba(0, 0, 0, 0.08); }
 .text-btn, .ghost, .primary, .danger-btn { padding: 8px 12px; }
-.primary { background: var(--brand-yellow); color: var(--on-accent); font-weight: var(--fw-medium); }
-.primary:hover { background: var(--brand-black); color: var(--brand-yellow); }
+.primary { background: var(--btn-accent, #E11D48); color: var(--btn-accent-ink, #FFFFFF); font-weight: var(--fw-medium); }
+.primary:hover { background: var(--btn-accent-hover, #BE123C); color: var(--btn-accent-ink, #FFFFFF); }
 .primary:disabled { background: var(--brand-gray); color: var(--brand-gray-dark); cursor: not-allowed; }
 .ghost { border: 1px solid var(--line-strong); background: var(--card); font-weight: var(--fw-medium); }
 .danger-btn, .menu-item.danger { color: var(--danger); }
@@ -6192,3 +6192,116 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
 .audit-row-diff {
   margin-top: 4px;
 }
+
+
+/* =====================================================================
+   Flexible Accent Palette v2 + adaptive T1 Architectural Slab mark
+   Default accent: Coral-Rose. <html data-accent="<accent>"> follows the active board theme.
+   <html data-accent-ui="on"> is set only when the board theme itself is an accent theme
+   (default / Coral-Rose or one of the seven other accents); older curated, custom, and image
+   themes keep their own colors and only the mark's signal bar follows the mapped accent.
+   ===================================================================== */
+:root {
+  --accent-base: #F43F5E;
+  --accent-hover: #E11D48;
+  --accent-text: #BE123C;
+  --accent-tint: #FEF0F2;
+  --btn-accent: #E11D48;
+  --btn-accent-hover: #BE123C;
+  --btn-accent-ink: #FFFFFF;
+  --brand-signal: #F43F5E;
+  --accent-base-dark: #F43F5E;
+  --accent-hover-dark: #FB7185;
+  --accent-text-dark: #F43F5E;
+  --accent-tint-dark: rgba(244, 63, 94, 0.12);
+  --btn-accent-dark: #F43F5E;
+  --btn-accent-hover-dark: #FB7185;
+  --btn-accent-ink-dark: #111318;
+  --brand-signal-dark: #F43F5E;
+  --brand-signal-mark: #F43F5E;
+  --accent-mark: #F43F5E;
+}
+
+:root[data-accent="signal-orange"] {
+  --accent-base: #EA580C; --accent-hover: #C2410C; --accent-text: #C2410C; --accent-tint: #FDF2EC;
+  --btn-accent: #EA580C; --btn-accent-hover: #C2410C; --btn-accent-ink: #111318; --brand-signal: #EA580C;
+  --accent-base-dark: #EA580C; --accent-hover-dark: #FB923C; --accent-text-dark: #EA580C; --accent-tint-dark: rgba(234, 88, 12, 0.12);
+  --btn-accent-dark: #EA580C; --btn-accent-hover-dark: #FB923C; --btn-accent-ink-dark: #111318; --brand-signal-dark: #EA580C;
+}
+:root[data-accent="ochre-amber"] {
+  --accent-base: #B45309; --accent-hover: #92400E; --accent-text: #92400E; --accent-tint: #F9F1EB;
+  --btn-accent: #B45309; --btn-accent-hover: #92400E; --btn-accent-ink: #FFFFFF; --brand-signal: #B45309;
+  --accent-base-dark: #F59E0B; --accent-hover-dark: #FBBF24; --accent-text-dark: #F59E0B; --accent-tint-dark: rgba(245, 158, 11, 0.12);
+  --btn-accent-dark: #F59E0B; --btn-accent-hover-dark: #FBBF24; --btn-accent-ink-dark: #111318; --brand-signal-dark: #F59E0B;
+}
+:root[data-accent="timber-pine"] {
+  --accent-base: #2B6B2A; --accent-hover: #235723; --accent-text: #1C471C; --accent-tint: #EEF3EE;
+  --btn-accent: #2B6B2A; --btn-accent-hover: #235723; --btn-accent-ink: #FFFFFF; --brand-signal: #2B6B2A;
+  --accent-base-dark: #4ADE80; --accent-hover-dark: #6EE79A; --accent-text-dark: #4ADE80; --accent-tint-dark: rgba(74, 222, 128, 0.12);
+  --btn-accent-dark: #4ADE80; --btn-accent-hover-dark: #6EE79A; --btn-accent-ink-dark: #111318; --brand-signal-dark: #4ADE80;
+}
+:root[data-accent="lagoon-teal"] {
+  --accent-base: #0F766E; --accent-hover: #115E59; --accent-text: #115E59; --accent-tint: #ECF4F3;
+  --btn-accent: #0F766E; --btn-accent-hover: #115E59; --btn-accent-ink: #FFFFFF; --brand-signal: #0F766E;
+  --accent-base-dark: #2DD4BF; --accent-hover-dark: #5EEAD4; --accent-text-dark: #2DD4BF; --accent-tint-dark: rgba(45, 212, 191, 0.12);
+  --btn-accent-dark: #2DD4BF; --btn-accent-hover-dark: #5EEAD4; --btn-accent-ink-dark: #111318; --brand-signal-dark: #2DD4BF;
+}
+:root[data-accent="blueprint-cobalt"] {
+  --accent-base: #0E5CAD; --accent-hover: #0B4C8F; --accent-text: #093F78; --accent-tint: #ECF2F8;
+  --btn-accent: #0E5CAD; --btn-accent-hover: #0B4C8F; --btn-accent-ink: #FFFFFF; --brand-signal: #0E5CAD;
+  --accent-base-dark: #74B0F5; --accent-hover-dark: #8CBDF8; --accent-text-dark: #74B0F5; --accent-tint-dark: rgba(116, 176, 245, 0.12);
+  --btn-accent-dark: #74B0F5; --btn-accent-hover-dark: #8CBDF8; --btn-accent-ink-dark: #111318; --brand-signal-dark: #74B0F5;
+}
+:root[data-accent="plum-iris"] {
+  --accent-base: #8B2D8A; --accent-hover: #742574; --accent-text: #612061; --accent-tint: #F6EEF6;
+  --btn-accent: #8B2D8A; --btn-accent-hover: #742574; --btn-accent-ink: #FFFFFF; --brand-signal: #8B2D8A;
+  --accent-base-dark: #D48FD9; --accent-hover-dark: #DDA6E3; --accent-text-dark: #D48FD9; --accent-tint-dark: rgba(212, 143, 217, 0.12);
+  --btn-accent-dark: #D48FD9; --btn-accent-hover-dark: #DDA6E3; --btn-accent-ink-dark: #111318; --brand-signal-dark: #D48FD9;
+}
+:root[data-accent="carbon-mono"] {
+  --accent-base: #111318; --accent-hover: #334155; --accent-text: #111318; --accent-tint: #ECECED;
+  --btn-accent: #111318; --btn-accent-hover: #334155; --btn-accent-ink: #FFFFFF; --brand-signal: #111318;
+  --accent-base-dark: #E2E8F0; --accent-hover-dark: #FFFFFF; --accent-text-dark: #E2E8F0; --accent-tint-dark: rgba(226, 232, 240, 0.12);
+  --btn-accent-dark: #E2E8F0; --btn-accent-hover-dark: #FFFFFF; --btn-accent-ink-dark: #111318; --brand-signal-dark: #E2E8F0;
+}
+
+/* Accent themes repaint the default look's accent slots (buttons, rings, highlights, soft tints). */
+:root[data-accent-ui="on"] {
+  --brand-yellow: var(--accent-base);
+  --accent: var(--accent-base);
+  --accent-soft: var(--accent-tint);
+  --gold: var(--accent-base);
+  --wp-ring: var(--accent-base);
+}
+:root[data-accent-ui="on"] .primary {
+  background: var(--btn-accent);
+  color: var(--btn-accent-ink);
+}
+:root[data-accent-ui="on"] .primary:hover:not(:disabled) {
+  background: var(--btn-accent-hover);
+  color: var(--btn-accent-ink);
+}
+:root[data-accent-ui="on"] .topbar .top-nav a[aria-current="page"] {
+  background: var(--btn-accent);
+  color: var(--btn-accent-ink);
+}
+:root[data-accent-ui="on"] :is(input, textarea, select):focus {
+  outline-color: var(--accent-base);
+}
+:root[data-accent-ui="on"] a {
+  text-decoration-color: var(--accent-base);
+}
+
+/* Adaptive T1 mark. tone "light" sits on dark surfaces (top bar, gate screens); tone "dark" on light surfaces. */
+.wp-mark .bar { fill: currentColor; }
+.wp-logotype.wp-light .wp-mark .signal { fill: var(--brand-signal-dark, #F43F5E); }
+.wp-logotype.wp-dark .wp-mark .signal { fill: var(--brand-signal, #F43F5E); }
+.wp-logotype.wp-light .wp-mark .bar { fill: #FFFFFF; }
+.wp-logotype.wp-dark .wp-mark .bar { fill: #111318; }
+/* A saved custom theme can give the top bar a light background: use the light-surface mark there. */
+:root[data-topbar-light="true"] .topbar .wp-logotype .wp-mark .signal,
+:root[data-topbar-light="true"] .doc-page-head .wp-logotype .wp-mark .signal { fill: var(--brand-signal, #F43F5E); }
+:root[data-topbar-light="true"] .topbar .wp-logotype .wp-mark .bar,
+:root[data-topbar-light="true"] .doc-page-head .wp-logotype .wp-mark .bar { fill: #111318; }
+:root[data-topbar-light="true"] .topbar .wp-logotype,
+:root[data-topbar-light="true"] .doc-page-head .wp-logotype { color: var(--th-topbar-text, #111318); }

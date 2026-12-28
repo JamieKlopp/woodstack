@@ -2,6 +2,7 @@ import type { Ctx } from '../context'
 import type { BoardJiraSettings, BoardSnapshot, BoardSummary, CardSummary, List, Role, Visibility } from '../../shared/types'
 import { themeFallbackCanvas } from '../../shared/branding'
 import { BOARD_COLOR_KEYS, BOARD_THEME_KEYS, BOARD_THEMES, LABEL_COLOR_KEYS, THEME_CANVAS_COLORS, boardTheme, isImageTheme } from '../../shared/palette'
+import { isAccentTheme } from '../../shared/accents'
 import { OPTIONAL_STAGES, STANDARD_STAGES } from '../../shared/stages'
 import { parseMiroUrl } from '../../shared/miro'
 import { parseHex } from '../../shared/color'
@@ -245,7 +246,7 @@ export function createBoard(ctx: Ctx, actor: Actor, input: CreateBoardInput): Bo
   const template = input.template ?? 'standard'
   if (template !== 'standard' && template !== 'blank') {
     const src = requireBoardAccess(ctx, actor.member, template, 'view')
-    if (input.theme !== undefined && input.theme !== 'default' && !BOARD_THEME_KEYS.includes(input.theme) && !isImageTheme(input.theme)) {
+    if (input.theme !== undefined && input.theme !== 'default' && !(BOARD_THEME_KEYS.includes(input.theme) || input.theme === 'coral-rose') && !isImageTheme(input.theme)) {
       customThemeCanvas(ctx, input.theme)
       if (!isCustomThemeKey(input.theme)) throw badRequest(`Theme must be one of: ${BOARD_THEME_KEYS.join(', ')}`)
     }
@@ -259,11 +260,12 @@ export function createBoard(ctx: Ctx, actor: Actor, input: CreateBoardInput): Bo
       miroUrl: input.miroUrl,
       fromTemplate: true,
     })
-    if (input.theme && input.theme !== 'default' && input.theme !== copied.theme) {
+    if (input.theme && input.theme !== 'default' && input.theme !== 'coral-rose' && input.theme !== copied.theme) {
       const canvas = isCustomThemeKey(input.theme) || isImageTheme(input.theme)
         ? customThemeCanvas(ctx, input.theme) ?? null
         : BOARD_THEMES[input.theme]?.canvas ?? themeFallbackCanvas(input.theme)
-      if (isImageTheme(input.theme)) {
+      if (isImageTheme(input.theme) || isAccentTheme(input.theme)) {
+        // Accent themes use the default neutral canvas; drop a canvas the template's theme painted.
         // 'Match thumbnail' paints its own board background; drop a canvas the template's theme painted.
         const prev = ctx.db.get<{ background_color: string | null }>('SELECT background_color FROM boards WHERE id = ?', [copied.id])?.background_color ?? null
         const painted = !!prev && (THEME_CANVAS_COLORS.includes(prev.toLowerCase()) || isCustomThemeCanvas(ctx, copied.theme, prev))
@@ -305,9 +307,9 @@ export function createBoard(ctx: Ctx, actor: Actor, input: CreateBoardInput): Bo
     return b
   })
   publishBoard(ctx, actor, board.id, true)
-  const theme = input.theme && input.theme !== 'default' ? input.theme : null
+  const theme = input.theme && input.theme !== 'default' && input.theme !== 'coral-rose' ? input.theme : null
   if (theme) {
-    if (!BOARD_THEME_KEYS.includes(theme) && !isCustomThemeKey(theme) && !isImageTheme(theme)) throw badRequest(`Theme must be one of: ${BOARD_THEME_KEYS.join(', ')}`)
+    if (!(BOARD_THEME_KEYS.includes(theme) || theme === 'coral-rose') && !isCustomThemeKey(theme) && !isImageTheme(theme)) throw badRequest(`Theme must be one of: ${BOARD_THEME_KEYS.join(', ')}`)
     const canvas = isCustomThemeKey(theme) || isImageTheme(theme)
       ? customThemeCanvas(ctx, theme) ?? null
       : BOARD_THEMES[theme]?.canvas ?? themeFallbackCanvas(theme)
@@ -873,7 +875,7 @@ export async function setBoardTheme(
   if (access.board.archived_at) throw forbidden('Restore the board before changing its theme')
   const custom = isCustomThemeKey(theme)
   const fromThumbnail = isImageTheme(theme)
-  if (!BOARD_THEME_KEYS.includes(theme) && !custom && !fromThumbnail) throw badRequest(`Theme must be one of: ${BOARD_THEME_KEYS.join(', ')}`)
+  if (!(BOARD_THEME_KEYS.includes(theme) || theme === 'coral-rose') && !custom && !fromThumbnail) throw badRequest(`Theme must be one of: ${BOARD_THEME_KEYS.join(', ')}`)
   const customCanvas = custom ? customThemeCanvas(ctx, theme) ?? null : null
   const board = access.board
   const before = boardTheme(board.theme)
@@ -887,7 +889,7 @@ export async function setBoardTheme(
       if (key) removed.push(key)
       key = null
     } else if (
-      (theme === 'default' || fromThumbnail) &&
+      (theme === 'default' || isAccentTheme(theme) || fromThumbnail) &&
       color &&
       (THEME_CANVAS_COLORS.includes(color.toLowerCase()) || isCustomThemeCanvas(ctx, board.theme, color))
     ) {

@@ -25,8 +25,8 @@ const patch = (body: unknown): RequestInit => ({
 })
 
 describe('built-in palette', () => {
-  it('ships a neutral default theme and no instance themes', () => {
-    expect(BOARD_THEMES.default.name).toBe('Woodstack Default')
+  it('ships the Coral-Rose default theme and no instance themes', () => {
+    expect(BOARD_THEMES.default.name).toBe('Coral-Rose')
     expect(BOARD_THEME_KEYS).not.toContain('brand')
     expect(boardTheme(null)).toBe('default')
     expect(boardTheme('other')).toBe('default')
@@ -144,7 +144,7 @@ describe('theme migration', () => {
 
 describe('curated board themes', () => {
   it('offers the default theme and eight curated themes with preview swatches', () => {
-    expect(BOARD_THEME_KEYS).toEqual(['default', 'cobalt', 'coral', 'terracotta', 'cedar', 'coastal', 'lavender', 'midnight', 'forest'])
+    expect(BOARD_THEME_KEYS).toEqual(['default', 'signal-orange', 'ochre-amber', 'timber-pine', 'lagoon-teal', 'blueprint-cobalt', 'plum-iris', 'carbon-mono', 'cobalt', 'coral', 'terracotta', 'cedar', 'coastal', 'lavender', 'midnight', 'forest'])
     for (const key of BOARD_THEME_KEYS) {
       const info = BOARD_THEMES[key]
       expect(info.name.length).toBeGreaterThan(0)
