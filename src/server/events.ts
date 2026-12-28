@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 
 export interface BusEvent {
-  type: 'board' | 'boards' | 'notification' | 'members' | 'miro-sync' | 'ai_pm_update' | 'proposals'
+  type: 'board' | 'boards' | 'notification' | 'members' | 'miro-sync' | 'ai_pm_update' | 'proposals' | 'active_work'
   boardId?: string
   cardId?: string
   /** Target member for notification events. */
@@ -16,6 +16,10 @@ export interface BusEvent {
   notificationId?: string
   /** 'created' when a new notification arrived, 'read' when read state changed. */
   notificationReason?: 'created' | 'read'
+  /** Active-work session snapshot, sent with 'active_work' upsert events. */
+  activeWork?: unknown
+  /** 'upsert' when active work started/heartbeated, 'stop' when cleared. */
+  activeWorkAction?: 'upsert' | 'stop'
 }
 
 export class EventBus {

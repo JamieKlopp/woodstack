@@ -21,6 +21,7 @@ import { purgeOrphanFiles } from './files'
 import { purgeBoardThumbnail } from './boardThumbnails'
 import { customThemeCanvas, isCustomThemeCanvas, listCustomThemes } from './customThemes'
 import { listCustomFieldsForBoard } from './customFields'
+import { listBoardActiveWorkUnchecked } from './activeWork'
 import { isBoardDefaultView, isBoardViewPreset } from '../../shared/viewPresets'
 import type { BoardDefaultView, BoardViewPreset } from '../../shared/types'
 import { isCustomThemeKey } from '../../shared/customTheme'
@@ -131,6 +132,7 @@ export function getSnapshot(ctx: Ctx, member: MemberRow, boardId: string): Board
       })),
     customThemes: listCustomThemes(ctx),
     customFields: listCustomFieldsForBoard(ctx, boardId),
+    activeWork: listBoardActiveWorkUnchecked(ctx, boardId),
   }
 }
 

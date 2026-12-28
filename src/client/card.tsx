@@ -144,6 +144,48 @@ function Detail({
   const [embed, setEmbed] = useState(false)
   const [undoStack, setUndoStack] = useState<ChecklistUndo[]>([])
   const [undoBusy, setUndoBusy] = useState(false)
+  const [workActionInput, setWorkActionInput] = useState('')
+  const [workBusy, setWorkBusy] = useState(false)
+  const applyActiveWorkUpsert = useStore((s) => s.applyActiveWorkUpsert)
+  const applyActiveWorkStop = useStore((s) => s.applyActiveWorkStop)
+  const cardActiveSessions = useStore((s) => {
+    const list = s.snapshot?.activeWork
+    if (!list || list.length === 0) return []
+    const nowIso = new Date().toISOString()
+    return list.filter((w) => w.cardId === card.id && w.expiresAt > nowIso)
+  })
+  const myActiveWork = me ? cardActiveSessions.find((w) => w.actorMemberId === me.id) ?? null : null
+
+  async function handleStartWork() {
+    if (!canEdit || workBusy) return
+    const text = workActionInput.trim() || `Working on ${card.title}`
+    setWorkBusy(true)
+    try {
+      const res = await api<{ activeWork: import('../shared/types').ActiveWorkSession }>(`api/cards/${card.id}/active-work`, {
+        method: 'POST',
+        body: JSON.stringify({ actionText: text }),
+      })
+      if (res?.activeWork) applyActiveWorkUpsert(res.activeWork)
+      setWorkActionInput('')
+    } catch (err) {
+      onError(messageOf(err))
+    } finally {
+      setWorkBusy(false)
+    }
+  }
+
+  async function handleStopWork() {
+    if (!canEdit || workBusy || !me) return
+    setWorkBusy(true)
+    try {
+      await api(`api/cards/${card.id}/active-work`, { method: 'DELETE' })
+      applyActiveWorkStop(card.board.id, card.id, me.id)
+    } catch (err) {
+      onError(messageOf(err))
+    } finally {
+      setWorkBusy(false)
+    }
+  }
 
   useEffect(() => {
     setTitle(card.title)
@@ -246,6 +288,52 @@ function Detail({
               if (title.trim() && title.trim() !== card.title) void patch({ title: title.trim() })
             }}
           />
+          {(cardActiveSessions.length > 0 || canEdit) && (
+            <section className="card-active-work-panel" aria-label="Live active work">
+              <div className="card-active-work-head">
+                <span className="card-active-work-title">
+                  <span className={cardActiveSessions.length > 0 ? 'pm-live-dot' : 'pm-live-dot idle'} aria-hidden="true" />
+                  Live Activity
+                </span>
+                {canEdit && myActiveWork ? (
+                  <button type="button" className="ghost card-work-btn" disabled={workBusy} onClick={() => void handleStopWork()}>
+                    Stop working
+                  </button>
+                ) : canEdit ? (
+                  <div className="card-work-start-row">
+                    <input
+                      type="text"
+                      className="card-work-input"
+                      placeholder="What are you working on? (optional)"
+                      value={workActionInput}
+                      onChange={(e) => setWorkActionInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          void handleStartWork()
+                        }
+                      }}
+                    />
+                    <button type="button" className="primary card-work-btn" disabled={workBusy} onClick={() => void handleStartWork()}>
+                      Working on this
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+              {cardActiveSessions.length > 0 && (
+                <div className="card-active-work-list">
+                  {cardActiveSessions.map((w) => (
+                    <div key={w.id} className="card-active-work-row">
+                      <span className="pm-live-dot" aria-hidden="true" />
+                      <strong>{w.actorName}</strong>
+                      {w.actorType === 'agent' && <span className="gantt-ai-chip">✦ AI</span>}
+                      <span className="card-active-work-text">{w.actionText}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
           <section>
             <div className="split">
               <h3>Description</h3>

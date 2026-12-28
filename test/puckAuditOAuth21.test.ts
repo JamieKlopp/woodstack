@@ -297,7 +297,7 @@ describe('PUCK-AUDIT-01 Fix 2 — Complete OAuth 2.1 Self-Connect for MCP (Claud
     )
     expect(mcpOk.status).toBe(200)
     const toolsData = await mcpOk.json()
-    expect(toolsData.result.tools).toHaveLength(37)
+    expect(toolsData.result.tools).toHaveLength(40)
 
     // 10. Wrong resource on /authorize rejected with 400
     const badResourceAuth = await t.app.request(

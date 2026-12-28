@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { BaselineEntry, BoardBaseline, BoardSnapshot, CardDependency, CardSummary, DependencyType, Label, List, Member, ScheduleRepairOption, ScheduleRepairProposal } from '../shared/types'
-import { addDays, dayDiff, formatShortDay, isWeekend, localDay, parseDay, todayKey } from '../shared/schedule'
+import type { ActiveWorkSession, BaselineEntry, BoardBaseline, BoardSnapshot, CardDependency, CardSummary, DependencyType, Label, List, Member, ScheduleRepairOption, ScheduleRepairProposal } from '../shared/types'
+import { addDays, cardTimeBounds, dayDiff, formatShortDateTime, formatShortDay, formatShortTime, isWeekend, localDay, parseDay, snapMsToMinutes, todayKey } from '../shared/schedule'
 import {
   buildTimelineTree,
   computeCriticalPath,
@@ -27,16 +27,37 @@ import {
   type CardScheduleSnapshot,
 } from './timelineUndo'
 
-type PmZoom = 'day' | 'week' | 'month' | 'quarter'
+type PmZoom = 'minute' | 'hour' | 'day' | 'week' | 'month'
 
 const ROW_HEIGHT = 36
 const HEADER_HEIGHT = 52
 
-const DAY_WIDTH: Record<PmZoom, number> = {
+const DAY_WIDTH: Record<'day' | 'week' | 'month', number> = {
   day: 38,
   week: 22,
   month: 10,
-  quarter: 4.5,
+}
+
+// Woodstack Designer Live Gantt Spec:
+// Minute: 8.80 px/min (44px per 5-min minor cell, 132px per 15-min major tick)
+// Hour:   1.60 px/min (24px per 15-min minor cell, 96px per 1-hr major tick)
+const SUBDAY_PX_PER_MIN: Record<'minute' | 'hour', number> = {
+  minute: 8.8,
+  hour: 1.6,
+}
+
+function actorInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+}
+
+function formatNowClock(ms: number, includeSeconds: boolean): string {
+  const d = new Date(ms)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const base = `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  return includeSeconds ? `${base}:${pad(d.getSeconds())}` : base
 }
 
 interface DragState {
@@ -48,9 +69,13 @@ interface DragState {
   currentY: number
   origStartDay: string
   origEndDay: string
+  origStartMs?: number
+  origEndMs?: number
   isMilestone: boolean
   previewStartDay: string
   previewEndDay: string
+  previewStartMs?: number
+  previewEndMs?: number
   targetCardId: string | null
 }
 
@@ -80,6 +105,10 @@ export function ScheduleTimeline({
   const canEdit = snapshot.board.canEdit
   const dependencies = snapshot.dependencies ?? []
   const showToast = useStore((s) => s.showToast)
+  const me = useStore((s) => s.session?.me)
+  const applyActiveWorkUpsert = useStore((s) => s.applyActiveWorkUpsert)
+  const applyActiveWorkStop = useStore((s) => s.applyActiveWorkStop)
+  const [nowMs, setNowMs] = useState(() => Date.now())
 
   const [zoom, setZoom] = useState<PmZoom>('week')
   const [showCriticalPath, setShowCriticalPath] = useState(false)
@@ -181,8 +210,48 @@ export function ScheduleTimeline({
   const ganttPaneRef = useRef<HTMLDivElement | null>(null)
   const syncingScrollRef = useRef<'grid' | 'gantt' | null>(null)
 
-  const today = todayKey()
-  const dayPx = DAY_WIDTH[zoom]
+  const isSubDayZoom = zoom === 'minute' || zoom === 'hour'
+  const today = todayKey(new Date(nowMs))
+  const dayPx = isSubDayZoom ? (zoom === 'minute' ? SUBDAY_PX_PER_MIN.minute * 1440 : SUBDAY_PX_PER_MIN.hour * 1440) : DAY_WIDTH[zoom]
+  const pxPerMin = isSubDayZoom ? SUBDAY_PX_PER_MIN[zoom] : dayPx / 1440
+
+  // Live clock tick for "Now" playhead & client-side active-work staleness expiry
+  useEffect(() => {
+    const intervalMs = zoom === 'minute' ? 1_000 : zoom === 'hour' ? 15_000 : 60_000
+    const id = window.setInterval(() => setNowMs(Date.now()), intervalMs)
+    return () => window.clearInterval(id)
+  }, [zoom])
+
+  // Keyboard shortcuts for zoom (1-5) and Jump to Now (T)
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      const target = ev.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+        return
+      }
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return
+      if (ev.key === '1') setZoom('minute')
+      else if (ev.key === '2') setZoom('hour')
+      else if (ev.key === '3') setZoom('day')
+      else if (ev.key === '4') setZoom('week')
+      else if (ev.key === '5') setZoom('month')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // Group non-expired active work sessions by cardId
+  const activeWorkByCard = useMemo(() => {
+    const map = new Map<string, ActiveWorkSession[]>()
+    const nowIso = new Date(nowMs).toISOString()
+    for (const s of snapshot.activeWork ?? []) {
+      if (s.expiresAt <= nowIso) continue
+      const arr = map.get(s.cardId) ?? []
+      arr.push(s)
+      map.set(s.cardId, arr)
+    }
+    return map
+  }, [snapshot.activeWork, nowMs])
 
   // Apply optional list filter (preserving parent rows if a child matches so tree stays intact)
   const cardsForTree = useMemo(() => {
@@ -245,7 +314,7 @@ export function ScheduleTimeline({
     return map
   }, [visibleRows])
 
-  // Compute timeline date window covering all tasks + today with padding
+  // Compute timeline date window covering all tasks + today with padding (day/week/month)
   const { rangeStart, totalDays } = useMemo(() => {
     let minDay = today
     let maxDay = today
@@ -257,27 +326,68 @@ export function ScheduleTimeline({
     const padAfter = zoom === 'day' ? 28 : zoom === 'week' ? 45 : 90
     const start = addDays(minDay, -padBefore)
     const end = addDays(maxDay, padAfter)
-    const minSpan = zoom === 'day' ? 45 : zoom === 'week' ? 90 : zoom === 'month' ? 180 : 365
+    const minSpan = zoom === 'day' ? 45 : zoom === 'week' ? 90 : 180
     const days = Math.max(minSpan, dayDiff(start, end) + 1)
     return { rangeStart: start, totalDays: days }
   }, [rollups, today, zoom])
 
-  const timelineWidth = Math.round(totalDays * dayPx)
-  const todayOffset = dayDiff(rangeStart, today) * dayPx
+  // Sub-day continuous axis window (minute: 4h around now, hour: 36h around now)
+  const subDayRange = useMemo(() => {
+    const anchorDate = new Date(nowMs)
+    anchorDate.setMinutes(0, 0, 0)
+    const anchorHourMs = anchorDate.getTime()
+    if (zoom === 'minute') {
+      // 4-hour window: 1h before current hour to 3h after (expands up to 8h for nearby sub-day cards)
+      let startMs = anchorHourMs - 1 * 3_600_000
+      let endMs = anchorHourMs + 3 * 3_600_000
+      for (const c of cardsForTree) {
+        const b = cardTimeBounds(c)
+        if (!b || !b.hasSubDayPrecision) continue
+        if (b.endMs >= anchorHourMs - 4 * 3_600_000 && b.startMs <= anchorHourMs + 6 * 3_600_000) {
+          if (b.startMs < startMs) startMs = Math.max(anchorHourMs - 4 * 3_600_000, Math.floor(b.startMs / 3_600_000) * 3_600_000)
+          if (b.endMs > endMs) endMs = Math.min(anchorHourMs + 6 * 3_600_000, Math.ceil(b.endMs / 3_600_000) * 3_600_000)
+        }
+      }
+      return { startMs, endMs }
+    }
+    // Hour zoom: 36-hour window (12h before, 24h after), expands up to 72h for nearby tasks
+    let startMs = anchorHourMs - 12 * 3_600_000
+    let endMs = anchorHourMs + 24 * 3_600_000
+    for (const c of cardsForTree) {
+      const b = cardTimeBounds(c)
+      if (!b || !b.hasSubDayPrecision) continue
+      if (b.endMs >= anchorHourMs - 24 * 3_600_000 && b.startMs <= anchorHourMs + 48 * 3_600_000) {
+        if (b.startMs < startMs) startMs = Math.max(anchorHourMs - 24 * 3_600_000, Math.floor(b.startMs / 3_600_000) * 3_600_000)
+        if (b.endMs > endMs) endMs = Math.min(anchorHourMs + 48 * 3_600_000, Math.ceil(b.endMs / 3_600_000) * 3_600_000)
+      }
+    }
+    return { startMs, endMs }
+  }, [zoom, Math.floor(nowMs / 3_600_000), cardsForTree])
 
-  // Scroll to Today on initial mount & when clicking Today
+  const axisStartMs = isSubDayZoom ? subDayRange.startMs : parseDay(rangeStart).getTime()
+  const timelineWidth = isSubDayZoom
+    ? Math.max(800, Math.round(((subDayRange.endMs - subDayRange.startMs) / 60_000) * pxPerMin))
+    : Math.round(totalDays * dayPx)
+
+  const nowOffset = ((nowMs - axisStartMs) / 60_000) * pxPerMin
+  const nowVisible = nowOffset >= 0 && nowOffset <= timelineWidth
+  const todayOffset = isSubDayZoom ? nowOffset : dayDiff(rangeStart, today) * dayPx
+
+  // Scroll to Now (sub-day) or Today (day/week/month)
   const scrollToToday = useCallback(() => {
     const el = ganttPaneRef.current
     if (!el) return
-    const target = Math.max(0, todayOffset - Math.min(260, el.clientWidth * 0.25))
+    const focusX = isSubDayZoom ? nowOffset : todayOffset
+    const target = Math.max(0, focusX - Math.min(280, el.clientWidth * 0.3))
     el.scrollTo({ left: target, behavior: 'smooth' })
-  }, [todayOffset])
+  }, [isSubDayZoom, nowOffset, todayOffset])
 
   useEffect(() => {
     const el = ganttPaneRef.current
     if (!el) return
-    el.scrollLeft = Math.max(0, todayOffset - 180)
-  }, [snapshot.board.id])
+    const focusX = isSubDayZoom ? nowOffset : todayOffset
+    el.scrollLeft = Math.max(0, focusX - 200)
+  }, [snapshot.board.id, zoom])
 
   // Vertical scroll synchronization between left grid and right Gantt pane
   const handleGridScroll = () => {
@@ -501,6 +611,60 @@ export function ScheduleTimeline({
         },
       })
     })
+  }
+
+  const updateCardTimestamps = async (
+    cardId: string,
+    startIso: string,
+    dueIso: string,
+    extra?: { isMilestone?: boolean; label?: string },
+  ) => {
+    if (!canEdit) return
+    const beforeMap = captureCardSchedules(snapshot.cards)
+    await runMutation(async () => {
+      await api(`api/cards/${cardId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          startAt: startIso,
+          dueAt: extra?.isMilestone ? startIso : dueIso,
+          autoSchedule,
+        }),
+      })
+      const afterCards = useStore.getState().snapshot?.cards ?? []
+      const { beforeChanged, afterChanged } = diffCardSchedules(beforeMap, afterCards)
+      if (beforeChanged.length > 0) {
+        undo.push(
+          createMultiCardScheduleUndoEntry({
+            label: extra?.label ?? 'Update task schedule',
+            beforeChanged,
+            afterChanged,
+            applySchedule: applyCardScheduleSnapshot,
+          }),
+        )
+      }
+    })
+  }
+
+  const toggleMyActiveWork = async (card: CardSummary) => {
+    if (!canEdit || !me) return
+    const sessions = activeWorkByCard.get(card.id) ?? []
+    const mine = sessions.find((s) => s.actorMemberId === me.id)
+    try {
+      if (mine) {
+        await api(`api/cards/${card.id}/active-work`, { method: 'DELETE' })
+        applyActiveWorkStop(snapshot.board.id, card.id, me.id)
+        showToast({ text: `Stopped active work on "${card.title}"` })
+      } else {
+        const res = await api<{ activeWork: ActiveWorkSession }>(`api/cards/${card.id}/active-work`, {
+          method: 'POST',
+          body: JSON.stringify({ actionText: `Working on ${card.title}` }),
+        })
+        if (res?.activeWork) applyActiveWorkUpsert(res.activeWork)
+        showToast({ text: `Marked active on "${card.title}"` })
+      }
+    } catch (err) {
+      setBannerError(messageOf(err))
+    }
   }
 
   const updateCardDates = async (
@@ -780,6 +944,59 @@ export function ScheduleTimeline({
 
     const onMove = (ev: MouseEvent) => {
       const dx = ev.clientX - drag.originX
+      if (isSubDayZoom && drag.origStartMs !== undefined && drag.origEndMs !== undefined && drag.mode !== 'link') {
+        const snapStepMin = zoom === 'minute' ? (ev.altKey ? 1 : 5) : (ev.altKey ? 5 : 15)
+        const rawDeltaMs = (dx / pxPerMin) * 60_000
+        const deltaMs = snapMsToMinutes(rawDeltaMs, snapStepMin)
+        const minSpanMs = snapStepMin * 60_000
+        if (drag.mode === 'move') {
+          const nextStartMs = drag.origStartMs + deltaMs
+          const nextEndMs = drag.isMilestone ? nextStartMs : drag.origEndMs + deltaMs
+          setDrag((cur) =>
+            cur
+              ? {
+                  ...cur,
+                  currentX: ev.clientX,
+                  currentY: ev.clientY,
+                  previewStartMs: nextStartMs,
+                  previewEndMs: nextEndMs,
+                  previewStartDay: localDay(new Date(nextStartMs).toISOString()) ?? cur.previewStartDay,
+                  previewEndDay: localDay(new Date(nextEndMs).toISOString()) ?? cur.previewEndDay,
+                }
+              : null,
+          )
+        } else if (drag.mode === 'resize-start') {
+          let nextStartMs = drag.origStartMs + deltaMs
+          if (nextStartMs > drag.origEndMs - minSpanMs) nextStartMs = drag.origEndMs - minSpanMs
+          setDrag((cur) =>
+            cur
+              ? {
+                  ...cur,
+                  currentX: ev.clientX,
+                  currentY: ev.clientY,
+                  previewStartMs: nextStartMs,
+                  previewStartDay: localDay(new Date(nextStartMs).toISOString()) ?? cur.previewStartDay,
+                }
+              : null,
+          )
+        } else if (drag.mode === 'resize-end') {
+          let nextEndMs = drag.origEndMs + deltaMs
+          if (nextEndMs < drag.origStartMs + minSpanMs) nextEndMs = drag.origStartMs + minSpanMs
+          setDrag((cur) =>
+            cur
+              ? {
+                  ...cur,
+                  currentX: ev.clientX,
+                  currentY: ev.clientY,
+                  previewEndMs: nextEndMs,
+                  previewEndDay: localDay(new Date(nextEndMs).toISOString()) ?? cur.previewEndDay,
+                }
+              : null,
+          )
+        }
+        return
+      }
+
       const deltaDays = Math.round(dx / dayPx)
 
       if (drag.mode === 'move') {
@@ -826,7 +1043,22 @@ export function ScheduleTimeline({
         }
         return
       }
-      if (finalDrag.previewStartDay !== finalDrag.origStartDay || finalDrag.previewEndDay !== finalDrag.origEndDay) {
+      if (
+        isSubDayZoom &&
+        finalDrag.previewStartMs !== undefined &&
+        finalDrag.previewEndMs !== undefined &&
+        (finalDrag.previewStartMs !== finalDrag.origStartMs || finalDrag.previewEndMs !== finalDrag.origEndMs)
+      ) {
+        void updateCardTimestamps(
+          finalDrag.cardId,
+          new Date(finalDrag.previewStartMs).toISOString(),
+          new Date(finalDrag.previewEndMs).toISOString(),
+          {
+            isMilestone: finalDrag.isMilestone,
+            label: finalDrag.mode === 'move' ? 'Move task time' : 'Resize task time',
+          },
+        )
+      } else if (finalDrag.previewStartDay !== finalDrag.origStartDay || finalDrag.previewEndDay !== finalDrag.origEndDay) {
         void updateCardDates(finalDrag.cardId, finalDrag.previewStartDay, finalDrag.previewEndDay, {
           isMilestone: finalDrag.isMilestone,
           label: finalDrag.mode === 'move' ? 'Move task dates' : 'Resize task',
@@ -840,10 +1072,78 @@ export function ScheduleTimeline({
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
     }
-  }, [drag, dayPx, autoSchedule])
+  }, [drag, dayPx, pxPerMin, isSubDayZoom, zoom, autoSchedule])
 
-  // Build calendar header tiers (months top tier, ticks bottom tier)
+  // Build calendar header tiers (Hour/Day headers for sub-day zoom, Month headers for day/week/month)
   const { monthHeaders, bottomTicks } = useMemo(() => {
+    if (zoom === 'minute') {
+      const top: Array<{ key: string; label: string; left: number; width: number }> = []
+      const ticks: Array<{ key: string; label: string; left: number; width: number; weekend: boolean; isToday: boolean }> = []
+      const hourW = 60 * pxPerMin
+      const tickW = 15 * pxPerMin
+      const curSlot = Math.floor(nowMs / (15 * 60_000)) * (15 * 60_000)
+      for (let t = subDayRange.startMs; t < subDayRange.endMs; t += 3_600_000) {
+        const d = new Date(t)
+        const left = ((t - subDayRange.startMs) / 60_000) * pxPerMin
+        top.push({
+          key: `h-${t}`,
+          label: d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }),
+          left,
+          width: hourW,
+        })
+        for (let m = 0; m < 60; m += 15) {
+          const tm = t + m * 60_000
+          ticks.push({
+            key: `m-${tm}`,
+            label: formatShortTime(tm),
+            left: ((tm - subDayRange.startMs) / 60_000) * pxPerMin,
+            width: tickW,
+            weekend: false,
+            isToday: tm === curSlot,
+          })
+        }
+      }
+      return { monthHeaders: top, bottomTicks: ticks }
+    }
+
+    if (zoom === 'hour') {
+      const top: Array<{ key: string; label: string; left: number; width: number }> = []
+      const ticks: Array<{ key: string; label: string; left: number; width: number; weekend: boolean; isToday: boolean }> = []
+      const hourW = 60 * pxPerMin
+      const curHour = Math.floor(nowMs / 3_600_000) * 3_600_000
+      let curDayKey = ''
+      let curDayStart = subDayRange.startMs
+      const pushDay = (endMs: number) => {
+        if (!curDayKey) return
+        const d = new Date(curDayStart)
+        top.push({
+          key: `d-${curDayKey}`,
+          label: d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }),
+          left: ((curDayStart - subDayRange.startMs) / 60_000) * pxPerMin,
+          width: ((endMs - curDayStart) / 60_000) * pxPerMin,
+        })
+      }
+      for (let t = subDayRange.startMs; t < subDayRange.endMs; t += 3_600_000) {
+        const d = new Date(t)
+        const dk = localDay(d.toISOString()) ?? ''
+        if (dk !== curDayKey) {
+          pushDay(t)
+          curDayKey = dk
+          curDayStart = t
+        }
+        ticks.push({
+          key: `hr-${t}`,
+          label: formatShortTime(t),
+          left: ((t - subDayRange.startMs) / 60_000) * pxPerMin,
+          width: hourW,
+          weekend: d.getDay() === 0 || d.getDay() === 6,
+          isToday: t === curHour,
+        })
+      }
+      pushDay(subDayRange.endMs)
+      return { monthHeaders: top, bottomTicks: ticks }
+    }
+
     const months: Array<{ key: string; label: string; left: number; width: number }> = []
     let curMonthKey = ''
     let curStartIdx = 0
@@ -929,7 +1229,7 @@ export function ScheduleTimeline({
       }
     }
     return { monthHeaders: months, bottomTicks: ticks }
-  }, [rangeStart, totalDays, dayPx, zoom, today])
+  }, [rangeStart, totalDays, dayPx, pxPerMin, zoom, today, subDayRange, Math.floor(nowMs / 60_000)])
 
   // Weekend column bands for day/week zoom
   const weekendBands = useMemo(() => {
@@ -944,21 +1244,61 @@ export function ScheduleTimeline({
     return bands
   }, [rangeStart, totalDays, dayPx, zoom])
 
-  // Helper to get effective rendered bar coordinates for any card (respecting active drag preview)
+  const cardsById = useMemo(() => new Map(cardsForTree.map((c) => [c.id, c])), [cardsForTree])
+
+  // Helper to get effective rendered bar coordinates for any card (continuous ms in sub-day zoom, day-aligned in day/week/month)
   const barGeometry = useCallback(
     (cardId: string) => {
       const idx = visibleRowIndex.get(cardId)
       if (idx === undefined) return null
       const info = rollups.get(cardId)
       if (!info) return null
+      const card = cardsById.get(cardId)
       const activeDrag = drag && drag.cardId === cardId && drag.mode !== 'link' ? drag : null
+      const centerY = idx * ROW_HEIGHT + ROW_HEIGHT / 2
+
+      if (isSubDayZoom) {
+        let startMs: number | null = activeDrag?.previewStartMs ?? null
+        let endMs: number | null = activeDrag?.previewEndMs ?? null
+        if (startMs === null || endMs === null) {
+          const bounds = card ? cardTimeBounds({ startAt: card.startAt, dueAt: card.dueAt, isMilestone: info.isMilestone }) : null
+          if (bounds) {
+            startMs = bounds.startMs
+            endMs = bounds.endMs
+          } else if (info.startDay && info.endDay) {
+            startMs = parseDay(info.startDay).getTime()
+            endMs = parseDay(info.endDay).getTime() + (info.isMilestone ? 0 : 86_400_000)
+          }
+        }
+        if (startMs === null || endMs === null) return null
+        const left = ((startMs - axisStartMs) / 60_000) * pxPerMin
+        const width = info.isMilestone ? 18 : Math.max(12, ((endMs - startMs) / 60_000) * pxPerMin)
+        const startDay = localDay(new Date(startMs).toISOString()) ?? info.startDay ?? today
+        const endDay = localDay(new Date(endMs).toISOString()) ?? info.endDay ?? startDay
+        return {
+          rowIdx: idx,
+          left,
+          right: info.isMilestone ? left + 9 : left + width,
+          anchorLeft: info.isMilestone ? left - 9 : left,
+          anchorRight: info.isMilestone ? left + 9 : left + width,
+          width,
+          centerY,
+          startDay,
+          endDay,
+          startMs,
+          endMs,
+          info,
+        }
+      }
+
       const startDay = activeDrag ? activeDrag.previewStartDay : info.startDay
       const endDay = activeDrag ? activeDrag.previewEndDay : info.endDay
       if (!startDay || !endDay) return null
       const left = dayDiff(rangeStart, startDay) * dayPx
       const spanDays = info.isMilestone ? 1 : Math.max(1, dayDiff(startDay, endDay) + 1)
       const width = info.isMilestone ? Math.max(16, dayPx) : Math.max(12, spanDays * dayPx)
-      const centerY = idx * ROW_HEIGHT + ROW_HEIGHT / 2
+      const startMs = parseDay(startDay).getTime()
+      const endMs = parseDay(endDay).getTime() + (info.isMilestone ? 0 : 86_400_000)
       return {
         rowIdx: idx,
         left,
@@ -969,10 +1309,12 @@ export function ScheduleTimeline({
         centerY,
         startDay,
         endDay,
+        startMs,
+        endMs,
         info,
       }
     },
-    [visibleRowIndex, rollups, drag, rangeStart, dayPx],
+    [visibleRowIndex, rollups, cardsById, drag, rangeStart, dayPx, isSubDayZoom, axisStartMs, pxPerMin, today],
   )
 
   // Compute SVG dependency arrow paths
@@ -1216,20 +1558,21 @@ export function ScheduleTimeline({
 
         <div className="pm-toolbar-group">
           <div className="cal-seg" role="group" aria-label="Timeline zoom">
-            {(['day', 'week', 'month', 'quarter'] as const).map((z) => (
+            {(['minute', 'hour', 'day', 'week', 'month'] as const).map((z) => (
               <button
                 key={z}
                 type="button"
                 className={zoom === z ? 'on' : undefined}
                 onClick={() => setZoom(z)}
+                data-pm-zoom={z}
               >
                 {z[0].toUpperCase() + z.slice(1)}
               </button>
             ))}
           </div>
 
-          <button type="button" className="pm-btn" onClick={scrollToToday}>
-            Today
+          <button type="button" className={isSubDayZoom ? 'pm-btn pm-btn-now' : 'pm-btn'} onClick={scrollToToday} data-testid="timeline-now-btn">
+            {isSubDayZoom ? 'Jump to Now' : 'Today'}
           </button>
 
           <button
@@ -1729,7 +2072,15 @@ export function ScheduleTimeline({
         <div ref={ganttPaneRef} className="pm-gantt-pane" onScroll={handleGanttScroll}>
           <div className="pm-gantt-canvas" style={{ width: timelineWidth }}>
             {/* Sticky 2-tier calendar header */}
-            <div className="pm-gantt-head" style={{ height: HEADER_HEIGHT, width: timelineWidth }}>
+            <div className={['pm-gantt-head', zoom === 'minute' ? 'pm-zoom-minute' : '', zoom === 'hour' ? 'pm-zoom-hour' : ''].filter(Boolean).join(' ')} style={{ height: HEADER_HEIGHT, width: timelineWidth }}>
+              {nowVisible && (
+                <div className="gantt-now-pill-wrap" style={{ left: nowOffset }} data-testid="gantt-now-pill">
+                  <span className="gantt-now-pill">
+                    <span className="gantt-now-dot" aria-hidden="true" />
+                    <span>Now · {formatNowClock(nowMs, zoom === 'minute')}</span>
+                  </span>
+                </div>
+              )}
               <div className="pm-gantt-months">
                 {monthHeaders.map((m) => (
                   <div
@@ -1757,7 +2108,7 @@ export function ScheduleTimeline({
             </div>
 
             {/* Gantt Body */}
-            <div className="pm-gantt-body" style={{ height: bodyHeight, width: timelineWidth }}>
+            <div className={['pm-gantt-body', zoom === 'minute' ? 'pm-zoom-minute' : '', zoom === 'hour' ? 'pm-zoom-hour' : ''].filter(Boolean).join(' ')} style={{ height: bodyHeight, width: timelineWidth }}>
               {/* Weekend shaded bands */}
               {weekendBands.map((b) => (
                 <div
@@ -1767,12 +2118,15 @@ export function ScheduleTimeline({
                 />
               ))}
 
-              {/* Vertical Today Line */}
-              <div
-                className="pm-today-line"
-                style={{ left: todayOffset + dayPx / 2, height: bodyHeight }}
-                title={`Today (${formatShortDay(today)})`}
-              />
+              {/* Live "Now" Playhead */}
+              {nowVisible && (
+                <div
+                  className="gantt-now-line"
+                  style={{ left: nowOffset, height: bodyHeight }}
+                  title={`Now (${formatNowClock(nowMs, zoom === 'minute')})`}
+                  data-testid="gantt-now-line"
+                />
+              )}
 
               {/* Horizontal Row Tracks */}
               {visibleRows.map((row, idx) => {
@@ -1799,6 +2153,16 @@ export function ScheduleTimeline({
                       if (!canEdit || row.isSummary || geom) return
                       const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect()
                       const clickX = e.clientX - rect.left
+                      if (isSubDayZoom) {
+                        const snapMin = zoom === 'minute' ? 5 : 15
+                        const clickedMs = snapMsToMinutes(axisStartMs + (clickX / pxPerMin) * 60_000, snapMin)
+                        const spanMs = info.isMilestone ? 0 : (zoom === 'minute' ? 30 : 60) * 60_000
+                        void updateCardTimestamps(card.id, new Date(clickedMs).toISOString(), new Date(clickedMs + spanMs).toISOString(), {
+                          isMilestone: info.isMilestone,
+                          label: 'Schedule task',
+                        })
+                        return
+                      }
                       const dayIdx = Math.max(0, Math.floor(clickX / dayPx))
                       const clickedDay = addDays(rangeStart, dayIdx)
                       const endDay = info.isMilestone ? clickedDay : addDays(clickedDay, 2)
@@ -1913,91 +2277,164 @@ export function ScheduleTimeline({
                         )}
                       </div>
                     ) : (
-                      /* Interactive Leaf Task Bar */
-                      <div
-                        className={[
-                          'pm-task-bar',
-                          isCritical ? 'critical' : '',
-                          drag?.cardId === card.id && drag.mode !== 'link' ? 'dragging' : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' ')}
-                        data-pm-card-id={card.id}
-                        style={{ left: geom.left, width: geom.width, background: color }}
-                        title={`${card.title}: ${formatShortDay(geom.startDay)} → ${formatShortDay(geom.endDay)} (${info.durationDays ?? 1}d, ${info.percentComplete}%)`}
-                        onDoubleClick={() => onOpenCard(card.id)}
-                        onMouseDown={(e) => {
-                          if (!canEdit) return
-                          const target = e.target as HTMLElement
-                          if (target.closest('.pm-link-dot') || target.closest('.pm-bar-handle')) return
-                          e.preventDefault()
-                          setDrag({
-                            mode: 'move',
-                            cardId: card.id,
-                            originX: e.clientX,
-                            originY: e.clientY,
-                            currentX: e.clientX,
-                            currentY: e.clientY,
-                            origStartDay: geom.startDay,
-                            origEndDay: geom.endDay,
-                            isMilestone: false,
-                            previewStartDay: geom.startDay,
-                            previewEndDay: geom.endDay,
-                            targetCardId: null,
-                          })
-                        }}
-                      >
-                        <div className="pm-task-progress" style={{ width: `${info.percentComplete}%` }} />
-                        <span className="pm-bar-label">
-                          {card.title}
-                        </span>
+                      /* Interactive Leaf Task Bar (with Live Active-Work treatment & <160px trailing label rule) */
+                      (() => {
+                        const sessions = activeWorkByCard.get(card.id) ?? []
+                        const primary = sessions[0] ?? null
+                        const isLive = primary !== null
+                        const isMyActive = Boolean(me && sessions.some((s) => s.actorMemberId === me.id))
+                        const isNarrow = geom.width < 160
+                        const isUltraNarrow = geom.width < 36
+                        const elapsedPct =
+                          isLive && geom.endMs > geom.startMs
+                            ? Math.max(8, Math.min(100, Math.round(((nowMs - geom.startMs) / (geom.endMs - geom.startMs)) * 100)))
+                            : Math.max(20, info.percentComplete)
+                        const rangeLabel = isSubDayZoom
+                          ? `${formatShortDateTime(card.startAt)} → ${formatShortDateTime(card.dueAt)}`
+                          : `${formatShortDay(geom.startDay)} → ${formatShortDay(geom.endDay)} (${info.durationDays ?? 1}d, ${info.percentComplete}%)`
+                        const liveTooltip = isLive
+                          ? `${card.title} · LIVE: ${sessions.map((s) => `${s.actorName}${s.actorType === 'agent' ? ' [AI]' : ''} — ${s.actionText}`).join('; ')} (${rangeLabel})`
+                          : `${card.title}: ${rangeLabel}`
+                        return (
+                          <div
+                            className="gantt-bar-anchor"
+                            style={{ left: geom.left, width: geom.width }}
+                            data-pm-card-id={card.id}
+                            data-live-work={isLive ? 'true' : undefined}
+                          >
+                            <div
+                              className={[
+                                'pm-task-bar',
+                                isLive ? 'gantt-bar-live' : '',
+                                isCritical ? 'critical' : '',
+                                drag?.cardId === card.id && drag.mode !== 'link' ? 'dragging' : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' ')}
+                              style={isLive ? { left: 0, width: '100%' } : { left: 0, width: '100%', background: color }}
+                              title={liveTooltip}
+                              onDoubleClick={() => onOpenCard(card.id)}
+                              onMouseDown={(e) => {
+                                if (!canEdit) return
+                                const target = e.target as HTMLElement
+                                if (target.closest('.pm-link-dot') || target.closest('.pm-bar-handle') || target.closest('.pm-bar-work-btn')) return
+                                e.preventDefault()
+                                setDrag({
+                                  mode: 'move',
+                                  cardId: card.id,
+                                  originX: e.clientX,
+                                  originY: e.clientY,
+                                  currentX: e.clientX,
+                                  currentY: e.clientY,
+                                  origStartDay: geom.startDay,
+                                  origEndDay: geom.endDay,
+                                  origStartMs: geom.startMs,
+                                  origEndMs: geom.endMs,
+                                  isMilestone: false,
+                                  previewStartDay: geom.startDay,
+                                  previewEndDay: geom.endDay,
+                                  previewStartMs: geom.startMs,
+                                  previewEndMs: geom.endMs,
+                                  targetCardId: null,
+                                })
+                              }}
+                            >
+                              {isLive ? (
+                                <>
+                                  <div className="gantt-bar-elapsed" style={{ width: `${elapsedPct}%` }} aria-hidden="true">
+                                    <span className="gantt-bar-lead" />
+                                  </div>
+                                  {!isUltraNarrow && (
+                                    <span className={primary.actorType === 'agent' ? 'gantt-worker-avatar agent' : 'gantt-worker-avatar'}>
+                                      {actorInitials(primary.actorName)}
+                                    </span>
+                                  )}
+                                  {!isNarrow && (
+                                    <span className="gantt-live-content">
+                                      {primary.actorType === 'agent' && <span className="gantt-ai-chip">✦ AI</span>}
+                                      <span className="gantt-live-actor">{primary.actorName}</span>
+                                      <span className="gantt-live-sep" aria-hidden="true">·</span>
+                                      <span className="gantt-live-action">{primary.actionText}</span>
+                                      {sessions.length > 1 && <span className="gantt-live-more">+{sessions.length - 1}</span>}
+                                    </span>
+                                  )}
+                                </>
+                              ) : (
+                                <>
+                                  <div className="pm-task-progress" style={{ width: `${info.percentComplete}%` }} />
+                                  {!isNarrow && <span className="pm-bar-label">{card.title}</span>}
+                                </>
+                              )}
 
-                        {canEdit && (
-                          <>
-                            <div
-                              className="pm-bar-handle left"
-                              title="Drag to change start date"
-                              onMouseDown={(e) => {
-                                e.stopPropagation()
-                                e.preventDefault()
-                                setDrag({
-                                  mode: 'resize-start',
-                                  cardId: card.id,
-                                  originX: e.clientX,
-                                  originY: e.clientY,
-                                  currentX: e.clientX,
-                                  currentY: e.clientY,
-                                  origStartDay: geom.startDay,
-                                  origEndDay: geom.endDay,
-                                  isMilestone: false,
-                                  previewStartDay: geom.startDay,
-                                  previewEndDay: geom.endDay,
-                                  targetCardId: null,
-                                })
-                              }}
-                            />
-                            <div
-                              className="pm-bar-handle right"
-                              title="Drag to change end date"
-                              onMouseDown={(e) => {
-                                e.stopPropagation()
-                                e.preventDefault()
-                                setDrag({
-                                  mode: 'resize-end',
-                                  cardId: card.id,
-                                  originX: e.clientX,
-                                  originY: e.clientY,
-                                  currentX: e.clientX,
-                                  currentY: e.clientY,
-                                  origStartDay: geom.startDay,
-                                  origEndDay: geom.endDay,
-                                  isMilestone: false,
-                                  previewStartDay: geom.startDay,
-                                  previewEndDay: geom.endDay,
-                                  targetCardId: null,
-                                })
-                              }}
-                            />
+                              {canEdit && (
+                                <button
+                                  type="button"
+                                  className={isMyActive ? 'pm-bar-work-btn on' : 'pm-bar-work-btn'}
+                                  title={isMyActive ? 'Stop active work on this task' : 'Mark yourself actively working on this task'}
+                                  aria-label={isMyActive ? `Stop working on ${card.title}` : `Start working on ${card.title}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    void toggleMyActiveWork(card)
+                                  }}
+                                >
+                                  {isMyActive ? '■' : '●'}
+                                </button>
+                              )}
+
+                              {canEdit && (
+                                <>
+                                  <div
+                                    className="pm-bar-handle left"
+                                    title="Drag to change start time/date"
+                                    onMouseDown={(e) => {
+                                      e.stopPropagation()
+                                      e.preventDefault()
+                                      setDrag({
+                                        mode: 'resize-start',
+                                        cardId: card.id,
+                                        originX: e.clientX,
+                                        originY: e.clientY,
+                                        currentX: e.clientX,
+                                        currentY: e.clientY,
+                                        origStartDay: geom.startDay,
+                                        origEndDay: geom.endDay,
+                                        origStartMs: geom.startMs,
+                                        origEndMs: geom.endMs,
+                                        isMilestone: false,
+                                        previewStartDay: geom.startDay,
+                                        previewEndDay: geom.endDay,
+                                        previewStartMs: geom.startMs,
+                                        previewEndMs: geom.endMs,
+                                        targetCardId: null,
+                                      })
+                                    }}
+                                  />
+                                  <div
+                                    className="pm-bar-handle right"
+                                    title="Drag to change end time/date"
+                                    onMouseDown={(e) => {
+                                      e.stopPropagation()
+                                      e.preventDefault()
+                                      setDrag({
+                                        mode: 'resize-end',
+                                        cardId: card.id,
+                                        originX: e.clientX,
+                                        originY: e.clientY,
+                                        currentX: e.clientX,
+                                        currentY: e.clientY,
+                                        origStartDay: geom.startDay,
+                                        origEndDay: geom.endDay,
+                                        origStartMs: geom.startMs,
+                                        origEndMs: geom.endMs,
+                                        isMilestone: false,
+                                        previewStartDay: geom.startDay,
+                                        previewEndDay: geom.endDay,
+                                        previewStartMs: geom.startMs,
+                                        previewEndMs: geom.endMs,
+                                        targetCardId: null,
+                                      })
+                                    }}
+                                  />
                             <button
                               type="button"
                               className="pm-link-dot"
@@ -2024,7 +2461,29 @@ export function ScheduleTimeline({
                             />
                           </>
                         )}
-                      </div>
+                            </div>
+                            {isNarrow && (
+                              <div className="gantt-trailing-label" title={liveTooltip}>
+                                {isLive ? (
+                                  <>
+                                    {isUltraNarrow && (
+                                      <span className={primary.actorType === 'agent' ? 'gantt-worker-avatar agent' : 'gantt-worker-avatar'}>
+                                        {actorInitials(primary.actorName)}
+                                      </span>
+                                    )}
+                                    {primary.actorType === 'agent' && <span className="gantt-ai-chip">✦ AI</span>}
+                                    <span className="gantt-live-actor">{primary.actorName}</span>
+                                    <span className="gantt-live-sep" aria-hidden="true">·</span>
+                                    <span className="gantt-live-action">{primary.actionText}</span>
+                                  </>
+                                ) : (
+                                  <span className="gantt-trailing-title">{card.title}</span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })()
                     )}
                   </div>
                 )

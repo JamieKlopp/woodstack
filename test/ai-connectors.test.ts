@@ -337,7 +337,7 @@ describe('discovery and OpenAPI', () => {
     expect(meta.endpoint).toBe('http://boards.example.test/mcp')
     expect(meta.authentication.type).toBe('bearer')
     expect(meta.openapi).toBe('http://boards.example.test/api/openapi.json')
-    expect(meta.tools.length).toBe(37)
+    expect(meta.tools.length).toBe(40)
   })
 })
 

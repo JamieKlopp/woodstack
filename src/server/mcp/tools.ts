@@ -28,6 +28,7 @@ import {
   resolveEffectivePolicyForAgent,
 } from '../services/approvals'
 import { queryAuditLog } from '../services/auditLog'
+import { stopCardActiveWork, upsertCardActiveWork } from '../services/activeWork'
 import { computeBaselineSlipDays, createBaseline, listBaselines, proposeScheduleRepair } from '../services/baselines'
 import { createSavedView, listSavedViews } from '../services/savedViews'
 import { createBoardRule, listBoardRules, parsePromptToRuleDeterministic } from '../services/rules'
@@ -248,8 +249,10 @@ export const MCP_TOOLS: McpToolDef[] = [
         listId: str('List id to add the card to.'),
         title: str('Card title.'),
         description: str('Optional description (Markdown).'),
-        startDate: dateStr('Optional start date.'),
-        dueDate: dateStr('Optional due date.'),
+        startDate: dateStr('Optional start date or ISO 8601 timestamp (e.g. 2026-12-27 or 2026-12-27T14:30:00Z).'),
+        dueDate: dateStr('Optional due date or ISO 8601 timestamp (e.g. 2026-12-27 or 2026-12-27T15:00:00Z).'),
+        startAt: dateStr('Alias for startDate (ISO 8601 date or timestamp).'),
+        dueAt: dateStr('Alias for dueDate (ISO 8601 date or timestamp).'),
         progress: int('Optional percent complete, 0 to 100.'),
         isMilestone: bool('Mark the card as a milestone.'),
         labels: { type: 'array', items: { type: 'string' }, description: 'Label ids or label names on the board.' },
@@ -266,8 +269,8 @@ export const MCP_TOOLS: McpToolDef[] = [
       const card = createCard(ctx, actor, listId, {
         title: reqStr(args, 'title', 500),
         description: optStr(args, 'description', 50000),
-        startAt: optNullableStr(args, 'startDate', 40),
-        dueAt: optNullableStr(args, 'dueDate', 40),
+        startAt: optNullableStr(args, 'startDate', 40) !== undefined ? optNullableStr(args, 'startDate', 40) : optNullableStr(args, 'startAt', 40),
+        dueAt: optNullableStr(args, 'dueDate', 40) !== undefined ? optNullableStr(args, 'dueDate', 40) : optNullableStr(args, 'dueAt', 40),
         memberIds: optStrList(args, 'assignees'),
         index: optInt(args, 'index'),
       })
@@ -291,8 +294,10 @@ export const MCP_TOOLS: McpToolDef[] = [
         cardId: str('Card id.'),
         title: str('New title.'),
         description: str('New description (Markdown).'),
-        startDate: dateStr('Start date.'),
-        dueDate: dateStr('Due date.'),
+        startDate: dateStr('Start date or ISO 8601 timestamp.'),
+        dueDate: dateStr('Due date or ISO 8601 timestamp.'),
+        startAt: dateStr('Alias for startDate (ISO 8601 date or timestamp).'),
+        dueAt: dateStr('Alias for dueDate (ISO 8601 date or timestamp).'),
         progress: int('Percent complete, 0 to 100.'),
         isMilestone: bool('Milestone flag.'),
         archived: bool('Archive (true) or restore (false) the card.'),
@@ -305,8 +310,8 @@ export const MCP_TOOLS: McpToolDef[] = [
       const patch = {
         title: optStr(args, 'title', 500),
         description: optStr(args, 'description', 50000),
-        startAt: optNullableStr(args, 'startDate', 40),
-        dueAt: optNullableStr(args, 'dueDate', 40),
+        startAt: optNullableStr(args, 'startDate', 40) !== undefined ? optNullableStr(args, 'startDate', 40) : optNullableStr(args, 'startAt', 40),
+        dueAt: optNullableStr(args, 'dueDate', 40) !== undefined ? optNullableStr(args, 'dueDate', 40) : optNullableStr(args, 'dueAt', 40),
         percentComplete: optInt(args, 'progress'),
         isMilestone: optBool(args, 'isMilestone'),
       }
@@ -862,6 +867,65 @@ export const MCP_TOOLS: McpToolDef[] = [
         limit: optInt(args, 'limit') ?? 50,
         offset: optInt(args, 'offset') ?? 0,
       }),
+  },
+  {
+    name: 'start_card_work',
+    title: 'Start active work on card',
+    description:
+      'Report that you have started actively working on a card so the live Gantt chart and board animate with your name and current action. Non-destructive telemetry (never blocked by approval gates).',
+    scope: 'write',
+    inputSchema: schema(
+      {
+        card_id: str('Card id being worked on.'),
+        action_text: str('Short description of what you are doing right now (e.g. "Running OAuth 2.1 test suite").'),
+        ttl_seconds: int('Optional staleness TTL in seconds (default 300, min 1, max 3600).'),
+      },
+      ['card_id', 'action_text'],
+    ),
+    run: (ctx, actor, args) => {
+      const cardId = optStr(args, 'card_id', 80) ?? reqStr(args, 'cardId', 80)
+      const actionText = optStr(args, 'action_text', 240) ?? reqStr(args, 'actionText', 240)
+      const ttlSeconds = optInt(args, 'ttl_seconds') ?? optInt(args, 'ttlSeconds')
+      return { activeWork: upsertCardActiveWork(ctx, actor, cardId, { actionText, ttlSeconds }) }
+    },
+  },
+  {
+    name: 'update_card_work',
+    title: 'Update / heartbeat active work on card',
+    description:
+      'Update your current action text and refresh the staleness heartbeat for an active-work session on a card. Non-destructive telemetry (never blocked by approval gates).',
+    scope: 'write',
+    inputSchema: schema(
+      {
+        card_id: str('Card id being worked on.'),
+        action_text: str('Updated description of what you are doing right now.'),
+        ttl_seconds: int('Optional staleness TTL in seconds (default 300, min 1, max 3600).'),
+      },
+      ['card_id', 'action_text'],
+    ),
+    run: (ctx, actor, args) => {
+      const cardId = optStr(args, 'card_id', 80) ?? reqStr(args, 'cardId', 80)
+      const actionText = optStr(args, 'action_text', 240) ?? reqStr(args, 'actionText', 240)
+      const ttlSeconds = optInt(args, 'ttl_seconds') ?? optInt(args, 'ttlSeconds')
+      return { activeWork: upsertCardActiveWork(ctx, actor, cardId, { actionText, ttlSeconds }) }
+    },
+  },
+  {
+    name: 'stop_card_work',
+    title: 'Stop active work on card',
+    description:
+      'Clear your active-work presence on a card when finished or paused so the live Gantt bar returns to idle state.',
+    scope: 'write',
+    inputSchema: schema(
+      {
+        card_id: str('Card id to stop active work on.'),
+      },
+      ['card_id'],
+    ),
+    run: (ctx, actor, args) => {
+      const cardId = optStr(args, 'card_id', 80) ?? reqStr(args, 'cardId', 80)
+      return stopCardActiveWork(ctx, actor, cardId)
+    },
   },
 ]
 

@@ -312,3 +312,97 @@ export function buildTimelineAxis(startDay: string, zoom: ScheduleZoom, totalDay
     endDay: days[days.length - 1],
   }
 }
+
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/
+const MIDNIGHT_UTC_RE = /^\d{4}-\d{2}-\d{2}T00:00:00(?:\.000)?Z$/
+
+/** True when a stored ISO string represents a calendar date-only value (YYYY-MM-DD or midnight UTC). */
+export function isDateOnlyIso(iso: string | null | undefined): boolean {
+  if (!iso) return false
+  return DATE_ONLY_RE.test(iso) || MIDNIGHT_UTC_RE.test(iso)
+}
+
+export interface TimeBounds {
+  startMs: number
+  endMs: number
+  hasSubDayPrecision: boolean
+}
+
+/**
+ * Resolves exact epoch-ms bounds for a card on sub-day views (Hour / Minute zoom).
+ * Date-only cards (YYYY-MM-DD / midnight UTC) expand to full local day [00:00, 24:00)
+ * so they never collapse to zero width when zoomed in.
+ */
+export function cardTimeBounds(card: {
+  startAt: string | null
+  dueAt: string | null
+  isMilestone?: boolean
+}): TimeBounds | null {
+  const { startAt, dueAt, isMilestone } = card
+  if (!startAt && !dueAt) return null
+
+  const startDateOnly = isDateOnlyIso(startAt)
+  const dueDateOnly = isDateOnlyIso(dueAt)
+
+  const resolveStart = (iso: string, dateOnly: boolean): number | null => {
+    if (dateOnly) return parseDay(iso.slice(0, 10)).getTime()
+    const t = Date.parse(iso)
+    return Number.isNaN(t) ? null : t
+  }
+
+  const resolveDue = (iso: string, dateOnly: boolean): number | null => {
+    if (dateOnly) {
+      const d = parseDay(iso.slice(0, 10))
+      return d.getTime() + (isMilestone ? 0 : 86_400_000)
+    }
+    const t = Date.parse(iso)
+    return Number.isNaN(t) ? null : t
+  }
+
+  let s = startAt ? resolveStart(startAt, startDateOnly) : null
+  let e = dueAt ? resolveDue(dueAt, dueDateOnly) : null
+  if (s === null && e === null) return null
+
+  const hasSubDayPrecision = Boolean((startAt && !startDateOnly) || (dueAt && !dueDateOnly))
+
+  if (isMilestone) {
+    const anchor = s ?? e!
+    return { startMs: anchor, endMs: anchor, hasSubDayPrecision }
+  }
+
+  if (s === null && e !== null) {
+    s = dueDateOnly ? e - 86_400_000 : e - 3_600_000
+  } else if (e === null && s !== null) {
+    e = startDateOnly ? s + 86_400_000 : s + 3_600_000
+  }
+
+  if (s! > e!) {
+    const tmp = s!
+    s = e!
+    e = tmp
+  }
+  if (e! - s! < 60_000) {
+    e = s! + 900_000 // 15-minute minimum visual span
+  }
+  return { startMs: s!, endMs: e!, hasSubDayPrecision }
+}
+
+/** Snaps an epoch timestamp (ms) to the nearest interval in minutes. */
+export function snapMsToMinutes(ms: number, stepMinutes: number): number {
+  const stepMs = stepMinutes * 60_000
+  return Math.round(ms / stepMs) * stepMs
+}
+
+export function formatShortTime(ms: number): string {
+  const d = new Date(ms)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+export function formatShortDateTime(iso: string | null | undefined): string {
+  if (!iso) return '—'
+  if (isDateOnlyIso(iso)) return formatShortDay(iso.slice(0, 10))
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return '—'
+  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}

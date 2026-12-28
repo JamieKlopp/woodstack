@@ -6739,3 +6739,430 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
 .adm-sso-verified-at {
   font-size: 12px;
 }
+
+
+/* ============================================================================
+   Live Machine-Speed Gantt ("Flight Instruments" — Woodstack Designer Spec)
+   Theme-harmonized with v2 Flexible Accent Palette (--accent / --card / --ink)
+   ============================================================================ */
+body, .app, .board-page, .modal {
+  --b-accent: var(--accent);
+  --b-accent-text: var(--accent);
+  --b-on-accent: var(--on-accent, #ffffff);
+  --b-canvas: var(--card, #ffffff);
+  --b-ink: var(--ink, #111318);
+  --b-soft-bg: color-mix(in srgb, var(--accent) 11%, var(--card, #ffffff));
+  --b-soft-border: color-mix(in srgb, var(--accent) 34%, var(--line, #e4e4e7));
+  --gantt-bar-h: 26px;
+  --gantt-bar-r: 6px;
+  --gantt-shimmer-duration: 3.6s;
+  --gantt-playhead-breath: 2.8s;
+}
+
+.pm-btn-now {
+  border-color: var(--b-accent);
+  color: var(--b-accent-text);
+  font-weight: 600;
+}
+
+/* Subtle 5-min / 15-min minor gridlines on Minute and Hour zoom */
+.pm-gantt-body.pm-zoom-minute {
+  background-image: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--line, #e4e4e7) 55%, transparent) 0 1px,
+    transparent 1px 44px
+  );
+}
+.pm-gantt-body.pm-zoom-hour {
+  background-image: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--line, #e4e4e7) 45%, transparent) 0 1px,
+    transparent 1px 24px
+  );
+}
+
+/* Live "Now" Playhead */
+.gantt-now-pill-wrap {
+  position: absolute;
+  top: 2px;
+  transform: translateX(-50%);
+  z-index: 25;
+  pointer-events: none;
+}
+
+.gantt-now-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--b-accent);
+  color: var(--b-on-accent);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+
+.gantt-now-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--b-on-accent);
+  flex: 0 0 auto;
+  animation: ws-now-breath var(--gantt-playhead-breath) ease-in-out infinite;
+}
+
+.gantt-now-line {
+  position: absolute;
+  top: 0;
+  width: 1.5px;
+  background: var(--b-accent);
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* Bar Anchor Wrapper (allows narrow-bar trailing labels without clipping) */
+.gantt-bar-anchor {
+  position: absolute;
+  top: 5px;
+  height: var(--gantt-bar-h);
+  z-index: 10;
+  overflow: visible;
+}
+
+.gantt-bar-anchor .pm-task-bar {
+  top: 0;
+  height: 100%;
+  border-radius: var(--gantt-bar-r);
+}
+
+/* Active / Live Bar (Tier 2 Active v2 Accent + Stripe-Calm 3.6s GPU Shimmer) */
+.pm-task-bar.gantt-bar-live {
+  background: var(--b-soft-bg);
+  border: 1px solid var(--b-soft-border);
+  border-left: 3px solid var(--b-accent);
+  color: var(--b-ink);
+  gap: 6px;
+  padding: 0 22px 0 6px;
+  box-shadow: none;
+}
+
+.gantt-bar-elapsed {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: color-mix(in srgb, var(--b-accent) 9%, transparent);
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: 0 3px 3px 0;
+}
+
+.gantt-bar-elapsed::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 60%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--b-accent) 9%, transparent) 40%,
+    rgba(255, 255, 255, 0.48) 50%,
+    color-mix(in srgb, var(--b-accent) 8%, transparent) 60%,
+    transparent 100%
+  );
+  transform: translateX(-110%);
+  will-change: transform;
+  animation: ws-gantt-shimmer var(--gantt-shimmer-duration) cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.gantt-bar-lead {
+  position: absolute;
+  right: 0;
+  top: 3px;
+  bottom: 3px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--b-accent);
+  opacity: 0.65;
+}
+
+.gantt-worker-avatar {
+  position: relative;
+  z-index: 2;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 19px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--ink, #111318);
+  color: var(--card, #ffffff);
+  border: 1px solid color-mix(in srgb, var(--ink, #111318) 25%, transparent);
+}
+
+.gantt-worker-avatar.agent {
+  background: var(--card, #ffffff);
+  color: var(--b-accent-text);
+  border: 1.5px solid var(--b-accent);
+}
+
+.gantt-ai-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  height: 15px;
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--b-accent-text);
+  background: var(--b-soft-bg);
+  border: 1px solid var(--b-soft-border);
+  flex: 0 0 auto;
+}
+
+.gantt-live-content {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--b-ink);
+}
+
+.gantt-live-actor {
+  font-weight: 600;
+  flex: 0 0 auto;
+}
+
+.gantt-live-sep {
+  opacity: 0.45;
+  flex: 0 0 auto;
+}
+
+.gantt-live-action {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gantt-live-more {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.75;
+  flex: 0 0 auto;
+}
+
+/* Overflow-Safe Trailing Label for Narrow (< 160px) Bars */
+.gantt-trailing-label {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  padding: 2px 6px 2px 4px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--b-canvas) 92%, transparent);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--b-ink);
+  z-index: 15;
+  pointer-events: none;
+}
+
+.gantt-trailing-title {
+  color: var(--ink-soft, #52525b);
+  font-size: 11px;
+}
+
+/* Quick Human Active-Work Toggle on Gantt Bar */
+.pm-bar-work-btn {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 4;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8px;
+  background: color-mix(in srgb, var(--card, #ffffff) 85%, transparent);
+  color: var(--ink-soft, #52525b);
+  opacity: 0;
+  transition: opacity 0.14s ease, color 0.14s ease;
+}
+
+.gantt-bar-anchor:hover .pm-bar-work-btn,
+.pm-bar-work-btn.on {
+  opacity: 1;
+}
+
+.pm-bar-work-btn.on {
+  color: var(--b-accent-text);
+  background: var(--card, #ffffff);
+  box-shadow: 0 0 0 1px var(--b-soft-border);
+}
+
+/* Kanban Card & Card Detail Modal Live Active-Work Indicators */
+.pm-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--b-accent);
+  flex: 0 0 7px;
+  animation: ws-now-breath var(--gantt-playhead-breath) ease-in-out infinite;
+}
+
+.pm-live-dot.idle {
+  background: var(--line-strong, #a1a1aa);
+  animation: none;
+}
+
+.card-active-work-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: var(--b-soft-bg);
+  border: 1px solid var(--b-soft-border);
+  border-left: 2.5px solid var(--b-accent);
+  font-size: 11px;
+  color: var(--b-ink);
+  min-width: 0;
+}
+
+.card-active-work-actor {
+  font-weight: 600;
+  flex: 0 0 auto;
+}
+
+.card-active-work-action {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-soft, #52525b);
+}
+
+.card-active-work-more {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  flex: 0 0 auto;
+}
+
+.card-active-work-panel {
+  margin: 10px 0 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--paper, #fafafa);
+  border: 1px solid var(--line, #e4e4e7);
+}
+
+.card-active-work-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.card-active-work-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink, #111318);
+}
+
+.card-work-start-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 220px;
+  justify-content: flex-end;
+}
+
+.card-work-input {
+  flex: 1 1 160px;
+  max-width: 260px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong, #d4d4d8);
+  background: var(--card, #ffffff);
+  font-size: 12px;
+}
+
+.card-work-btn {
+  padding: 4px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.card-active-work-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line, #e4e4e7);
+}
+
+.card-active-work-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink, #111318);
+}
+
+.card-active-work-text {
+  color: var(--ink-soft, #52525b);
+}
+
+@keyframes ws-gantt-shimmer {
+  0%   { transform: translateX(-110%); }
+  100% { transform: translateX(220%); }
+}
+
+@keyframes ws-now-breath {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gantt-bar-elapsed::after {
+    animation: none;
+    display: none;
+  }
+  .gantt-now-dot,
+  .pm-live-dot {
+    animation: none;
+    opacity: 1;
+  }
+  .gantt-bar-lead {
+    opacity: 0.9;
+  }
+}

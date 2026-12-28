@@ -2,7 +2,7 @@ import { getBranding } from '../shared/branding'
 const appName = () => getBranding().appName
 import { create } from 'zustand'
 import type { CustomTheme } from '../shared/customTheme'
-import type { BoardSnapshot, BoardSummary, CardDetail, CardSummary, Notification, SessionInfo } from '../shared/types'
+import type { ActiveWorkSession, BoardSnapshot, BoardSummary, CardDetail, CardSummary, Notification, SessionInfo } from '../shared/types'
 import { api, ApiError, clientId, href } from './api'
 import { eventsUrl } from './serverUrl'
 import { checkToggleEpoch, reconcileLoadedBoard, reconcileLoadedCard } from './checkToggle'
@@ -33,6 +33,8 @@ interface Store {
   reorderCard: (cardId: string, listId: string, index: number) => void
   reorderList: (listId: string, index: number) => void
   applyCheckItemState: (cardId: string, itemId: string, checked: boolean) => void
+  applyActiveWorkUpsert: (session: ActiveWorkSession) => void
+  applyActiveWorkStop: (boardId: string, cardId: string, actorMemberId: string) => void
 }
 
 let events: EventSource | null = null
@@ -180,6 +182,23 @@ export const useStore = create<Store>((set, get) => ({
     lists.splice(Math.max(0, Math.min(index, lists.length)), 0, moving)
     set({ snapshot: { ...snapshot, lists } })
   },
+  applyActiveWorkUpsert(session) {
+    const snapshot = get().snapshot
+    if (!snapshot || snapshot.board.id !== session.boardId) return
+    const nowIso = new Date().toISOString()
+    const current = (snapshot.activeWork ?? []).filter(
+      (s) => s.expiresAt > nowIso && !(s.cardId === session.cardId && s.actorMemberId === session.actorMemberId),
+    )
+    set({ snapshot: { ...snapshot, activeWork: [session, ...current] } })
+  },
+  applyActiveWorkStop(boardId, cardId, actorMemberId) {
+    const snapshot = get().snapshot
+    if (!snapshot || snapshot.board.id !== boardId) return
+    const current = (snapshot.activeWork ?? []).filter(
+      (s) => !(s.cardId === cardId && s.actorMemberId === actorMemberId),
+    )
+    set({ snapshot: { ...snapshot, activeWork: current } })
+  },
 }))
 
 function connectEvents() {
@@ -196,7 +215,7 @@ function connectEvents() {
     })
   }
   source.onmessage = (event) => {
-    let msg: { type?: string; boardId?: string | null; cardId?: string | null; clientId?: string | null; miroSync?: unknown; job?: { status?: string } | null; notificationId?: string | null; reason?: string | null }
+    let msg: { type?: string; boardId?: string | null; cardId?: string | null; clientId?: string | null; memberId?: string | null; miroSync?: unknown; job?: { status?: string } | null; notificationId?: string | null; reason?: string | null; activeWork?: ActiveWorkSession | null; activeWorkAction?: 'upsert' | 'stop' }
     try {
       msg = JSON.parse(event.data)
     } catch {
@@ -212,6 +231,15 @@ function connectEvents() {
     }
     if (msg.type === 'board' && msg.boardId && state.snapshot?.board.id === msg.boardId) void state.loadBoard(msg.boardId).catch(() => {})
     if (msg.type === 'board' && msg.cardId && state.card?.id === msg.cardId) void state.loadCard(msg.cardId).catch(() => {})
+    if (msg.type === 'active_work' && msg.boardId) {
+      if (msg.activeWorkAction === 'stop' && msg.cardId && msg.memberId) {
+        state.applyActiveWorkStop(msg.boardId, msg.cardId, msg.memberId)
+      } else if (msg.activeWork) {
+        state.applyActiveWorkUpsert(msg.activeWork)
+      } else if (state.snapshot?.board.id === msg.boardId) {
+        void state.loadBoard(msg.boardId).catch(() => {})
+      }
+    }
     if (msg.type === 'proposals' && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('waypoint-proposals', { detail: { boardId: msg.boardId ?? null, cardId: msg.cardId ?? null } }))
     }

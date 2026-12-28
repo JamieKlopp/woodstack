@@ -262,3 +262,17 @@ export interface BoardIntakeFormRow {
   created_at: string
   updated_at: string
 }
+
+export interface ActiveWorkRow {
+  id: string
+  workspace_id: string
+  board_id: string
+  card_id: string
+  actor_member_id: string
+  actor_name: string
+  actor_type: 'human' | 'agent'
+  action_text: string
+  started_at: string
+  last_heartbeat_at: string
+  expires_at: string
+}

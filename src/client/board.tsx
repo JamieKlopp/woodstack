@@ -998,6 +998,12 @@ function CardFace({
 }) {
   const due = dueOf(card.dueAt, card.dueComplete)
   const people = card.memberIds.map((id) => memberById(members, id)).filter((person) => person != null)
+  const activeSessions = useStore((s) => {
+    const list = s.snapshot?.activeWork
+    if (!list || list.length === 0) return []
+    const nowIso = new Date().toISOString()
+    return list.filter((w) => w.cardId === card.id && w.expiresAt > nowIso)
+  })
   return (
     <>
       {card.cover ? (
@@ -1032,6 +1038,18 @@ function CardFace({
             </button>
           )}
         </div>
+        {activeSessions.length > 0 && (
+          <div
+            className="card-active-work-strip"
+            title={activeSessions.map((w) => `${w.actorName}${w.actorType === 'agent' ? ' [AI]' : ''}: ${w.actionText}`).join(' · ')}
+          >
+            <span className="pm-live-dot" aria-hidden="true" />
+            <span className="card-active-work-actor">{activeSessions[0].actorName}</span>
+            {activeSessions[0].actorType === 'agent' && <span className="gantt-ai-chip">✦ AI</span>}
+            <span className="card-active-work-action">{activeSessions[0].actionText}</span>
+            {activeSessions.length > 1 && <span className="card-active-work-more">+{activeSessions.length - 1}</span>}
+          </div>
+        )}
         <div className="card-meta">
           {due !== 'none' && <span className={`chip chip-${due}`}>{due === 'complete' ? 'Done' : formatWhen(card.dueAt, false)}</span>}
           {card.hasDescription && <span className="chip">Notes</span>}

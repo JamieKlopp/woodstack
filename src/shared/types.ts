@@ -276,6 +276,21 @@ export interface BoardSnapshot {
   /** Saved custom themes, so every viewer (including embeds) can paint a board that uses one. */
   customThemes?: CustomTheme[]
   customFields?: CustomFieldDef[]
+  /** Live active-work presence sessions currently running on cards in this board. */
+  activeWork?: ActiveWorkSession[]
+}
+
+export interface ActiveWorkSession {
+  id: string
+  boardId: string
+  cardId: string
+  actorMemberId: string
+  actorName: string
+  actorType: 'human' | 'agent'
+  actionText: string
+  startedAt: string
+  lastHeartbeatAt: string
+  expiresAt: string
 }
 
 export interface CheckItem {

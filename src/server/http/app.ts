@@ -182,6 +182,7 @@ import {
   type BulkCardUpdateItem,
 } from '../services/approvals'
 import { queryAuditLog } from '../services/auditLog'
+import { listBoardActiveWork, stopCardActiveWork, upsertCardActiveWork } from '../services/activeWork'
 import {
   acceptInvite,
   adminPatchMember,
@@ -1580,8 +1581,8 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
         title: line,
         index,
         description: lines.length === 1 ? strField(body, 'description', 50000) : undefined,
-        startAt: lines.length === 1 ? nullableStr(body, 'startAt', 40) : undefined,
-        dueAt: lines.length === 1 ? nullableStr(body, 'dueAt', 40) : undefined,
+        startAt: lines.length === 1 ? (nullableStr(body, 'startAt', 40) ?? nullableStr(body, 'startDate', 40)) : undefined,
+        dueAt: lines.length === 1 ? (nullableStr(body, 'dueAt', 40) ?? nullableStr(body, 'dueDate', 40)) : undefined,
         memberIds: lines.length === 1 ? stringList(body, 'memberIds') : undefined,
       })
       if (index !== undefined) index += 1
@@ -1601,9 +1602,9 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
     const patch = {
       title: strField(body, 'title', 500),
       description: strField(body, 'description', 50000),
-      dueAt: nullableStr(body, 'dueAt', 40),
+      dueAt: nullableStr(body, 'dueAt', 40) !== undefined ? nullableStr(body, 'dueAt', 40) : nullableStr(body, 'dueDate', 40),
       dueComplete: boolField(body, 'dueComplete'),
-      startAt: nullableStr(body, 'startAt', 40),
+      startAt: nullableStr(body, 'startAt', 40) !== undefined ? nullableStr(body, 'startAt', 40) : nullableStr(body, 'startDate', 40),
       miroUrl: nullableStr(body, 'miroUrl', 2000),
       coverAttachmentId: nullableStr(body, 'coverAttachmentId', 80),
       coverSize: (strField(body, 'coverSize', 20) === 'compact' ? 'compact' : strField(body, 'coverSize', 20) === 'banner' ? 'banner' : undefined) as 'compact' | 'banner' | undefined,
@@ -1624,6 +1625,25 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
     return c.json(updated)
   })
 
+  // Live Active-Work Presence endpoints (Machine-Speed Gantt)
+  app.get('/api/boards/:boardId/active-work', (c) => {
+    const actor = requireActor(c)
+    return c.json({ activeWork: listBoardActiveWork(ctx, actor.member, c.req.param('boardId')) })
+  })
+  app.post('/api/cards/:cardId/active-work', async (c) => {
+    const actor = requireActor(c)
+    const body = await readJson(c, 16_000)
+    const actionText = strField(body, 'actionText', 240) ?? strField(body, 'action_text', 240)
+    const ttlSeconds = intField(body, 'ttlSeconds') ?? intField(body, 'ttl_seconds')
+    const session = upsertCardActiveWork(ctx, actor, c.req.param('cardId'), { actionText, ttlSeconds })
+    return c.json({ activeWork: session })
+  })
+  app.delete('/api/cards/:cardId/active-work', (c) => {
+    const actor = requireActor(c)
+    const targetActorMemberId = c.req.query('actorMemberId') ?? c.req.query('actor_member_id') ?? undefined
+    return c.json(stopCardActiveWork(ctx, actor, c.req.param('cardId'), targetActorMemberId))
+  })
+
   // spreadsheet / project-plan-style Timeline endpoints
   app.post('/api/boards/:id/timeline/tasks', async (c) => {
     const actor = requireActor(c)
@@ -1633,8 +1653,8 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
       title: strField(body, 'title', 500) ?? '',
       listId: strField(body, 'listId', 80),
       parentCardId: nullableStr(body, 'parentCardId', 80),
-      startAt: nullableStr(body, 'startAt', 40),
-      dueAt: nullableStr(body, 'dueAt', 40),
+      startAt: nullableStr(body, 'startAt', 40) !== undefined ? nullableStr(body, 'startAt', 40) : nullableStr(body, 'startDate', 40),
+      dueAt: nullableStr(body, 'dueAt', 40) !== undefined ? nullableStr(body, 'dueAt', 40) : nullableStr(body, 'dueDate', 40),
       durationDays: intField(body, 'durationDays'),
       percentComplete: intField(body, 'percentComplete'),
       isMilestone: boolField(body, 'isMilestone'),
@@ -2486,7 +2506,7 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
       }
       const unsubscribe = ctx.bus.subscribe((event) => {
         if (event.type === 'notification' && event.memberId !== actor.member.id) return
-        queue.push(JSON.stringify({ type: event.type, boardId: event.boardId ?? null, cardId: event.cardId ?? null, clientId: event.clientId ?? null, ...(event.type === 'miro-sync' ? { miroSync: event.miroSync ?? null } : {}), ...(event.type === 'ai_pm_update' ? { job: event.aiPmJob ?? null } : {}), ...(event.type === 'notification' ? { notificationId: event.notificationId ?? null, reason: event.notificationReason ?? null } : {}) }))
+        queue.push(JSON.stringify({ type: event.type, boardId: event.boardId ?? null, cardId: event.cardId ?? null, clientId: event.clientId ?? null, ...(event.type === 'miro-sync' ? { miroSync: event.miroSync ?? null } : {}), ...(event.type === 'ai_pm_update' ? { job: event.aiPmJob ?? null } : {}), ...(event.type === 'notification' ? { notificationId: event.notificationId ?? null, reason: event.notificationReason ?? null } : {}), ...(event.type === 'active_work' ? { activeWork: event.activeWork ?? null, activeWorkAction: event.activeWorkAction ?? 'upsert', memberId: event.memberId ?? null } : {}) }))
         if (queue.length > 100) queue.shift()
         void pump()
       })

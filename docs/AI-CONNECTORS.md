@@ -3,7 +3,7 @@
 Every Woodstack server ships with native, agent-first connectors and governance controls so AI agents can collaborate alongside humans safely:
 
 - **Model Context Protocol (MCP)** over Streamable HTTP at `/mcp` (supporting protocol versions `2026-07-28`, `2025-06-18`, `2025-03-26`, and `2024-11-05`), plus a stdio bridge (`waypoint-mcp`) for local desktop agents.
-- **37 Scoped MCP Tools** (20 read, 17 write) spanning boards, cards, Critical Path Method (CPM), Gantt baselines, schedule repair, workload, saved views, deterministic automation rules, intake forms, webhooks, first-class agent members, approval proposals, and the unified audit log.
+- **40 Scoped MCP Tools** (20 read, 20 write) spanning boards, cards, Critical Path Method (CPM), Gantt baselines, schedule repair, workload, saved views, deterministic automation rules, intake forms, webhooks, first-class agent members, approval proposals, and the unified audit log.
 - **OAuth 2.1 Self-Connect** (RFC 9728 + RFC 8414 discovery, RFC 7591 open Dynamic Client Registration with per-IP rate limiting and admin revocation, CSRF-protected web consent UI, mandatory PKCE `S256`, rotating refresh tokens with reuse detection, RFC 7009 revocation, and RFC 8707 `resource` audience binding).
 - **First-Class Agent Members & Scoped API Tokens** (`wp_live_...`) with `read` or `read` + `write` scopes.
 - **Agent Approval Gates (Control Plane)** enforced inside the core write layer so high-impact agent actions queue for one-click human Approve, Reject, or Undo with before/after diffs.
@@ -59,7 +59,7 @@ Replace `https://your-woodstack.example.com` with your server's public URL.
 | Endpoint | Purpose |
 | --- | --- |
 | `POST /mcp` | MCP Streamable HTTP (JSON-RPC 2.0, `2026-07-28` + backward compatibility). Stateless (`GET`/`DELETE` return 405). |
-| `GET /.well-known/mcp.json` | MCP discovery metadata: endpoint, protocol versions, auth, OpenAPI URL, and all 37 tools. |
+| `GET /.well-known/mcp.json` | MCP discovery metadata: endpoint, protocol versions, auth, OpenAPI URL, and all 40 tools. |
 | `GET /.well-known/oauth-protected-resource` | RFC 9728 OAuth Protected Resource metadata (`resource`, `authorization_servers`, `scopes_supported`). |
 | `GET /.well-known/oauth-authorization-server` | RFC 8414 Authorization Server metadata (`authorization_endpoint`, `token_endpoint`, `registration_endpoint`, `revocation_endpoint`, `resource_indicators_supported`). |
 | `POST /api/oauth/register` | RFC 7591 open Dynamic Client Registration (public PKCE clients, per-IP rate-limited). |
@@ -72,7 +72,7 @@ If hosted under a sub-path (`WAYPOINT_BASE_PATH`), prefix each path with it. Set
 
 ---
 
-## 3. MCP Tools (37 Total: 20 Read, 17 Write)
+## 3. MCP Tools (40 Total: 20 Read, 20 Write)
 
 ### Boards, Lists & Cards
 
@@ -130,6 +130,14 @@ If hosted under a sub-path (`WAYPOINT_BASE_PATH`), prefix each path with it. Set
 | `get_proposal` | `read` | Inspect live status, before/after diff, decision note, and approving/rejecting human for a proposal |
 | `get_approval_policy` | `read` | Inspect effective approval gates at the workspace, board, and calling-agent level |
 | `list_audit_log` | `read` | Query the unified workspace/board audit log (filter by `actorType`, `memberId`, `actionType`, `boardId`, or search text) |
+
+### Live Active-Work Presence (Machine-Speed Gantt)
+
+| Tool | Scope | Purpose |
+| --- | --- | --- |
+| `start_card_work` | `write` | Start reporting live active work on a card (`card_id`, `action_text`, optional `ttl_seconds`) so Gantt bars animate in real time (never blocked by approval gates) |
+| `update_card_work` | `write` | Update the live action string and refresh the staleness heartbeat for an active-work session |
+| `stop_card_work` | `write` | Clear the calling actor's active-work session on a card |
 
 ---
 

@@ -871,6 +871,24 @@ const MIGRATIONS: string[] = [
   CREATE INDEX oauth_refresh_tokens_client ON oauth_refresh_tokens(client_id, revoked_at);
   CREATE INDEX oauth_refresh_tokens_member ON oauth_refresh_tokens(member_id, revoked_at);
   `,
+  // 26: Live Active-Work Presence sessions for Machine-Speed Gantt
+  `
+  CREATE TABLE card_active_work (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+    actor_member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+    actor_name TEXT NOT NULL,
+    actor_type TEXT NOT NULL DEFAULT 'human' CHECK (actor_type IN ('human', 'agent')),
+    action_text TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    last_heartbeat_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX card_active_work_card_actor ON card_active_work(card_id, actor_member_id);
+  CREATE INDEX card_active_work_board_expires ON card_active_work(board_id, expires_at);
+  `,
 ]
 
 /** Migrations (0-based index) that rebuild tables and must run with foreign keys switched off. */
