@@ -102,7 +102,10 @@ export function recordAudit(ctx: Ctx, input: RecordAuditInput): AuditLogEntry {
     ],
   )
 
-  return {
+  const boardTitle = input.boardId
+    ? (ctx.db.get<{ title: string }>('SELECT title FROM boards WHERE id = ?', [input.boardId])?.title ?? null)
+    : null
+  const entry: AuditLogEntry = {
     id: res.lastId,
     workspaceId: ctx.workspaceId,
     actorMemberId,
@@ -111,7 +114,7 @@ export function recordAudit(ctx: Ctx, input: RecordAuditInput): AuditLogEntry {
     approverMemberId: input.approverMemberId ?? null,
     approverName: input.approverName ?? null,
     boardId: input.boardId ?? null,
-    boardTitle: null,
+    boardTitle,
     cardId: input.cardId ?? null,
     proposalId: input.proposalId ?? null,
     actionType: input.actionType,
@@ -120,6 +123,20 @@ export function recordAudit(ctx: Ctx, input: RecordAuditInput): AuditLogEntry {
     after: input.after ?? null,
     createdAt,
   }
+  if (
+    entry.actionType.startsWith('comms.') ||
+    entry.actionType.startsWith('proposal.') ||
+    entry.actionType.startsWith('agent.')
+  ) {
+    ctx.bus.publish({
+      type: 'audit',
+      boardId: entry.boardId ?? undefined,
+      cardId: entry.cardId ?? undefined,
+      clientId: input.actor?.clientId ?? null,
+      auditEntry: entry,
+    })
+  }
+  return entry
 }
 
 export interface AuditLogQuery {

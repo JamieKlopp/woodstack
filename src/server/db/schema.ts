@@ -889,6 +889,30 @@ const MIGRATIONS: string[] = [
   CREATE UNIQUE INDEX card_active_work_card_actor ON card_active_work(card_id, actor_member_id);
   CREATE INDEX card_active_work_board_expires ON card_active_work(board_id, expires_at);
   `,
+  // 27: Control Tower Live Comms transmissions (ATC frequency radio log)
+  `
+  CREATE TABLE comms_transmissions (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    sender_member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+    sender_name TEXT NOT NULL,
+    sender_type TEXT NOT NULL DEFAULT 'human' CHECK (sender_type IN ('human', 'agent')),
+    direction TEXT NOT NULL DEFAULT 'tx' CHECK (direction IN ('tx', 'rx')),
+    frequency_kind TEXT NOT NULL CHECK (frequency_kind IN ('directed', 'sector', 'all')),
+    target_agent_id TEXT REFERENCES members(id) ON DELETE SET NULL,
+    board_id TEXT REFERENCES boards(id) ON DELETE SET NULL,
+    card_id TEXT,
+    comment_id TEXT,
+    input_mode TEXT NOT NULL DEFAULT 'text' CHECK (input_mode IN ('ptt', 'open_mic', 'text', 'voice')),
+    transcript TEXT NOT NULL,
+    intent_class TEXT NOT NULL DEFAULT 'routine',
+    proposal_id TEXT REFERENCES agent_proposals(id) ON DELETE SET NULL,
+    parent_transmission_id TEXT REFERENCES comms_transmissions(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX comms_tx_ws_created ON comms_transmissions(workspace_id, created_at DESC);
+  CREATE INDEX comms_tx_board ON comms_transmissions(workspace_id, board_id, created_at DESC);
+  `,
 ]
 
 /** Migrations (0-based index) that rebuild tables and must run with foreign keys switched off. */

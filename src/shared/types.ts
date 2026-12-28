@@ -940,3 +940,192 @@ export interface AuditLogEntry {
   after: Record<string, unknown> | null
   createdAt: string
 }
+
+// Control Tower Home Screen + Live Comms (ATC Radio)
+export interface ControlTowerWorkStrip {
+  session: ActiveWorkSession | null
+  boardId: string
+  boardTitle: string
+  boardAccentKey: string
+  boardAccentHex: string
+  cardId: string
+  cardNumber: number
+  cardKey: string
+  cardTitle: string
+  listTitle: string
+  startAt: string | null
+  dueAt: string | null
+  status: 'working' | 'waiting_gate' | 'blocked' | 'queued'
+  gateId?: string
+  actorMemberId: string | null
+  actorName: string | null
+  actorType: 'human' | 'agent'
+  actionText: string
+}
+
+export type ControlTowerFlightStrip = ControlTowerWorkStrip
+
+export type ControlTowerExceptionKind = 'overdue' | 'due_soon' | 'blocked' | 'webhook_failed'
+
+export interface ControlTowerException {
+  id: string
+  kind: ControlTowerExceptionKind
+  severity: 'critical' | 'warning'
+  boardId: string
+  boardTitle: string
+  boardAccentHex: string
+  cardId: string | null
+  cardKey: string | null
+  title: string
+  detail: string
+  timestampIso: string
+}
+
+export type ControlTowerAnomaly = ControlTowerException
+
+export interface BoardSectorSummary {
+  id: string
+  title: string
+  color: string
+  theme: string
+  accentKey: string
+  accent: string
+  starred: boolean
+  humanCount: number
+  agentCount: number
+  wip: number
+  blocked: number
+  done: number
+  total: number
+  progressPct: number
+  nextTarget: string | null
+}
+
+export type ControlTowerSector = BoardSectorSummary
+
+export type AgentOperationalState = 'working' | 'waiting_gate' | 'idle' | 'paused'
+
+export interface AgentFleetStatus {
+  memberId: string
+  displayName: string
+  username: string
+  roleLabel: string
+  connectedVia: 'mcp_oauth' | 'webhook' | 'api_key'
+  state: AgentOperationalState
+  paused: boolean
+  activeCardId?: string | null
+  activeCardKey?: string | null
+  activeCardTitle?: string | null
+  activeBoardId?: string | null
+  activeActionText?: string | null
+  pendingProposalId?: string | null
+  lastHeartbeatIso: string
+}
+
+export type ControlTowerFleetAgent = AgentFleetStatus
+
+export type CommsFrequency =
+  | { kind: 'directed'; agentMemberId: string; cardId?: string }
+  | { kind: 'sector'; boardId: string }
+  | { kind: 'all' }
+
+export type CommsIntentClass =
+  | 'routine'
+  | 'bulk_update'
+  | 'schedule_shift'
+  | 'move_done_blocked'
+  | 'delete_card'
+  | 'deploy'
+  | 'external_send'
+  | 'permission_change'
+  | 'all_call'
+
+export type CommsInputMode = 'ptt' | 'open_mic' | 'text' | 'voice'
+export type CommsVoiceMode = 'full' | 'alert_only' | 'muted'
+
+export interface CommsTransmission {
+  id: string
+  workspaceId: string
+  senderMemberId: string
+  senderName: string
+  senderType: 'human' | 'agent'
+  direction: 'tx' | 'rx'
+  frequency: CommsFrequency
+  boardId: string | null
+  cardId: string | null
+  commentId: string | null
+  inputMode: CommsInputMode
+  transcript: string
+  intentClass: CommsIntentClass
+  proposalId: string | null
+  parentTransmissionId: string | null
+  createdAt: string
+}
+
+export type CommsEvent =
+  | { type: 'comms.partial'; transmissionId: string; transcript: string }
+  | { type: 'comms.tx'; transmission: CommsTransmission }
+  | { type: 'comms.delivered'; transmissionId: string; recipients: string[] }
+  | {
+      type: 'comms.readback'
+      transmissionId: string
+      transmission?: CommsTransmission
+      agentMemberId: string
+      agentName?: string
+      boardId?: string | null
+      cardId?: string | null
+      text: string
+      audioUrl?: string | null
+      intent: CommsIntentClass
+      proposalId?: string | null
+      proposal?: AgentProposal | null
+    }
+  | { type: 'comms.readback_queued'; agentMemberId: string; transmissionId: string; queuedCount: number }
+  | { type: 'comms.floor'; holder: 'human' | string | null }
+  | { type: 'comms.resolved'; transmissionId: string; proposalId?: string | null; resolution: 'approved' | 'cancelled' | 'executed' | 'undone' }
+
+/**
+ * Pluggable client voice transport interface.
+ * Default implementation uses browser-native Web Speech API (SpeechRecognition + SpeechSynthesis).
+ * Future BYOAI / WebRTC / Whisper+TTS providers can implement this interface cleanly.
+ */
+export interface VoiceTransportCallbacks {
+  onPartial?: (transcript: string) => void
+  onFinal?: (transcript: string) => void
+  onLevel?: (level: number) => void
+  onError?: (reason: 'unsupported' | 'permission_denied' | 'network' | 'aborted' | 'other', detail?: string) => void
+  onEnd?: () => void
+}
+
+export interface VoiceTransport {
+  readonly id: string
+  readonly sttSupported: boolean
+  readonly ttsSupported: boolean
+  startListening(callbacks: VoiceTransportCallbacks): boolean
+  stopListening(): void
+  abortListening(): void
+  speak(text: string, opts?: { onEnd?: () => void; rate?: number }): boolean
+  cancelSpeech(): void
+}
+
+export interface ControlTowerTelemetry {
+  activeMcpCount: number
+  shippedTodayCount: number
+  pendingGatesCount: number
+  anomalyCount: number
+  activeWorkCount: number
+  totalWip: number
+}
+
+export interface ControlTowerSnapshot {
+  serverTimeIso: string
+  telemetry: ControlTowerTelemetry
+  shippedTodayCount: number
+  activeWork: ControlTowerWorkStrip[]
+  pendingGates: AgentProposal[]
+  exceptions: ControlTowerException[]
+  sectors: BoardSectorSummary[]
+  agentFleet: AgentFleetStatus[]
+  auditTape: AuditLogEntry[]
+  recentComms: CommsTransmission[]
+}

@@ -13,7 +13,7 @@ const patch = (body: unknown): RequestInit => ({ ...json(body), method: 'PATCH' 
 describe('Feedback window (migration 8)', () => {
   it('migrates a fresh database to schema version 8 with the feedback table', () => {
     t = makeApp()
-    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(26)
+    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(27)
     const cols = t.ctx.db.all<{ name: string }>('PRAGMA table_info(feedback)').map((c) => c.name)
     expect(cols).toEqual([
       'id', 'member_id', 'kind', 'title', 'details', 'page_path', 'board_id', 'status', 'admin_note', 'created_at', 'updated_at',

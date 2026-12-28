@@ -20,7 +20,7 @@ describe('custom theme designer', () => {
   it('migration 12 creates the custom_themes table and moves the schema to version 12', async () => {
     const t = makeApp()
     try {
-      expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(26)
+      expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(27)
       const cols = t.ctx.db.all<{ name: string }>('PRAGMA table_info(custom_themes)').map((c) => c.name)
       expect(cols).toEqual(['id', 'name', 'tokens_json', 'created_by', 'created_at', 'updated_at'])
     } finally {

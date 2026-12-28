@@ -2,7 +2,23 @@ import { getBranding } from '../shared/branding'
 const appName = () => getBranding().appName
 import { create } from 'zustand'
 import type { CustomTheme } from '../shared/customTheme'
-import type { ActiveWorkSession, BoardSnapshot, BoardSummary, CardDetail, CardSummary, Notification, SessionInfo } from '../shared/types'
+import type {
+  ActiveWorkSession,
+  AgentProposal,
+  AuditLogEntry,
+  BoardSnapshot,
+  BoardSummary,
+  CardDetail,
+  CardSummary,
+  CommsEvent,
+  CommsFrequency,
+  CommsIntentClass,
+  CommsTransmission,
+  CommsVoiceMode,
+  ControlTowerSnapshot,
+  Notification,
+  SessionInfo,
+} from '../shared/types'
 import { api, ApiError, clientId, href } from './api'
 import { eventsUrl } from './serverUrl'
 import { checkToggleEpoch, reconcileLoadedBoard, reconcileLoadedCard } from './checkToggle'
@@ -10,6 +26,27 @@ import { checkToggleEpoch, reconcileLoadedBoard, reconcileLoadedCard } from './c
 export interface Toast {
   text: string
   undo?: () => Promise<void>
+}
+
+export interface QueuedReadback {
+  transmissionId: string
+  agentMemberId: string
+  agentName: string
+  boardId?: string | null
+  cardId?: string | null
+  text: string
+  intent: CommsIntentClass
+  proposalId?: string | null
+  proposal?: AgentProposal | null
+}
+
+export interface ActiveReadbackGate {
+  transmissionId: string
+  agentMemberId: string
+  agentName: string
+  text: string
+  intent: CommsIntentClass
+  proposal: AgentProposal
 }
 
 interface Store {
@@ -22,7 +59,24 @@ interface Store {
   card: CardDetail | null
   notifications: Notification[]
   toast: Toast | null
+  controlTower: ControlTowerSnapshot | null
+  controlTowerLoading: boolean
+  commsFrequency: CommsFrequency
+  commsVoiceMode: CommsVoiceMode
+  commsTranscript: CommsTransmission[]
+  commsReadbackQueue: QueuedReadback[]
+  commsActiveReadbackGate: ActiveReadbackGate | null
+  commsLastSpokenText: string | null
   loadSession: () => Promise<void>
+  loadControlTower: () => Promise<void>
+  setCommsFrequency: (freq: CommsFrequency) => void
+  setCommsVoiceMode: (mode: CommsVoiceMode) => void
+  dismissReadbackGate: () => void
+  popQueuedReadback: () => QueuedReadback | null
+  setCommsLastSpokenText: (text: string | null) => void
+  applyCommsEvent: (event: CommsEvent) => void
+  applyAuditEntry: (entry: AuditLogEntry) => void
+  applyAgentStatus: (memberId: string, paused: boolean) => void
   loadBoards: () => Promise<void>
   loadBoard: (id: string) => Promise<void>
   loadCard: (id: string) => Promise<void>
@@ -54,6 +108,166 @@ export const useStore = create<Store>((set, get) => ({
   card: null,
   notifications: [],
   toast: null,
+  controlTower: null,
+  controlTowerLoading: false,
+  commsFrequency: { kind: 'all' },
+  commsVoiceMode: 'alert_only',
+  commsTranscript: [],
+  commsReadbackQueue: [],
+  commsActiveReadbackGate: null,
+  commsLastSpokenText: null,
+  async loadControlTower() {
+    set({ controlTowerLoading: true })
+    try {
+      const ct = await api<ControlTowerSnapshot>('api/control-tower')
+      const prevFreq = get().commsFrequency
+      let nextFreq = prevFreq
+      // If still on default 'all' and we have an active/gated agent, keep user choice or honor URL param
+      if (typeof window !== 'undefined' && prevFreq.kind === 'all' && get().controlTower === null) {
+        const params = new URLSearchParams(window.location.search)
+        const freqParam = params.get('freq')
+        const cardParam = params.get('card') ?? undefined
+        if (freqParam?.startsWith('@')) {
+          const handle = freqParam.slice(1).toLowerCase()
+          const matched = ct.agentFleet.find((a) => a.username.toLowerCase() === handle || a.memberId === handle)
+          if (matched) nextFreq = { kind: 'directed', agentMemberId: matched.memberId, cardId: cardParam ?? matched.activeCardId ?? undefined }
+        } else if (freqParam?.startsWith('#')) {
+          const bId = freqParam.slice(1)
+          const matched = ct.sectors.find((s) => s.id === bId || s.title.toLowerCase() === bId.toLowerCase())
+          if (matched) nextFreq = { kind: 'sector', boardId: matched.id }
+        } else if (ct.agentFleet.length > 0) {
+          const activeAgent = ct.agentFleet.find((a) => a.state === 'waiting_gate' || a.state === 'working') ?? ct.agentFleet[0]
+          if (activeAgent) {
+            nextFreq = { kind: 'directed', agentMemberId: activeAgent.memberId, cardId: activeAgent.activeCardId ?? undefined }
+          }
+        }
+      }
+      // Clear active readback gate if its proposal is no longer pending
+      const curGate = get().commsActiveReadbackGate
+      const stillPending = curGate ? ct.pendingGates.find((g) => g.id === curGate.proposal.id) : null
+      set({
+        controlTower: ct,
+        controlTowerLoading: false,
+        commsFrequency: nextFreq,
+        commsTranscript: ct.recentComms.slice().reverse(),
+        commsActiveReadbackGate: curGate && stillPending ? { ...curGate, proposal: stillPending } : null,
+      })
+    } catch {
+      set({ controlTowerLoading: false })
+    }
+  },
+  setCommsFrequency(freq) {
+    set({ commsFrequency: freq })
+    if (typeof window !== 'undefined') {
+      const ct = get().controlTower
+      const url = new URL(window.location.href)
+      if (freq.kind === 'directed') {
+        const ag = ct?.agentFleet.find((a) => a.memberId === freq.agentMemberId)
+        url.searchParams.set('freq', '@' + (ag?.username ?? freq.agentMemberId))
+        if (freq.cardId) url.searchParams.set('card', freq.cardId)
+        else url.searchParams.delete('card')
+      } else if (freq.kind === 'sector') {
+        url.searchParams.set('freq', '#' + freq.boardId)
+        url.searchParams.delete('card')
+      } else {
+        url.searchParams.delete('freq')
+        url.searchParams.delete('card')
+      }
+      window.history.replaceState(null, '', url.pathname + (url.search || '') + url.hash)
+    }
+  },
+  setCommsVoiceMode(mode) {
+    set({ commsVoiceMode: mode })
+  },
+  dismissReadbackGate() {
+    set({ commsActiveReadbackGate: null })
+  },
+  popQueuedReadback() {
+    const q = get().commsReadbackQueue
+    if (q.length === 0) return null
+    const [head, ...rest] = q
+    set({ commsReadbackQueue: rest })
+    return head
+  },
+  setCommsLastSpokenText(text) {
+    set({ commsLastSpokenText: text })
+  },
+  applyCommsEvent(ev) {
+    if (ev.type === 'comms.tx') {
+      const cur = get().commsTranscript
+      if (cur.some((t) => t.id === ev.transmission.id)) return
+      set({ commsTranscript: [...cur.slice(-39), ev.transmission] })
+    } else if (ev.type === 'comms.readback') {
+      const cur = get().commsTranscript
+      const nextTranscript =
+        ev.transmission && !cur.some((t) => t.id === ev.transmission!.id)
+          ? [...cur.slice(-39), ev.transmission]
+          : cur
+      const queued: QueuedReadback = {
+        transmissionId: ev.transmissionId,
+        agentMemberId: ev.agentMemberId,
+        agentName: ev.agentName ?? 'Agent',
+        boardId: ev.boardId ?? null,
+        cardId: ev.cardId ?? null,
+        text: ev.text,
+        intent: ev.intent,
+        proposalId: ev.proposalId ?? null,
+        proposal: ev.proposal ?? null,
+      }
+      const nextGate: ActiveReadbackGate | null =
+        ev.proposal && ev.proposal.status === 'pending'
+          ? {
+              transmissionId: ev.transmissionId,
+              agentMemberId: ev.agentMemberId,
+              agentName: ev.agentName ?? ev.proposal.agentName,
+              text: ev.text,
+              intent: ev.intent,
+              proposal: ev.proposal,
+            }
+          : get().commsActiveReadbackGate
+      set({
+        commsTranscript: nextTranscript,
+        commsReadbackQueue: [...get().commsReadbackQueue.slice(-19), queued],
+        commsActiveReadbackGate: nextGate,
+      })
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('waypoint-comms', { detail: ev }))
+      }
+    } else if (ev.type === 'comms.resolved') {
+      const curGate = get().commsActiveReadbackGate
+      if (curGate && (curGate.transmissionId === ev.transmissionId || (ev.proposalId && curGate.proposal.id === ev.proposalId))) {
+        set({ commsActiveReadbackGate: null })
+      }
+    }
+  },
+  applyAuditEntry(entry) {
+    const ct = get().controlTower
+    if (!ct) return
+    if (ct.auditTape.some((e) => e.id === entry.id)) return
+    set({
+      controlTower: {
+        ...ct,
+        auditTape: [entry, ...ct.auditTape].slice(0, 50),
+      },
+    })
+  },
+  applyAgentStatus(memberId, paused) {
+    const ct = get().controlTower
+    if (!ct) return
+    const nextFleet = ct.agentFleet.map((a) =>
+      a.memberId === memberId ? { ...a, paused, state: paused ? ('paused' as const) : a.state === 'paused' ? ('idle' as const) : a.state } : a,
+    )
+    set({
+      controlTower: {
+        ...ct,
+        agentFleet: nextFleet,
+        telemetry: {
+          ...ct.telemetry,
+          activeMcpCount: nextFleet.filter((a) => !a.paused).length,
+        },
+      },
+    })
+  },
   async loadSession() {
     try {
       const session = await api<SessionInfo>('api/session')
@@ -105,6 +319,12 @@ export const useStore = create<Store>((set, get) => ({
       card: null,
       notifications: [],
       toast: null,
+      controlTower: null,
+      controlTowerLoading: false,
+      commsFrequency: { kind: 'all' },
+      commsTranscript: [],
+      commsReadbackQueue: [],
+      commsActiveReadbackGate: null,
     })
   },
   async loadNotifications() {
@@ -215,7 +435,22 @@ function connectEvents() {
     })
   }
   source.onmessage = (event) => {
-    let msg: { type?: string; boardId?: string | null; cardId?: string | null; clientId?: string | null; memberId?: string | null; miroSync?: unknown; job?: { status?: string } | null; notificationId?: string | null; reason?: string | null; activeWork?: ActiveWorkSession | null; activeWorkAction?: 'upsert' | 'stop' }
+    let msg: {
+      type?: string
+      boardId?: string | null
+      cardId?: string | null
+      clientId?: string | null
+      memberId?: string | null
+      miroSync?: unknown
+      job?: { status?: string } | null
+      notificationId?: string | null
+      reason?: string | null
+      activeWork?: ActiveWorkSession | null
+      activeWorkAction?: 'upsert' | 'stop'
+      auditEntry?: AuditLogEntry | null
+      commsEvent?: CommsEvent | null
+      agentStatus?: { memberId?: string; paused?: boolean } | null
+    }
     try {
       msg = JSON.parse(event.data)
     } catch {
@@ -240,8 +475,26 @@ function connectEvents() {
         void state.loadBoard(msg.boardId).catch(() => {})
       }
     }
-    if (msg.type === 'proposals' && typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('waypoint-proposals', { detail: { boardId: msg.boardId ?? null, cardId: msg.cardId ?? null } }))
+    if (msg.type === 'active_work' && state.controlTower) {
+      void state.loadControlTower().catch(() => {})
+    }
+    if (msg.type === 'proposals') {
+      if (state.controlTower) void state.loadControlTower().catch(() => {})
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('waypoint-proposals', { detail: { boardId: msg.boardId ?? null, cardId: msg.cardId ?? null } }))
+      }
+    }
+    if (msg.type === 'audit' && msg.auditEntry) {
+      state.applyAuditEntry(msg.auditEntry)
+    }
+    if (msg.type === 'comms' && msg.commsEvent) {
+      state.applyCommsEvent(msg.commsEvent)
+    }
+    if (msg.type === 'agent_status' && msg.agentStatus?.memberId && typeof msg.agentStatus.paused === 'boolean') {
+      state.applyAgentStatus(msg.agentStatus.memberId, msg.agentStatus.paused)
+    }
+    if ((msg.type === 'board' || msg.type === 'boards') && state.controlTower && !state.snapshot) {
+      void state.loadControlTower().catch(() => {})
     }
     if (msg.type === 'miro-sync' && msg.boardId && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('waypoint-miro-sync', { detail: { boardId: msg.boardId, status: msg.miroSync ?? null } }))

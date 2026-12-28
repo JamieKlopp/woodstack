@@ -10,129 +10,46 @@ import { api, asset } from './api'
 import { boardPath, go } from './route'
 import { useStore } from './store'
 import { Avatar, Dialog, memberById, messageOf } from './ui'
+import { ControlTower } from './controlTower'
 
 export function HomePage() {
   const session = useStore((s) => s.session)
   const boards = useStore((s) => s.boards)
   const loadBoards = useStore((s) => s.loadBoards)
+  const loadControlTower = useStore((s) => s.loadControlTower)
   const showToast = useStore((s) => s.showToast)
   const [creating, setCreating] = useState(false)
-  const [archivedOpen, setArchivedOpen] = useState(false)
-  const [rollup, setRollup] = useState<RollupResponse | null>(null)
-  const [error, setError] = useState('')
 
   useEffect(() => {
-    void loadBoards().catch((err) => setError(messageOf(err)))
-    void api<RollupResponse>('api/rollup')
-      .then(setRollup)
-      .catch(() => setRollup(null))
+    void loadBoards().catch(() => {})
   }, [loadBoards])
 
   const visible = boards.filter((board) => !board.archivedAt)
   const archived = boards.filter((board) => board.archivedAt).sort((a, b) => a.title.localeCompare(b.title))
   const templates = visible.filter((board) => board.isTemplate)
-  const programs = visible.filter((board) => !board.isTemplate).sort((a, b) => Number(b.starred) - Number(a.starred) || a.title.localeCompare(b.title))
   const members = session?.members ?? []
 
   return (
-    <div className="home">
-      <header className="home-head">
-        <div>
-          <h1>{session?.workspace.name ?? 'Workspace'}</h1>
-          <p>Boards for the programs in flight. Open one, or start from the stage template.</p>
-        </div>
-        <button type="button" className="primary" onClick={() => setCreating(true)}>
-          New board
-        </button>
-      </header>
-      {error && <p className="banner bad">{error}</p>}
-      {programs.length === 0 && !error && (
-        <div className="empty">
-          <p>No boards yet. A new board can start with Assumptions and Requirements, Collateral, To Do, WIP, Ready for Review, and Done.</p>
-        </div>
-      )}
-      <div className="board-grid">
-        {programs.map((board) => (
-          <Tile key={board.id} board={board} members={members} />
-        ))}
-      </div>
-      {templates.length > 0 && (
-        <>
-          <h2 className="section-title">Templates</h2>
-          <div className="board-grid">
-            {templates.map((board) => (
-              <Tile key={board.id} board={board} members={members} />
-            ))}
-          </div>
-        </>
-      )}
-      <div className="split" style={{ marginTop: 18 }}>
-        <h2 className="section-title" style={{ margin: 0 }}>
-          Across the pipeline
-        </h2>
-      </div>
-      {rollup && (
-        <div className="pipeline">
-          {rollup.columns.map((column) => (
-            <section key={column.stage} className={`pipe-col stage-${column.stage}`}>
-              <h3>
-                {column.title} <span className="muted">{column.total}</span>
-              </h3>
-              {column.cards.slice(0, 5).map((item) => (
-                <a key={item.card.id} className="pipe-card" href={boardPath(item.card.boardId, `/c/${item.card.id}`)} onClick={(event) => { event.preventDefault(); go(boardPath(item.card.boardId, `/c/${item.card.id}`)) }}>
-                  <strong>{item.card.title}</strong>
-                  <small>
-                    {item.boardTitle} · {item.listTitle}
-                  </small>
-                </a>
-              ))}
-              {column.total > column.cards.length && <p className="muted">+{column.total - column.cards.length} more</p>}
-              {column.total === 0 && <p className="muted">Nothing in this stage.</p>}
-            </section>
-          ))}
-        </div>
-      )}
-      <section className="archived-boards">
-        <button
-          type="button"
-          className="archived-boards-toggle"
-          aria-expanded={archivedOpen}
-          aria-controls="archived-boards-panel"
-          onClick={() => setArchivedOpen((value) => !value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && archivedOpen) setArchivedOpen(false)
-          }}
-        >
-          <span className={archivedOpen ? 'archived-caret open' : 'archived-caret'} aria-hidden="true">▸</span>
-          Archived boards ({archived.length})
-        </button>
-        {archivedOpen && (
-          <div id="archived-boards-panel" className="archived-boards-panel">
-            {archived.length === 0 ? (
-              <p className="muted archived-empty">No archived boards.</p>
-            ) : (
-              <ul className="archived-list">
-                {archived.map((board) => (
-                  <ArchivedRow key={board.id} board={board} />
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </section>
+    <>
+      <ControlTower
+        onNewBoard={() => setCreating(true)}
+        templates={templates}
+        archived={archived}
+        renderTile={(board) => <Tile key={board.id} board={board} members={members} />}
+      />
       {creating && (
         <NewBoard
           templates={templates}
           onClose={() => setCreating(false)}
           onCreated={async (board) => {
             setCreating(false)
-            await loadBoards()
+            await Promise.all([loadBoards(), loadControlTower()])
             showToast({ text: `Created “${board.title}”` })
             go(boardPath(board.id))
           }}
         />
       )}
-    </div>
+    </>
   )
 }
 

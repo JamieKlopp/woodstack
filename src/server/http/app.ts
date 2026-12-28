@@ -1,4 +1,6 @@
 import { getBoardIntakeForm, getPublicIntakeForm, submitPublicIntakeForm, upsertBoardIntakeForm } from '../services/intakeForms'
+import { getControlTowerSnapshot } from '../services/controlTower'
+import { ingestCommsReadback, sendCommsTransmission, setAgentPaused } from '../services/comms'
 import {
   createBoardWebhook,
   deleteBoardWebhook,
@@ -1037,6 +1039,80 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
       offset: Number.isFinite(offset) ? offset : 0,
     })
     return c.json(result)
+  })
+
+  // ---- Control Tower & Live Comms (ATC Radio) ----
+  app.get('/api/control-tower', (c) => {
+    const actor = requireActor(c)
+    return c.json(getControlTowerSnapshot(ctx, actor.member))
+  })
+
+  app.post('/api/comms/transmissions', async (c) => {
+    const actor = requireActor(c)
+    const body = await readJson(c, 32_000)
+    const rawFreqType = strField(body, 'frequencyType', 32)
+    const frequencyType =
+      rawFreqType === 'agent' ||
+      rawFreqType === 'directed' ||
+      rawFreqType === 'board' ||
+      rawFreqType === 'sector' ||
+      rawFreqType === 'all'
+        ? rawFreqType
+        : undefined
+    const rawMode = strField(body, 'mode', 20)
+    const mode =
+      rawMode === 'voice' || rawMode === 'text' || rawMode === 'ptt' || rawMode === 'open_mic'
+        ? rawMode
+        : undefined
+    const result = sendCommsTransmission(ctx, actor, {
+      frequencyType,
+      frequency:
+        body.frequency && typeof body.frequency === 'object' && !Array.isArray(body.frequency)
+          ? (body.frequency as any)
+          : undefined,
+      targetAgentId: strField(body, 'targetAgentId', 80),
+      boardId: strField(body, 'boardId', 80),
+      cardId: strField(body, 'cardId', 80),
+      text: strField(body, 'text', 4000) ?? '',
+      mode,
+      confirmAllCall: body.confirmAllCall === true,
+    })
+    return c.json(result, 201)
+  })
+
+  app.post('/api/comms/readback', async (c) => {
+    const actor = requireActor(c)
+    const body = await readJson(c, 32_000)
+    const rawIntent = strField(body, 'intent', 40)
+    const validIntents = new Set([
+      'routine',
+      'bulk_update',
+      'schedule_shift',
+      'move_done_blocked',
+      'delete_card',
+      'deploy',
+      'external_send',
+      'permission_change',
+      'all_call',
+    ])
+    const result = ingestCommsReadback(ctx, actor, {
+      transmissionId: strField(body, 'transmissionId', 80),
+      agentMemberId: strField(body, 'agentMemberId', 80),
+      boardId: strField(body, 'boardId', 80),
+      cardId: strField(body, 'cardId', 80),
+      text: strField(body, 'text', 4000) ?? '',
+      intent: rawIntent && validIntents.has(rawIntent) ? (rawIntent as any) : undefined,
+      proposalId: strField(body, 'proposalId', 80),
+      audioUrl: strField(body, 'audioUrl', 500),
+    })
+    return c.json(result, 201)
+  })
+
+  app.post('/api/admin/agents/:id/pause', async (c) => {
+    const actor = adminActor(c)
+    const body = await readJson(c, 8_000).catch(() => ({} as Record<string, unknown>))
+    const paused = typeof body.paused === 'boolean' ? body.paused : undefined
+    return c.json(setAgentPaused(ctx, actor, c.req.param('id'), paused))
   })
 
   // ---- Feedback: feature requests and bug reports (migration 8) ----
@@ -2506,7 +2582,7 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
       }
       const unsubscribe = ctx.bus.subscribe((event) => {
         if (event.type === 'notification' && event.memberId !== actor.member.id) return
-        queue.push(JSON.stringify({ type: event.type, boardId: event.boardId ?? null, cardId: event.cardId ?? null, clientId: event.clientId ?? null, ...(event.type === 'miro-sync' ? { miroSync: event.miroSync ?? null } : {}), ...(event.type === 'ai_pm_update' ? { job: event.aiPmJob ?? null } : {}), ...(event.type === 'notification' ? { notificationId: event.notificationId ?? null, reason: event.notificationReason ?? null } : {}), ...(event.type === 'active_work' ? { activeWork: event.activeWork ?? null, activeWorkAction: event.activeWorkAction ?? 'upsert', memberId: event.memberId ?? null } : {}) }))
+        queue.push(JSON.stringify({ type: event.type, boardId: event.boardId ?? null, cardId: event.cardId ?? null, clientId: event.clientId ?? null, ...(event.type === 'miro-sync' ? { miroSync: event.miroSync ?? null } : {}), ...(event.type === 'ai_pm_update' ? { job: event.aiPmJob ?? null } : {}), ...(event.type === 'notification' ? { notificationId: event.notificationId ?? null, reason: event.notificationReason ?? null } : {}), ...(event.type === 'active_work' ? { activeWork: event.activeWork ?? null, activeWorkAction: event.activeWorkAction ?? 'upsert', memberId: event.memberId ?? null } : {}), ...(event.type === 'audit' ? { auditEntry: event.auditEntry ?? null } : {}), ...(event.type === 'comms' ? { commsEvent: event.commsEvent ?? null } : {}), ...(event.type === 'agent_status' ? { agentStatus: event.agentStatus ?? null, memberId: event.memberId ?? null } : {}) }))
         if (queue.length > 100) queue.shift()
         void pump()
       })

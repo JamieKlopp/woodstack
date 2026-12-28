@@ -167,8 +167,8 @@ describe('Phase 1 Competitor Importers, Custom Fields, View Presets & Migration 
       for (let v = 0; v < 17; v++) db.exec(migrationSource(v))
       db.exec('CREATE TABLE schema_version (version INTEGER NOT NULL)')
       db.exec('INSERT INTO schema_version (version) VALUES (17)')
-      expect(migrate(db)).toBe(26)
-      expect(db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(26)
+      expect(migrate(db)).toBe(27)
+      expect(db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(27)
       const tables = db
         .all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")
         .map((r) => r.name)
