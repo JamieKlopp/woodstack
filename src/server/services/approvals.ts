@@ -18,6 +18,8 @@ import { PendingApprovalError, badRequest, conflict, forbidden, notFound } from 
 import { newId } from '../util/ids'
 import { runWithApprovalAttribution } from './activity'
 import { requireWorkspaceAdmin } from './admin'
+import { applyDeferredWrite, undoDeferredWrite } from './deferredWrites'
+import { tokenAllowedBoardIds } from './tokenScope'
 import { applyAiPlan, undoAiPlanBatch, type AiPlan } from './aiPlan'
 import { recordAudit } from './auditLog'
 import { applyScheduleChanges } from './baselines'
@@ -67,7 +69,7 @@ interface ApprovalPolicyRow {
 interface AgentProposalRow {
   id: string
   workspace_id: string
-  board_id: string
+  board_id: string | null
   board_title?: string | null
   card_id: string | null
   card_title?: string | null
@@ -281,6 +283,19 @@ export function resolveEffectivePolicyForAgent(
   return { mode: 'inherit', gates: baseGates, allWrites: false }
 }
 
+/**
+ * Default agent approval gates are "enabled" when every default gate is on for the effective policy.
+ * In that state every agent write (not just the four gated categories) pauses for human approval.
+ * Turning any gate off keeps the category-specific behavior; 'all_writes' always gates every write.
+ */
+export function defaultGatesEnabled(gates: ApprovalPolicyGates): boolean {
+  return gates.schedule_shift && gates.move_done_blocked && gates.delete_card && gates.bulk_update
+}
+
+function policyGatesAllWrites(policy: { gates: ApprovalPolicyGates; allWrites: boolean }): boolean {
+  return policy.allWrites || defaultGatesEnabled(policy.gates)
+}
+
 function shouldGate(
   ctx: Ctx,
   actor: Actor,
@@ -290,7 +305,7 @@ function shouldGate(
   if (!isAgentActor(actor)) return null
   const policy = resolveEffectivePolicyForAgent(ctx, actor.member, boardId)
   if (gateKey && policy.gates[gateKey]) return gateKey
-  if (policy.allWrites) return gateKey ?? 'agent_write'
+  if (policyGatesAllWrites(policy)) return gateKey ?? 'agent_write'
   return null
 }
 
@@ -305,7 +320,7 @@ function shouldGateAny(
   for (const key of gateKeys) {
     if (policy.gates[key]) return key
   }
-  if (policy.allWrites) return gateKeys[0] ?? 'agent_write'
+  if (policyGatesAllWrites(policy)) return gateKeys[0] ?? 'agent_write'
   return null
 }
 
@@ -363,7 +378,7 @@ function createProposal(
   ctx: Ctx,
   actor: Actor,
   input: {
-    boardId: string
+    boardId: string | null
     cardId?: string | null
     actionType: ProposalActionType
     operation: ProposalOperation
@@ -398,7 +413,7 @@ function createProposal(
 
   recordAudit(ctx, {
     actor,
-    boardId: input.boardId,
+    boardId: input.boardId ?? undefined,
     cardId: input.cardId ?? null,
     proposalId: id,
     actionType: 'proposal.created',
@@ -409,7 +424,7 @@ function createProposal(
 
   ctx.bus.publish({
     type: 'proposals',
-    boardId: input.boardId,
+    boardId: input.boardId ?? undefined,
     cardId: input.cardId ?? undefined,
     clientId: actor.clientId,
   })
@@ -426,6 +441,125 @@ function createProposal(
     },
     message: `Action requires human approval (${input.actionType}). Queued as proposal ${id}.`,
   }
+}
+
+/**
+ * Generic gate for agent writes that are not one of the four default categories (card creation,
+ * copies, checklist / label / assignee edits, list edits, ...). Pauses only when the agent is in
+ * 'all_writes' mode or when every default gate is enabled.
+ */
+export function maybeGateAgentWrite(
+  ctx: Ctx,
+  actor: Actor,
+  input: {
+    boardId: string
+    cardId?: string | null
+    operation: ProposalOperation
+    summary: string
+    payload: Record<string, unknown>
+    before: Record<string, unknown> | null
+    after: Record<string, unknown> | null
+    access?: 'view' | 'edit' | 'admin'
+  },
+): PendingApprovalResponse | null {
+  if (!isAgentActor(actor)) return null
+  requireBoardAccess(ctx, actor.member, input.boardId, input.access ?? 'edit')
+  const actionType = shouldGate(ctx, actor, input.boardId, null)
+  if (!actionType) return null
+  return createProposal(ctx, actor, {
+    boardId: input.boardId,
+    cardId: input.cardId ?? null,
+    actionType,
+    operation: input.operation,
+    summary: input.summary,
+    payload: input.payload,
+    before: input.before,
+    after: input.after,
+  })
+}
+
+/**
+ * Gate for an agent write that is not attached to an existing board (creating a board).
+ * The proposal is stored with board_id NULL and is reviewed by a workspace admin.
+ */
+export function maybeGateWorkspaceWrite(
+  ctx: Ctx,
+  actor: Actor,
+  input: {
+    operation: ProposalOperation
+    summary: string
+    payload: Record<string, unknown>
+    before: Record<string, unknown> | null
+    after: Record<string, unknown> | null
+  },
+): PendingApprovalResponse | null {
+  if (!isAgentActor(actor)) return null
+  const policy = resolveEffectivePolicyForAgent(ctx, actor.member)
+  if (!policyGatesAllWrites(policy)) return null
+  return createProposal(ctx, actor, {
+    boardId: null,
+    cardId: null,
+    actionType: 'agent_write',
+    operation: input.operation,
+    summary: input.summary,
+    payload: input.payload,
+    before: input.before,
+    after: input.after,
+  })
+}
+
+function requireProposalReviewAccess(
+  ctx: Ctx,
+  actor: Actor,
+  row: AgentProposalRow,
+  level: 'view' | 'edit' | 'admin',
+): void {
+  if (row.board_id) {
+    requireBoardAccess(ctx, actor.member, row.board_id, level)
+    return
+  }
+  if (actor.member.role !== 'admin' || actor.member.deactivated_at || actor.member.status === 'suspended') {
+    throw forbidden('Only workspace admins can review workspace-level proposals')
+  }
+}
+
+export function maybeGateBulkCards(
+  ctx: Ctx,
+  actor: Actor,
+  boardId: string,
+  operation: 'bulk_move_cards' | 'bulk_copy_cards',
+  payload: Record<string, unknown>,
+  before: Array<{ cardId: string; listId: string; index: number; title: string }>,
+  targetListTitle: string,
+): PendingApprovalResponse | null {
+  if (!isAgentActor(actor)) return null
+  let actionType: ProposalActionType | null
+  if (before.length > 1) {
+    actionType = shouldGate(ctx, actor, boardId, 'bulk_update')
+  } else {
+    const target = ctx.db.get<{ title: string }>('SELECT title FROM lists WHERE id = ?', [String(payload.targetListId ?? '')])
+    actionType =
+      operation === 'bulk_move_cards' && target && isDoneOrBlockedList(target.title)
+        ? shouldGate(ctx, actor, boardId, 'move_done_blocked')
+        : shouldGate(ctx, actor, boardId, null)
+  }
+  if (!actionType) return null
+  const verb = operation === 'bulk_move_cards' ? 'Move' : 'Copy'
+  return createProposal(ctx, actor, {
+    boardId,
+    cardId: before.length === 1 ? before[0].cardId : null,
+    actionType,
+    operation,
+    summary: verb + ' ' + before.length + ' card' + (before.length === 1 ? '' : 's') + ' to "' + targetListTitle + '"',
+    payload: { ...payload, boardId },
+    before: { count: before.length, items: before },
+    after: {
+      count: before.length,
+      targetListId: payload.targetListId,
+      targetListTitle,
+      items: before.map((b) => ({ cardId: b.cardId, title: b.title, listTitle: targetListTitle })),
+    },
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -1178,6 +1312,12 @@ export function listProposals(ctx: Ctx, actor: Actor, query: ListProposalsQuery 
     params.push(actor.member.id, ctx.workspaceId, actor.member.id)
   }
 
+  const tokenBoards = tokenAllowedBoardIds()
+  if (tokenBoards !== null) {
+    where.push(tokenBoards.length ? `p.board_id IN (${tokenBoards.map(() => '?').join(', ')})` : '0')
+    params.push(...tokenBoards)
+  }
+
   if (query.status && query.status !== 'all') {
     where.push('p.status = ?')
     params.push(query.status)
@@ -1201,7 +1341,7 @@ export function getProposal(ctx: Ctx, actor: Actor, proposalId: string): AgentPr
     [proposalId, ctx.workspaceId],
   )
   if (!row) throw notFound('Proposal')
-  requireBoardAccess(ctx, actor.member, row.board_id, 'view')
+  requireProposalReviewAccess(ctx, actor, row, 'view')
   return proposalRowToDto(row)
 }
 
@@ -1227,7 +1367,7 @@ export async function approveProposal(
     [proposalId, ctx.workspaceId],
   )
   if (!row) throw notFound('Proposal')
-  requireBoardAccess(ctx, actor.member, row.board_id, row.operation === 'archive_board' || row.operation === 'delete_board' ? 'admin' : 'edit')
+  requireProposalReviewAccess(ctx, actor, row, row.operation === 'archive_board' || row.operation === 'delete_board' ? 'admin' : 'edit')
   if (row.status !== 'pending') {
     throw conflict(`Proposal is already ${row.status}`)
   }
@@ -1443,7 +1583,7 @@ export async function approveProposal(
           break
         }
         case 'create_dependency': {
-          const res = createDependency(ctx, execActor, row.board_id, {
+          const res = createDependency(ctx, execActor, (row.board_id ?? ''), {
             predecessorCardId: String(payload.predecessorCardId),
             successorCardId: String(payload.successorCardId),
             depType: payload.depType as DependencyType | undefined,
@@ -1460,7 +1600,7 @@ export async function approveProposal(
           const depId = String(payload.depId)
           const dep = ctx.db.get<CardDependencyRow>(
             'SELECT * FROM card_dependencies WHERE id = ? AND board_id = ?',
-            [depId, row.board_id],
+            [depId, row.board_id ?? ''],
           )
           if (dep) {
             undoSnapshot = {
@@ -1472,7 +1612,7 @@ export async function approveProposal(
                 lagDays: dep.lag_days,
               },
             }
-            deleteDependency(ctx, execActor, row.board_id, depId)
+            deleteDependency(ctx, execActor, row.board_id ?? '', depId)
           }
           break
         }
@@ -1480,7 +1620,7 @@ export async function approveProposal(
           const cardId = String(payload.cardId ?? row.card_id ?? '')
           const existing = ctx.db.all<CardDependencyRow>(
             'SELECT * FROM card_dependencies WHERE successor_card_id = ? AND board_id = ?',
-            [cardId, row.board_id],
+            [cardId, row.board_id ?? ''],
           )
           undoSnapshot = {
             ...(undoSnapshot ?? {}),
@@ -1501,17 +1641,17 @@ export async function approveProposal(
         case 'apply_schedule': {
           const changes = Array.isArray(payload.changes) ? (payload.changes as ScheduleRepairChange[]) : []
           const prevDates = changes
-            .map((ch) => ctx.db.get<CardRow>('SELECT * FROM cards WHERE id = ? AND board_id = ?', [ch.cardId, row.board_id]))
+            .map((ch) => ctx.db.get<CardRow>('SELECT * FROM cards WHERE id = ? AND board_id = ?', [ch.cardId, row.board_id ?? '']))
             .filter((c): c is CardRow => !!c)
             .map((c) => ({ cardId: c.id, startAt: c.start_at, dueAt: c.due_at }))
           undoSnapshot = { ...(undoSnapshot ?? {}), _undo: { changes: prevDates } }
-          applyScheduleChanges(ctx, execActor, row.board_id, changes)
+          applyScheduleChanges(ctx, execActor, row.board_id ?? '', changes)
           break
         }
         case 'bulk_update': {
           const updates = Array.isArray(payload.updates) ? (payload.updates as BulkCardUpdateItem[]) : []
           const prevItems = updates
-            .map((u) => ctx.db.get<CardRow>('SELECT * FROM cards WHERE id = ? AND board_id = ?', [u.cardId, row.board_id]))
+            .map((u) => ctx.db.get<CardRow>('SELECT * FROM cards WHERE id = ? AND board_id = ?', [u.cardId, row.board_id ?? '']))
             .filter((c): c is CardRow => !!c)
             .map((c) => ({
               cardId: c.id,
@@ -1527,7 +1667,19 @@ export async function approveProposal(
               archived: Boolean(c.archived_at),
             }))
           undoSnapshot = { ...(undoSnapshot ?? {}), _undo: { updates: prevItems } }
-          applyBulkCardUpdates(ctx, execActor, row.board_id, updates)
+          applyBulkCardUpdates(ctx, execActor, row.board_id ?? '', updates)
+          break
+        }
+        case 'create_card':
+        case 'copy_card':
+        case 'bulk_move_cards':
+        case 'bulk_copy_cards':
+        case 'agent_change': {
+          const undoData = await applyDeferredWrite(ctx, execActor, row.operation, payload)
+          undoSnapshot = { ...(undoSnapshot ?? {}), _undo: undoData }
+          if (Array.isArray(undoData.createdCardIds) && typeof undoData.createdCardIds[0] === 'string' && !row.card_id) {
+            ctx.db.run('UPDATE agent_proposals SET card_id = ? WHERE id = ?', [undoData.createdCardIds[0], row.id])
+          }
           break
         }
         default:
@@ -1586,7 +1738,7 @@ export async function approveProposal(
     actorName: agentName,
     approverMemberId: actor.member.id,
     approverName: actor.member.display_name,
-    boardId: row.board_id,
+    boardId: row.board_id ?? undefined,
     cardId: row.card_id,
     proposalId: row.id,
     actionType: 'proposal.approved',
@@ -1595,8 +1747,8 @@ export async function approveProposal(
     after: parseJsonObj(row.after_json),
   })
 
-  ctx.bus.publish({ type: 'proposals', boardId: row.board_id, cardId: row.card_id ?? undefined, clientId: actor.clientId })
-  ctx.bus.publish({ type: 'board', boardId: row.board_id, cardId: row.card_id ?? undefined, clientId: actor.clientId })
+  ctx.bus.publish({ type: 'proposals', boardId: row.board_id ?? undefined, cardId: row.card_id ?? undefined, clientId: actor.clientId })
+  ctx.bus.publish({ type: 'board', boardId: row.board_id ?? undefined, cardId: row.card_id ?? undefined, clientId: actor.clientId })
 
   return getProposal(ctx, actor, row.id)
 }
@@ -1613,7 +1765,7 @@ export function rejectProposal(
     [proposalId, ctx.workspaceId],
   )
   if (!row) throw notFound('Proposal')
-  requireBoardAccess(ctx, actor.member, row.board_id, row.operation === 'archive_board' || row.operation === 'delete_board' ? 'admin' : 'edit')
+  requireProposalReviewAccess(ctx, actor, row, row.operation === 'archive_board' || row.operation === 'delete_board' ? 'admin' : 'edit')
   if (row.status !== 'pending') {
     throw conflict(`Proposal is already ${row.status}`)
   }
@@ -1634,7 +1786,7 @@ export function rejectProposal(
     actorName: agent?.display_name ?? row.agent_name ?? 'AI Agent',
     approverMemberId: actor.member.id,
     approverName: actor.member.display_name,
-    boardId: row.board_id,
+    boardId: row.board_id ?? undefined,
     cardId: row.card_id,
     proposalId: row.id,
     actionType: 'proposal.rejected',
@@ -1643,7 +1795,7 @@ export function rejectProposal(
     after: parseJsonObj(row.after_json),
   })
 
-  ctx.bus.publish({ type: 'proposals', boardId: row.board_id, cardId: row.card_id ?? undefined, clientId: actor.clientId })
+  ctx.bus.publish({ type: 'proposals', boardId: row.board_id ?? undefined, cardId: row.card_id ?? undefined, clientId: actor.clientId })
   return getProposal(ctx, actor, row.id)
 }
 
@@ -1659,7 +1811,7 @@ export function undoProposal(
     [proposalId, ctx.workspaceId],
   )
   if (!row) throw notFound('Proposal')
-  requireBoardAccess(ctx, actor.member, row.board_id, row.operation === 'archive_board' || row.operation === 'delete_board' ? 'admin' : 'edit')
+  requireProposalReviewAccess(ctx, actor, row, row.operation === 'archive_board' || row.operation === 'delete_board' ? 'admin' : 'edit')
   if (row.status !== 'approved') {
     throw conflict('Only approved proposals can be undone')
   }
@@ -1695,20 +1847,20 @@ export function undoProposal(
     }
     case 'apply_ai_plan': {
       const batchId = typeof undo.batchId === 'string' ? undo.batchId : ''
-      if (batchId) undoAiPlanBatch(ctx, execActor, row.board_id, batchId)
+      if (batchId) undoAiPlanBatch(ctx, execActor, row.board_id ?? '', batchId)
       break
     }
     case 'create_webhook': {
       const id = typeof undo.createdWebhookId === 'string' ? undo.createdWebhookId : ''
       if (id && ctx.db.get('SELECT id FROM board_webhooks WHERE id = ?', [id])) {
-        deleteBoardWebhook(ctx, execActor, row.board_id, id)
+        deleteBoardWebhook(ctx, execActor, row.board_id ?? '', id)
       }
       break
     }
     case 'update_webhook': {
       const id = typeof undo.webhookId === 'string' ? undo.webhookId : String(payload.webhookId ?? '')
       if (id && ctx.db.get('SELECT id FROM board_webhooks WHERE id = ?', [id])) {
-        updateBoardWebhook(ctx, execActor, row.board_id, id, {
+        updateBoardWebhook(ctx, execActor, row.board_id ?? '', id, {
           name: typeof undo.name === 'string' ? undo.name : undefined,
           url: typeof undo.url === 'string' ? undo.url : undefined,
           preset: typeof undo.preset === 'string' ? (undo.preset as any) : undefined,
@@ -1815,7 +1967,7 @@ export function undoProposal(
     case 'create_dependency': {
       if (typeof undo.createdDepId === 'string') {
         try {
-          deleteDependency(ctx, execActor, row.board_id, undo.createdDepId)
+          deleteDependency(ctx, execActor, row.board_id ?? '', undo.createdDepId)
         } catch {
           /* already removed */
         }
@@ -1824,7 +1976,7 @@ export function undoProposal(
     }
     case 'delete_dependency': {
       if (typeof undo.predecessorCardId === 'string' && typeof undo.successorCardId === 'string') {
-        createDependency(ctx, execActor, row.board_id, {
+        createDependency(ctx, execActor, (row.board_id ?? ''), {
           predecessorCardId: undo.predecessorCardId,
           successorCardId: undo.successorCardId,
           depType: undo.depType as DependencyType | undefined,
@@ -1842,12 +1994,20 @@ export function undoProposal(
     }
     case 'apply_schedule': {
       const prevChanges = Array.isArray(undo.changes) ? (undo.changes as ScheduleRepairChange[]) : []
-      if (prevChanges.length > 0) applyScheduleChanges(ctx, execActor, row.board_id, prevChanges)
+      if (prevChanges.length > 0) applyScheduleChanges(ctx, execActor, row.board_id ?? '', prevChanges)
       break
     }
     case 'bulk_update': {
       const prevUpdates = Array.isArray(undo.updates) ? (undo.updates as BulkCardUpdateItem[]) : []
-      if (prevUpdates.length > 0) applyBulkCardUpdates(ctx, execActor, row.board_id, prevUpdates)
+      if (prevUpdates.length > 0) applyBulkCardUpdates(ctx, execActor, row.board_id ?? '', prevUpdates)
+      break
+    }
+    case 'create_card':
+    case 'copy_card':
+    case 'bulk_move_cards':
+    case 'bulk_copy_cards':
+    case 'agent_change': {
+      undoDeferredWrite(ctx, execActor, row.operation, payload, undo, parseJsonObj(row.before_json))
       break
     }
   }
@@ -1867,7 +2027,7 @@ export function undoProposal(
     actorName: agent?.display_name ?? row.agent_name ?? 'AI Agent',
     approverMemberId: actor.member.id,
     approverName: actor.member.display_name,
-    boardId: row.board_id,
+    boardId: row.board_id ?? undefined,
     cardId: row.card_id,
     proposalId: row.id,
     actionType: 'proposal.undone',
@@ -1876,8 +2036,8 @@ export function undoProposal(
     after: parseJsonObj(row.before_json),
   })
 
-  ctx.bus.publish({ type: 'proposals', boardId: row.board_id, cardId: row.card_id ?? undefined, clientId: actor.clientId })
-  ctx.bus.publish({ type: 'board', boardId: row.board_id, cardId: row.card_id ?? undefined, clientId: actor.clientId })
+  ctx.bus.publish({ type: 'proposals', boardId: row.board_id ?? undefined, cardId: row.card_id ?? undefined, clientId: actor.clientId })
+  ctx.bus.publish({ type: 'board', boardId: row.board_id ?? undefined, cardId: row.card_id ?? undefined, clientId: actor.clientId })
 
   return getProposal(ctx, actor, row.id)
 }

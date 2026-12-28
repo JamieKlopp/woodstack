@@ -5,7 +5,7 @@ import { newId } from '../util/ids'
 import { badRequest, notFound } from '../util/errors'
 import { evenPositions, positionAt } from '../util/positions'
 import { logActivity } from './activity'
-import { enforceGate, maybeGateArchiveListCards, maybeGateListArchive, maybeGateListDelete } from './approvals'
+import { enforceGate, maybeGateAgentWrite, maybeGateArchiveListCards, maybeGateListArchive, maybeGateListDelete } from './approvals'
 import { listDto } from './dto'
 import { requireBoardAccess } from './permissions'
 import type { Actor, ListRow } from './rows'
@@ -56,6 +56,17 @@ function placeAt(ctx: Ctx, boardId: string, index: number, excludeId?: string): 
 
 export function createList(ctx: Ctx, actor: Actor, boardId: string, input: { title: string; index?: number }): List {
   requireBoardAccess(ctx, actor.member, boardId, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: boardId,
+      cardId: null,
+      operation: 'agent_change',
+      summary: 'Create list "' + String(input.title ?? '').slice(0, 120) + '"',
+      payload: { kind: 'create_list', boardId, input },
+      before: null,
+      after: { title: input.title },
+    }),
+  )
   const title = cleanTitle(input.title)
   const at = ctx.now().toISOString()
   const row = ctx.db.tx(() => {
@@ -97,6 +108,17 @@ export function updateList(
   const l = getListRow(ctx, listId)
   requireBoardAccess(ctx, actor.member, l.board_id, 'edit')
   const title = input.title !== undefined ? cleanTitle(input.title) : l.title
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: l.board_id,
+      cardId: null,
+      operation: 'agent_change',
+      summary: 'Update list "' + l.title + '"',
+      payload: { kind: 'update_list', listId, input },
+      before: { listId, title: l.title },
+      after: { listId, title: input.title ?? l.title },
+    }),
+  )
   let color = l.color
   if (input.color !== undefined) {
     if (input.color === null || input.color === '') color = null
@@ -132,6 +154,17 @@ export function updateList(
 export function moveList(ctx: Ctx, actor: Actor, listId: string, index: number): List {
   const l = getListRow(ctx, listId)
   requireBoardAccess(ctx, actor.member, l.board_id, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: l.board_id,
+      cardId: null,
+      operation: 'agent_change',
+      summary: 'Move list "' + l.title + '"',
+      payload: { kind: 'move_list', listId, index },
+      before: { listId, title: l.title },
+      after: { listId, index },
+    }),
+  )
   if (l.archived_at) throw badRequest('Restore the list before moving it')
   const before = activeListPositions(ctx, l.board_id).findIndex((s) => s.id === listId)
   const at = ctx.now().toISOString()

@@ -3,6 +3,7 @@ import type { BoardDefaultView, SavedView, SavedViewFilter } from '../../shared/
 import { badRequest, notFound } from '../util/errors'
 import { newId } from '../util/ids'
 import { requireBoardAccess } from './permissions'
+import { enforceGate, maybeGateAgentWrite } from './approvals'
 import type { Actor, SavedViewRow } from './rows'
 
 const VALID_VIEWS = new Set<BoardDefaultView>(['board', 'table', 'timeline', 'gantt', 'calendar', 'workload'])
@@ -39,6 +40,17 @@ export function createSavedView(
   boardId: string,
   input: { name: string; viewType: string; filter?: SavedViewFilter },
 ): SavedView {
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: boardId,
+      cardId: null,
+      operation: 'agent_change',
+      summary: 'Create saved view "' + String(input.name ?? '').slice(0, 120) + '"',
+      payload: { kind: 'create_saved_view', boardId, input },
+      before: null,
+      after: { name: input.name },
+    }),
+  )
   requireBoardAccess(ctx, actor.member, boardId, 'edit')
   const name = (input.name ?? '').trim()
   if (!name) throw badRequest('View name is required')
@@ -58,6 +70,17 @@ export function deleteSavedView(ctx: Ctx, actor: Actor, viewId: string): void {
   const row = ctx.db.get<SavedViewRow>('SELECT * FROM saved_views WHERE id = ?', [viewId])
   if (!row) throw notFound('Saved view not found')
   requireBoardAccess(ctx, actor.member, row.board_id, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: row.board_id,
+      cardId: null,
+      operation: 'agent_change',
+      summary: 'Delete saved view',
+      payload: { kind: 'delete_saved_view', viewId },
+      before: { viewId },
+      after: { viewId, deleted: true },
+    }),
+  )
   ctx.db.run('DELETE FROM saved_views WHERE id = ?', [viewId])
   ctx.bus.publish({ type: 'board', boardId: row.board_id, clientId: actor.clientId })
 }

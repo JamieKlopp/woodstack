@@ -8624,3 +8624,47 @@ body, .app, .board-page, .modal {
     box-shadow: none;
   }
 }
+
+/* Bulk card selection (Kanban + Table) */
+.card-bulk-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.card {
+  position: relative;
+}
+.card:hover .card-bulk-check,
+.card:focus-within .card-bulk-check,
+.card.is-bulk-selected .card-bulk-check {
+  opacity: 1;
+}
+.card.is-bulk-selected {
+  outline: 2px solid var(--accent, #e11d48);
+  outline-offset: -2px;
+}
+tr.is-bulk-selected td {
+  background: color-mix(in srgb, var(--accent, #e11d48) 12%, transparent);
+}
+.bulk-action-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface, #fff);
+  color: var(--text, #1f2328);
+  border: 1px solid var(--border, #d0d7de);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+.bulk-action-count {
+  font-weight: 600;
+}

@@ -1,3 +1,4 @@
+import { enforceGate, maybeGateAgentWrite } from './approvals'
 import crypto from 'node:crypto'
 import type { Ctx } from '../context'
 import type { BoardIntakeForm, CustomFieldValue, PublicIntakeField, PublicIntakeForm } from '../../shared/types'
@@ -119,6 +120,17 @@ export function upsertBoardIntakeForm(
   },
 ): BoardIntakeForm {
   requireBoardAccess(ctx, actor.member, boardId, 'admin')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId,
+      operation: 'agent_change',
+      summary: 'Configure intake form',
+      payload: { kind: 'upsert_intake_form', boardId, input },
+      before: null,
+      after: { boardId, input },
+      access: 'admin',
+    }),
+  )
   const board = ctx.db.get<BoardRow>('SELECT * FROM boards WHERE id = ?', [boardId])
   if (!board) throw notFound('Board not found')
 

@@ -131,7 +131,7 @@ describe('theme migration', () => {
       )
       raw.close()
       const ctx = createCtx(config)
-      expect(ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(27)
+      expect(ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(28)
       const row = ctx.db.get<{ theme: string; background_color: string }>('SELECT theme, background_color FROM boards WHERE id = ?', ['bd_old'])
       expect(row?.theme).toBe('default')
       expect(row?.background_color).toBe('#e8a317')

@@ -1,3 +1,4 @@
+import { assertTokenWorkspaceWideAllowed } from '../services/tokenScope'
 import path from 'node:path'
 import type { Ctx } from '../context'
 import type {
@@ -225,6 +226,7 @@ export function commitBundleSync(
   options: CommitBundleOptions = {},
   savedAttachments: Map<string, { storageKey: string; size: number }> = new Map(),
 ): ImportV2Result {
+  assertTokenWorkspaceWideAllowed('import boards')
   if (!bundle.boards.length) throw badRequest('Nothing to import')
   const choices = options.members ?? {}
   const warnings = [...bundle.warnings]
@@ -605,6 +607,7 @@ export async function commitBundle(
   bundle: WaypointImportBundle,
   options: CommitBundleOptions = {},
 ): Promise<ImportV2Result> {
+  assertTokenWorkspaceWideAllowed('import boards')
   const maxBytes = Math.max(1, ctx.config.maxUploadMb) * 1024 * 1024
   const savedAttachments = new Map<string, { storageKey: string; size: number }>()
   const savedKeys: string[] = []

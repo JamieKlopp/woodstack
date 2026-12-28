@@ -24,11 +24,17 @@ export function TableView({
   members,
   onOpen,
   filterCard,
+  selectable,
+  selectedIds,
+  onToggleSelect,
 }: {
   snapshot: BoardSnapshot
   members: Member[]
   onOpen: (cardId: string) => void
   filterCard?: (card: CardSummary) => boolean
+  selectable?: boolean
+  selectedIds?: string[]
+  onToggleSelect?: (cardId: string) => void
 }) {
   const [groupBy, setGroupBy] = useState<TableGroupByKey>('none')
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
@@ -52,7 +58,7 @@ export function TableView({
     groupBy,
   )
   const isGrouped = groupBy !== 'none'
-  const totalCols = 6 + customFields.length
+  const totalCols = 6 + customFields.length + (selectable ? 1 : 0)
 
   const toggleGroup = (key: string) => {
     setCollapsed((prev) => {
@@ -64,7 +70,17 @@ export function TableView({
   }
 
   const renderCardRow = (card: CardSummary, rowKey: string) => (
-    <tr key={rowKey}>
+    <tr key={rowKey} className={selectedIds?.includes(card.id) ? 'is-bulk-selected' : undefined}>
+      {selectable && (
+        <td className="table-select-cell">
+          <input
+            type="checkbox"
+            aria-label={'Select ' + card.title}
+            checked={selectedIds?.includes(card.id) ?? false}
+            onChange={() => onToggleSelect?.(card.id)}
+          />
+        </td>
+      )}
       <td>
         <button type="button" className="linkish" onClick={() => onOpen(card.id)}>
           {card.title}
@@ -115,6 +131,7 @@ export function TableView({
       <table className="board-table">
         <thead>
           <tr>
+            {selectable && <th aria-label="Select cards" />}
             <th>{preset.cardSingular}</th>
             <th>{preset.listSingular}</th>
             <th>People</th>

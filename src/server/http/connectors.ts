@@ -35,6 +35,7 @@ import {
 import { MCP_TOOLS } from '../mcp/tools'
 import { buildOpenApiSpec } from '../openapi'
 import { isWorkspaceAdmin } from '../services/feedback'
+import { listVisibleBoards } from '../services/boards'
 import {
   getAiSettingsView,
   getAiStatus,
@@ -93,6 +94,9 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
       name: typeof body.name === 'string' ? body.name : undefined,
       scopes: body.scopes,
       expiresInDays: body.expiresInDays,
+      allowedBoardIds: body.allowedBoardIds,
+      boardIds: body.boardIds,
+      workspaceScope: body.workspaceScope,
     })
     return c.json({ token: created.token, info: created.info }, 201, { 'cache-control': 'no-store' })
   })
@@ -312,7 +316,7 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
           resource: origin + '/mcp',
           authorization_servers: [origin],
           bearer_methods_supported: ['header'],
-          scopes_supported: OAUTH_SUPPORTED_SCOPES,
+          scopes_supported: [...OAUTH_SUPPORTED_SCOPES, 'boards:read', 'boards:write', 'board:<boardId>'],
         },
         200,
         { 'cache-control': 'no-cache' },
@@ -336,7 +340,7 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
           code_challenge_methods_supported: ['S256'],
           token_endpoint_auth_methods_supported: ['none'],
           revocation_endpoint_auth_methods_supported: ['none'],
-          scopes_supported: OAUTH_SUPPORTED_SCOPES,
+          scopes_supported: [...OAUTH_SUPPORTED_SCOPES, 'boards:read', 'boards:write', 'board:<boardId>'],
           resource_indicators_supported: true,
         },
         200,
@@ -471,6 +475,17 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
       write: '<strong>write</strong> — Create and update cards and schedules (subject to workspace approval gates).',
     }
     const scopeItems = validated.scopes.map((s) => `<li>${scopeDescriptions[s] ?? escapeHtml(s)}</li>`).join('')
+    const consentBoards = listVisibleBoards(ctx, auth.member!, { archived: 'exclude' })
+    const requestedBoards = validated.boardScope.allowedBoardIds
+    const boardPickerHtml = `<fieldset class="scopes"><legend>Board access</legend>
+      <label><input type="radio" name="board_scope_mode" value="all" ${requestedBoards ? '' : 'checked'} /> All boards I can access (workspace)</label>
+      <label><input type="radio" name="board_scope_mode" value="boards" ${requestedBoards ? 'checked' : ''} /> Only these boards</label>
+      <ul class="scopes">${consentBoards
+        .map(
+          (b) =>
+            `<li><label><input type="checkbox" name="allowed_board_ids" value="${escapeHtml(b.id)}" ${requestedBoards?.includes(b.id) ? 'checked' : ''} /> ${escapeHtml(b.title)}</label></li>`,
+        )
+        .join('')}</ul></fieldset>`
 
     return c.html(
       renderOAuthPage({
@@ -484,6 +499,7 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
             <div class="meta-row"><span>MCP Resource</span><strong>${escapeHtml(validated.resource ?? canonicalResource)}</strong></div>
           </div>
           <ul class="scopes">${scopeItems}</ul>
+          ${boardPickerHtml}
           <form method="post" action="/api/oauth/authorize">
             <input type="hidden" name="csrf_token" value="${escapeHtml(csrfToken)}" />
             <input type="hidden" name="client_id" value="${escapeHtml(validated.client.client_id)}" />
@@ -563,6 +579,9 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
       const state = sp.get('state') || undefined
       const resource = sp.get('resource') || undefined
       const decision = (sp.get('decision') ?? 'deny').toLowerCase()
+      const boardMode = sp.get('board_scope_mode')
+      const pickedBoards = sp.getAll('allowed_board_ids').filter(Boolean)
+      const consentBoards = boardMode === 'boards' ? pickedBoards : boardMode === 'all' ? null : undefined
 
       const validated = validateAuthorizationRequest(ctx, {
         clientId,
@@ -588,10 +607,11 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
         redirectUri,
         codeChallenge,
         codeChallengeMethod,
-        scope,
+        scope: consentBoards === null && scope ? scope.split(/\s+/).filter((x) => !x.startsWith('board:')).join(' ') || undefined : scope,
         state,
         resource,
         canonicalResource,
+        allowedBoardIds: consentBoards === null ? undefined : consentBoards,
       })
       return c.redirect(issued.redirectUrl, 302)
     }
@@ -609,6 +629,8 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
       state: typeof body.state === 'string' ? body.state : undefined,
       resource: typeof body.resource === 'string' ? body.resource : undefined,
       canonicalResource,
+      allowedBoardIds: body.allowedBoardIds,
+      workspaceScope: body.workspaceScope,
     })
     return c.json(issued, 200, { 'cache-control': 'no-store' })
   })

@@ -7,6 +7,7 @@ import { logActivity } from './activity'
 import { cardRef, cardWithAccess, getCardRow, normalizeDate } from './cards'
 import { notify } from './notifications'
 import { accessFor } from './permissions'
+import { enforceGate, maybeGateAgentWrite } from './approvals'
 import { requireMember } from './members'
 import type { Actor, CheckItemRow, ChecklistRow } from './rows'
 
@@ -91,6 +92,17 @@ function place(ctx: Ctx, table: 'checklists' | 'check_items', parentColumn: stri
 
 export function createChecklist(ctx: Ctx, actor: Actor, cardId: string, input: { title?: string; index?: number }): Checklist {
   const { card } = cardWithAccess(ctx, actor.member, cardId, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: card.board_id,
+      cardId: card.id,
+      operation: 'agent_change',
+      summary: 'Add checklist to "' + card.title + '"',
+      payload: { kind: 'create_checklist', cardId, input },
+      before: { cardTitle: card.title },
+      after: { cardTitle: card.title, checklist: input.title ?? 'Checklist' },
+    }),
+  )
   const title = cleanTitle(input.title)
   const at = ctx.now().toISOString()
   const row = ctx.db.tx(() => {
@@ -121,6 +133,17 @@ export function createChecklist(ctx: Ctx, actor: Actor, cardId: string, input: {
 export function updateChecklist(ctx: Ctx, actor: Actor, checklistId: string, input: { title?: string; index?: number }): Checklist {
   const cl = getChecklist(ctx, checklistId)
   const { card } = cardWithAccess(ctx, actor.member, cl.card_id, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: card.board_id,
+      cardId: card.id,
+      operation: 'agent_change',
+      summary: 'Update checklist "' + cl.title + '"',
+      payload: { kind: 'update_checklist', checklistId, input },
+      before: { cardTitle: card.title, checklistId, title: cl.title },
+      after: { cardTitle: card.title, checklistId, title: input.title ?? cl.title },
+    }),
+  )
   const at = ctx.now().toISOString()
   ctx.db.tx(() => {
     if (input.title !== undefined) {
@@ -254,6 +277,17 @@ export function deleteChecklist(ctx: Ctx, actor: Actor, checklistId: string): Ch
   const cl = getChecklist(ctx, checklistId)
   const snapshotItems = ctx.db.all<CheckItemRow>('SELECT * FROM check_items WHERE checklist_id = ? ORDER BY position', [checklistId])
   const { card } = cardWithAccess(ctx, actor.member, cl.card_id, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: card.board_id,
+      cardId: card.id,
+      operation: 'agent_change',
+      summary: 'Delete checklist "' + cl.title + '"',
+      payload: { kind: 'delete_checklist', checklistId },
+      before: { cardTitle: card.title, checklistId, title: cl.title },
+      after: { cardTitle: card.title, checklistId, deleted: true },
+    }),
+  )
   ctx.db.tx(() => {
     ctx.db.run('DELETE FROM checklists WHERE id = ?', [checklistId])
     ctx.db.run('UPDATE cards SET updated_at = ? WHERE id = ?', [ctx.now().toISOString(), card.id])
@@ -280,6 +314,17 @@ export function deleteChecklist(ctx: Ctx, actor: Actor, checklistId: string): Ch
 /** Undo a checklist deletion: re-inserts the checklist and all of its items exactly as they were. */
 export function restoreChecklist(ctx: Ctx, actor: Actor, cardId: string, raw: unknown): Checklist {
   const { card } = cardWithAccess(ctx, actor.member, cardId, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: card.board_id,
+      cardId: card.id,
+      operation: 'agent_change',
+      summary: 'Restore checklist on "' + card.title + '"',
+      payload: { kind: 'restore_checklist', cardId, raw },
+      before: { cardTitle: card.title },
+      after: { cardTitle: card.title, restored: true },
+    }),
+  )
   if (!raw || typeof raw !== 'object') throw badRequest('Missing deleted checklist')
   const o = raw as Record<string, unknown>
   const id = snapStr(o.id, 80, 'Checklist id', true)!
@@ -323,6 +368,17 @@ export function restoreChecklist(ctx: Ctx, actor: Actor, cardId: string, raw: un
 export function restoreCheckItem(ctx: Ctx, actor: Actor, checklistId: string, raw: unknown): CheckItem {
   const cl = getChecklist(ctx, checklistId)
   const { card } = cardWithAccess(ctx, actor.member, cl.card_id, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: card.board_id,
+      cardId: card.id,
+      operation: 'agent_change',
+      summary: 'Restore checklist item on "' + card.title + '"',
+      payload: { kind: 'restore_check_item', checklistId, raw },
+      before: { cardTitle: card.title },
+      after: { cardTitle: card.title, restored: true },
+    }),
+  )
   const snap = parseItemSnapshot(raw, checklistId)
   if (ctx.db.get('SELECT id FROM check_items WHERE id = ?', [snap.id])) throw conflict('That checklist item is already there')
   ctx.db.tx(() => {
@@ -348,6 +404,17 @@ export function createCheckItem(
 ): CheckItem {
   const cl = getChecklist(ctx, checklistId)
   const { card } = cardWithAccess(ctx, actor.member, cl.card_id, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: card.board_id,
+      cardId: card.id,
+      operation: 'agent_change',
+      summary: 'Add checklist item "' + String(input.text ?? '').slice(0, 120) + '"',
+      payload: { kind: 'create_check_item', checklistId, input },
+      before: { cardTitle: card.title, checklistId },
+      after: { cardTitle: card.title, text: input.text },
+    }),
+  )
   const text = cleanItem(input.text)
   const at = ctx.now().toISOString()
   const row = ctx.db.tx(() => {
@@ -394,6 +461,17 @@ export function updateCheckItem(
   const cl = getChecklist(ctx, item.checklist_id)
   const { card, access } = cardWithAccess(ctx, actor.member, cl.card_id, 'edit')
   const at = ctx.now().toISOString()
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: card.board_id,
+      cardId: card.id,
+      operation: 'agent_change',
+      summary: 'Update checklist item "' + item.text.slice(0, 120) + '"',
+      payload: { kind: 'update_check_item', itemId, input },
+      before: { cardTitle: card.title, itemId, text: item.text, checked: Boolean(item.checked) },
+      after: { cardTitle: card.title, itemId, text: input.text ?? item.text, checked: input.checked ?? Boolean(item.checked) },
+    }),
+  )
   ctx.db.tx(() => {
     let text = item.text
     if (input.text !== undefined) text = cleanItem(input.text)
@@ -504,6 +582,17 @@ export function deleteCheckItem(ctx: Ctx, actor: Actor, itemId: string): CheckIt
   const cl = getChecklist(ctx, item.checklist_id)
   const card = getCardRow(ctx, cl.card_id)
   cardWithAccess(ctx, actor.member, card.id, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: card.board_id,
+      cardId: card.id,
+      operation: 'agent_change',
+      summary: 'Delete checklist item "' + item.text.slice(0, 120) + '"',
+      payload: { kind: 'delete_check_item', itemId },
+      before: { cardTitle: card.title, itemId, text: item.text },
+      after: { cardTitle: card.title, itemId, deleted: true },
+    }),
+  )
   ctx.db.tx(() => {
     ctx.db.run('DELETE FROM check_items WHERE id = ?', [itemId])
     ctx.db.run('UPDATE cards SET updated_at = ? WHERE id = ?', [ctx.now().toISOString(), card.id])
@@ -517,4 +606,42 @@ export function deleteCheckItem(ctx: Ctx, actor: Actor, itemId: string): CheckIt
   })
   publish(ctx, actor, card.board_id, card.id)
   return itemSnapshot(item)
+}
+
+/**
+ * Adds a checklist item to a card, creating the card's first checklist when it has none.
+ * Agents under default gates get ONE proposal covering both the new checklist and the item.
+ */
+export function addChecklistItemToCard(
+  ctx: Ctx,
+  actor: Actor,
+  cardId: string,
+  text: string,
+  checklistId?: string,
+): CheckItem {
+  const { card } = cardWithAccess(ctx, actor.member, cardId, 'edit')
+  const existing = ctx.db.all<{ id: string }>('SELECT id FROM checklists WHERE card_id = ? ORDER BY position, id', [cardId])
+  if (checklistId) {
+    if (!existing.some((c) => c.id === checklistId)) throw badRequest('That checklist is not on this card')
+    return createCheckItem(ctx, actor, checklistId, { text })
+  }
+  if (existing.length > 0) return createCheckItem(ctx, actor, existing[0].id, { text })
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: card.board_id,
+      cardId: card.id,
+      operation: 'agent_change',
+      summary: 'Add checklist item "' + text.slice(0, 120) + '"',
+      payload: { kind: 'add_checklist_item_new', cardId, text },
+      before: { cardTitle: card.title },
+      after: { cardTitle: card.title, text },
+    }),
+  )
+  const exec: Actor = { ...actor, bypassApprovalGates: true }
+  let item!: CheckItem
+  ctx.db.tx(() => {
+    const cl = createChecklist(ctx, exec, cardId, {})
+    item = createCheckItem(ctx, exec, cl.id, { text })
+  })
+  return item
 }

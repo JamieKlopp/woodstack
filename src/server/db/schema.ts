@@ -913,10 +913,54 @@ const MIGRATIONS: string[] = [
   CREATE INDEX comms_tx_ws_created ON comms_transmissions(workspace_id, created_at DESC);
   CREATE INDEX comms_tx_board ON comms_transmissions(workspace_id, board_id, created_at DESC);
   `,
+  // 28: Board- and workspace-scoped agent API tokens and OAuth 2.1 tokens.
+  // allowed_board_ids: JSON array of board ids the token may read/act on; NULL means every board the member can access.
+  // workspace_scope: 'workspace' (default) or 'boards' (token is limited to allowed_board_ids and cannot perform
+  // workspace-wide mutations such as creating boards or admin changes).
+  `
+  ALTER TABLE api_tokens ADD COLUMN allowed_board_ids TEXT;
+  ALTER TABLE api_tokens ADD COLUMN workspace_scope TEXT NOT NULL DEFAULT 'workspace';
+  ALTER TABLE oauth_auth_codes ADD COLUMN allowed_board_ids TEXT;
+  ALTER TABLE oauth_auth_codes ADD COLUMN workspace_scope TEXT NOT NULL DEFAULT 'workspace';
+  ALTER TABLE oauth_tokens ADD COLUMN allowed_board_ids TEXT;
+  ALTER TABLE oauth_tokens ADD COLUMN workspace_scope TEXT NOT NULL DEFAULT 'workspace';
+  ALTER TABLE oauth_refresh_tokens ADD COLUMN allowed_board_ids TEXT;
+  ALTER TABLE oauth_refresh_tokens ADD COLUMN workspace_scope TEXT NOT NULL DEFAULT 'workspace';
+
+  -- workspace-level agent proposals (for example creating a board) have no board yet.
+  -- Rebuild agent_proposals so board_id may be NULL. Existing rows and indexes are preserved.
+  CREATE TABLE agent_proposals_m28 (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    board_id TEXT REFERENCES boards(id) ON DELETE CASCADE,
+    card_id TEXT REFERENCES cards(id) ON DELETE SET NULL,
+    agent_member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+    action_type TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'undone', 'expired')),
+    summary TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    before_json TEXT,
+    after_json TEXT,
+    decided_by_member_id TEXT REFERENCES members(id) ON DELETE SET NULL,
+    decided_at TEXT,
+    decision_note TEXT,
+    applied_at TEXT,
+    undone_by_member_id TEXT REFERENCES members(id) ON DELETE SET NULL,
+    undone_at TEXT,
+    created_at TEXT NOT NULL
+  );
+  INSERT INTO agent_proposals_m28 SELECT id, workspace_id, board_id, card_id, agent_member_id, action_type, operation, status, summary, payload_json, before_json, after_json, decided_by_member_id, decided_at, decision_note, applied_at, undone_by_member_id, undone_at, created_at FROM agent_proposals;
+  DROP TABLE agent_proposals;
+  ALTER TABLE agent_proposals_m28 RENAME TO agent_proposals;
+  CREATE INDEX agent_proposals_board_status ON agent_proposals(board_id, status, created_at DESC);
+  CREATE INDEX agent_proposals_ws_status ON agent_proposals(workspace_id, status, created_at DESC);
+  CREATE INDEX agent_proposals_agent ON agent_proposals(agent_member_id, created_at DESC);
+  `,
 ]
 
 /** Migrations (0-based index) that rebuild tables and must run with foreign keys switched off. */
-const FOREIGN_KEYS_OFF = new Set([4, 21])
+const FOREIGN_KEYS_OFF = new Set([4, 21, 27])
 
 /** First-party migration text, so tests can build a version-1 database and upgrade it. */
 export function migrationSource(version: number): string {

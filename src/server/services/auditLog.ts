@@ -1,3 +1,4 @@
+import { tokenAllowedBoardIds } from './tokenScope'
 import type { Ctx } from '../context'
 import { nowIso } from '../context'
 import type { AuditActorType, AuditLogEntry } from '../../shared/types'
@@ -179,6 +180,11 @@ export function queryAuditLog(ctx: Ctx, actor: Actor, query: AuditLogQuery = {})
     params.push(actor.member.id, ctx.workspaceId, actor.member.id, actor.member.id)
   }
 
+  const tokenBoards = tokenAllowedBoardIds()
+  if (tokenBoards !== null) {
+    where.push(tokenBoards.length ? `a.board_id IN (${tokenBoards.map(() => '?').join(', ')})` : '0')
+    params.push(...tokenBoards)
+  }
   if (query.actorType && query.actorType !== 'all') {
     where.push('a.actor_type = ?')
     params.push(query.actorType)

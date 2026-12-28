@@ -15,8 +15,9 @@ import {
   updateCard,
 } from '../services/cards'
 import { createDependency, deleteDependency, listDependencies } from '../services/timeline'
-import { createCheckItem, createChecklist, updateCheckItem } from '../services/checklists'
+import { addChecklistItemToCard, createCheckItem, createChecklist, updateCheckItem } from '../services/checklists'
 import { addComment } from '../services/comments'
+import { bulkCopyCards, bulkMoveCards } from '../services/bulkCards'
 import { searchCards } from '../services/search'
 import { listMembers, memberDto } from '../services/members'
 import { listAgentMembers } from '../services/agents'
@@ -266,6 +267,8 @@ export const MCP_TOOLS: McpToolDef[] = [
       const list = getListRow(ctx, listId)
       const labels = optStrList(args, 'labels')
       const labelIds = labels ? resolveLabels(ctx, list.board_id, labels) : []
+      const progress = optInt(args, 'progress')
+      const isMilestone = optBool(args, 'isMilestone')
       const card = createCard(ctx, actor, listId, {
         title: reqStr(args, 'title', 500),
         description: optStr(args, 'description', 50000),
@@ -273,13 +276,10 @@ export const MCP_TOOLS: McpToolDef[] = [
         dueAt: optNullableStr(args, 'dueDate', 40) !== undefined ? optNullableStr(args, 'dueDate', 40) : optNullableStr(args, 'dueAt', 40),
         memberIds: optStrList(args, 'assignees'),
         index: optInt(args, 'index'),
+        labelIds,
+        percentComplete: progress,
+        isMilestone,
       })
-      const progress = optInt(args, 'progress')
-      const isMilestone = optBool(args, 'isMilestone')
-      if (progress !== undefined || isMilestone !== undefined) {
-        updateCard(ctx, actor, card.id, { percentComplete: progress, isMilestone })
-      }
-      for (const labelId of labelIds) setCardLabel(ctx, actor, card.id, labelId, true)
       return getCardDetail(ctx, actor.member, card.id)
     },
   },
@@ -327,12 +327,16 @@ export const MCP_TOOLS: McpToolDef[] = [
     description: 'Move a card to another list (or reorder it within its list). Position is zero-based; omit it to move to the bottom.',
     scope: 'write',
     inputSchema: schema(
-      { cardId: str('Card id.'), targetListId: str('Destination list id.'), position: int('Optional zero-based position.') },
+      { cardId: str('Card id.'), targetListId: str('Destination list id.'), listId: str('Alias for targetListId (backward compatible).'), position: int('Optional zero-based position.') },
       ['cardId', 'targetListId'],
     ),
     run: (ctx, actor, args) => {
       const cardId = reqStr(args, 'cardId', 80)
-      const listId = reqStr(args, 'targetListId', 80)
+      // 'listId' is accepted as a backward-compatible alias for 'targetListId'.
+      const listId =
+        typeof args.targetListId === 'string' && args.targetListId.trim()
+          ? reqStr(args, 'targetListId', 80)
+          : reqStr(args, 'listId', 80)
       getListRow(ctx, listId)
       const count = ctx.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM cards WHERE list_id = ? AND archived_at IS NULL AND id != ?', [
         listId,
@@ -375,14 +379,7 @@ export const MCP_TOOLS: McpToolDef[] = [
     run: (ctx, actor, args) => {
       const cardId = reqStr(args, 'cardId', 80)
       const text = reqStr(args, 'text', 1000)
-      const detail = getCardDetail(ctx, actor.member, cardId)
-      let checklistId = optStr(args, 'checklistId', 80)
-      if (checklistId) {
-        if (!detail.checklists.some((cl) => cl.id === checklistId)) throw badRequest('That checklist is not on this card')
-      } else {
-        checklistId = detail.checklists[0]?.id ?? createChecklist(ctx, actor, cardId, {}).id
-      }
-      return createCheckItem(ctx, actor, checklistId, { text })
+      return addChecklistItemToCard(ctx, actor, cardId, text, optStr(args, 'checklistId', 80))
     },
   },
   {
@@ -925,6 +922,64 @@ export const MCP_TOOLS: McpToolDef[] = [
     run: (ctx, actor, args) => {
       const cardId = optStr(args, 'card_id', 80) ?? reqStr(args, 'cardId', 80)
       return stopCardActiveWork(ctx, actor, cardId)
+    },
+  },
+  {
+    name: 'bulk_move_cards',
+    title: 'Bulk move cards',
+    description:
+      'Move several cards on a board to one list in a single transaction. Agents pause for human approval when approval gates apply.',
+    scope: 'write',
+    inputSchema: schema(
+      {
+        boardId: str('Board id the cards belong to.'),
+        cardIds: { type: 'array', items: { type: 'string' }, description: 'Card ids to move (1 to 200).' },
+        targetListId: str('Destination list id.'),
+        listId: str('Alias for targetListId.'),
+        position: int('Optional zero-based position of the first moved card in the destination list.'),
+      },
+      ['boardId', 'cardIds'],
+    ),
+    run: (ctx, actor, args) => {
+      const boardId = reqStr(args, 'boardId', 80)
+      const targetListId =
+        typeof args.targetListId === 'string' && args.targetListId.trim() ? reqStr(args, 'targetListId', 80) : reqStr(args, 'listId', 80)
+      return bulkMoveCards(ctx, actor, boardId, { cardIds: args.cardIds as string[], targetListId, index: optInt(args, 'position') })
+    },
+  },
+  {
+    name: 'bulk_copy_cards',
+    title: 'Bulk copy cards',
+    description:
+      'Copy several cards on a board into one list in a single transaction. Agents pause for human approval when approval gates apply.',
+    scope: 'write',
+    inputSchema: schema(
+      {
+        boardId: str('Board id the cards belong to.'),
+        cardIds: { type: 'array', items: { type: 'string' }, description: 'Card ids to copy (1 to 200).' },
+        targetListId: str('Destination list id.'),
+        listId: str('Alias for targetListId.'),
+        position: int('Optional zero-based position of the first copied card in the destination list.'),
+        keepChecklists: bool('Copy checklists (default true).'),
+        keepAttachments: bool('Copy attachments (default true).'),
+        keepMembers: bool('Copy assignees (default true).'),
+        keepLabels: bool('Copy labels (default true).'),
+      },
+      ['boardId', 'cardIds'],
+    ),
+    run: (ctx, actor, args) => {
+      const boardId = reqStr(args, 'boardId', 80)
+      const targetListId =
+        typeof args.targetListId === 'string' && args.targetListId.trim() ? reqStr(args, 'targetListId', 80) : reqStr(args, 'listId', 80)
+      return bulkCopyCards(ctx, actor, boardId, {
+        cardIds: args.cardIds as string[],
+        targetListId,
+        index: optInt(args, 'position'),
+        keepChecklists: optBool(args, 'keepChecklists'),
+        keepAttachments: optBool(args, 'keepAttachments'),
+        keepMembers: optBool(args, 'keepMembers'),
+        keepLabels: optBool(args, 'keepLabels'),
+      })
     },
   },
 ]

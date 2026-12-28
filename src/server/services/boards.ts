@@ -12,7 +12,8 @@ import { newId } from '../util/ids'
 import { badRequest, forbidden, notFound } from '../util/errors'
 import { evenPositions } from '../util/positions'
 import { logActivity } from './activity'
-import { enforceGate, maybeGateBoardArchive, maybeGateBoardDelete } from './approvals'
+import { enforceGate, maybeGateAgentWrite, maybeGateBoardArchive, maybeGateBoardDelete, maybeGateWorkspaceWrite } from './approvals'
+import { assertTokenWorkspaceWideAllowed } from './tokenScope'
 import { buildBoardSummaries, buildCardSummaries, listDto } from './dto'
 import { requireMember } from './members'
 import { getBoardRow, requireBoardAccess, visibleBoardsSql } from './permissions'
@@ -243,16 +244,26 @@ function cleanColor(color: string | undefined, fallback = 'teal'): string {
 }
 
 export function createBoard(ctx: Ctx, actor: Actor, input: CreateBoardInput): BoardSummary {
+  assertTokenWorkspaceWideAllowed('create boards')
   if (actor.member.role === 'observer' || actor.member.role === 'viewer') throw forbidden('Read-only viewers can view boards but not create them')
   const title = cleanTitle(input.title)
   const template = input.template ?? 'standard'
+  enforceGate(
+    maybeGateWorkspaceWrite(ctx, actor, {
+      operation: 'agent_change',
+      summary: 'Create board "' + title + '"',
+      payload: { kind: 'create_board', input: { ...input, title } },
+      before: null,
+      after: { title, template, visibility: input.visibility ?? 'workspace' },
+    }),
+  )
   if (template !== 'standard' && template !== 'blank') {
     const src = requireBoardAccess(ctx, actor.member, template, 'view')
     if (input.theme !== undefined && input.theme !== 'default' && !(BOARD_THEME_KEYS.includes(input.theme) || input.theme === 'coral-rose') && !isImageTheme(input.theme)) {
       customThemeCanvas(ctx, input.theme)
       if (!isCustomThemeKey(input.theme)) throw badRequest(`Theme must be one of: ${BOARD_THEME_KEYS.join(', ')}`)
     }
-    const copied = copyBoard(ctx, actor, src.board.id, {
+    const copied = copyBoard(ctx, { ...actor, bypassApprovalGates: true }, src.board.id, {
       title,
       includeCards: true,
       visibility: input.visibility ?? 'workspace',
@@ -335,6 +346,18 @@ export function updateBoard(ctx: Ctx, actor: Actor, boardId: string, patch: Upda
   // Editing a board (title, description, visibility, Miro link, template flag) is a board admin power.
   const access = requireBoardAccess(ctx, actor.member, boardId, 'admin')
   if (access.board.archived_at) throw forbidden('Restore the board before changing its settings')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: boardId,
+      cardId: null,
+      access: 'admin',
+      operation: 'agent_change',
+      summary: 'Update board settings for "' + access.board.title + '"',
+      payload: { kind: 'update_board', boardId, patch },
+      before: { boardId, title: access.board.title },
+      after: { boardId, title: patch.title ?? access.board.title },
+    }),
+  )
   const b = access.board
   const next = { ...b }
   const changes: Record<string, unknown> = {}
@@ -446,6 +469,18 @@ export function addBoardMember(ctx: Ctx, actor: Actor, boardId: string, memberId
   // Managing who is on the board, and their roles, is a board admin power.
   const access = requireBoardAccess(ctx, actor.member, boardId, 'admin')
   const member = requireMember(ctx, memberId)
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: boardId,
+      cardId: null,
+      access: 'admin',
+      operation: 'agent_change',
+      summary: 'Add board member',
+      payload: { kind: 'add_board_member', boardId, memberId, role },
+      before: null,
+      after: { memberId, role },
+    }),
+  )
   if (member.deactivated_at) throw badRequest('That member is deactivated')
   const existing = ctx.db.get<{ role: Role }>('SELECT role FROM board_members WHERE board_id = ? AND member_id = ?', [
     boardId,
@@ -474,6 +509,18 @@ export function addBoardMember(ctx: Ctx, actor: Actor, boardId: string, memberId
 
 export function updateBoardMember(ctx: Ctx, actor: Actor, boardId: string, memberId: string, role: Role) {
   requireBoardAccess(ctx, actor.member, boardId, 'admin')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: boardId,
+      cardId: null,
+      access: 'admin',
+      operation: 'agent_change',
+      summary: 'Change board member role',
+      payload: { kind: 'update_board_member', boardId, memberId, role },
+      before: { memberId },
+      after: { memberId, role },
+    }),
+  )
   const existing = ctx.db.get<{ role: Role }>('SELECT role FROM board_members WHERE board_id = ? AND member_id = ?', [
     boardId,
     memberId,
@@ -508,6 +555,18 @@ export function removeBoardMember(ctx: Ctx, actor: Actor, boardId: string, membe
     throw badRequest('A board needs at least one board admin. Make someone else an admin first.')
   }
   const member = requireMember(ctx, memberId)
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId,
+      cardId: null,
+      access: self ? 'view' : 'admin',
+      operation: 'agent_change',
+      summary: 'Remove ' + member.display_name + ' from board "' + access.board.title + '"',
+      payload: { kind: 'remove_board_member', boardId, memberId },
+      before: { boardId, memberId, role: existing.role },
+      after: { boardId, memberId, role: null },
+    }),
+  )
   ctx.db.tx(() => {
     ctx.db.run('DELETE FROM board_members WHERE board_id = ? AND member_id = ?', [boardId, memberId])
     if (access.board.visibility === 'private') {
@@ -539,6 +598,19 @@ export interface CopyBoardOptions {
 
 export function copyBoard(ctx: Ctx, actor: Actor, sourceId: string, opts: CopyBoardOptions): BoardSummary {
   const src = requireBoardAccess(ctx, actor.member, sourceId, 'view').board
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: sourceId,
+      cardId: null,
+      access: 'view',
+      operation: 'agent_change',
+      summary: 'Copy board "' + src.title + '"',
+      payload: { kind: 'copy_board', sourceId, opts },
+      before: { boardId: sourceId, title: src.title },
+      after: { title: opts.title },
+    }),
+  )
+  assertTokenWorkspaceWideAllowed('copy boards into new boards')
   const title = cleanTitle(opts.title)
   const newBoardId = ctx.db.tx(() => {
     const b = insertBoard(ctx, actor, {
@@ -760,6 +832,17 @@ export function archivedItems(ctx: Ctx, member: MemberRow, boardId: string) {
 
 export function createLabel(ctx: Ctx, actor: Actor, boardId: string, input: { name?: string; color: string }) {
   requireBoardAccess(ctx, actor.member, boardId, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: boardId,
+      cardId: null,
+      operation: 'agent_change',
+      summary: 'Create label',
+      payload: { kind: 'create_label', boardId, input },
+      before: null,
+      after: { name: input.name ?? '', color: input.color },
+    }),
+  )
   if (!LABEL_COLOR_KEYS.includes(input.color)) throw badRequest('Unknown label color')
   const id = newId('lb')
   ctx.db.run('INSERT INTO labels (id, board_id, name, color, created_at) VALUES (?, ?, ?, ?, ?)', [
@@ -778,6 +861,17 @@ export function updateLabel(ctx: Ctx, actor: Actor, labelId: string, input: { na
   if (!label) throw notFound('Label')
   requireBoardAccess(ctx, actor.member, label.board_id, 'edit')
   const name = input.name !== undefined ? input.name.trim().slice(0, 60) : label.name
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: label.board_id,
+      cardId: null,
+      operation: 'agent_change',
+      summary: 'Update label',
+      payload: { kind: 'update_label', labelId, input },
+      before: { labelId, name: label.name, color: label.color },
+      after: { labelId, name: input.name ?? label.name, color: input.color ?? label.color },
+    }),
+  )
   const color = input.color !== undefined && LABEL_COLOR_KEYS.includes(input.color) ? input.color : label.color
   ctx.db.run('UPDATE labels SET name = ?, color = ? WHERE id = ?', [name, color, labelId])
   publishBoard(ctx, actor, label.board_id)
@@ -788,6 +882,17 @@ export function deleteLabel(ctx: Ctx, actor: Actor, labelId: string) {
   const label = ctx.db.get<{ board_id: string }>('SELECT board_id FROM labels WHERE id = ?', [labelId])
   if (!label) throw notFound('Label')
   requireBoardAccess(ctx, actor.member, label.board_id, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: label.board_id,
+      cardId: null,
+      operation: 'agent_change',
+      summary: 'Delete label',
+      payload: { kind: 'delete_label', labelId },
+      before: { labelId },
+      after: { labelId, deleted: true },
+    }),
+  )
   ctx.db.run('DELETE FROM labels WHERE id = ?', [labelId])
   publishBoard(ctx, actor, label.board_id)
 }

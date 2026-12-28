@@ -181,7 +181,7 @@ export function getControlTowerSnapshot(ctx: Ctx, viewer: MemberRow): ControlTow
     if (!pendingGateByAgent.has(g.agentMemberId)) {
       pendingGateByAgent.set(g.agentMemberId, {
         id: g.id,
-        boardId: g.boardId,
+        boardId: g.boardId ?? '',
         cardId: g.cardId,
         cardTitle: g.cardTitle,
         summary: g.summary,
@@ -262,7 +262,7 @@ export function getControlTowerSnapshot(ctx: Ctx, viewer: MemberRow): ControlTow
   // Also surface cards that have a pending approval gate even if active_work expired
   for (const gate of pendingGates) {
     if (!gate.cardId || includedCardIds.has(gate.cardId)) continue
-    const board = boardMap.get(gate.boardId)
+    const board = gate.boardId ? boardMap.get(gate.boardId) : undefined
     if (!board) continue
     const cardRow = ctx.db.get<{ number: number; title: string; start_at: string | null; due_at: string | null; list_title: string }>(
       `SELECT c.number, c.title, c.start_at, c.due_at, l.title AS list_title

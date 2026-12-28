@@ -131,7 +131,7 @@ describe('Live Machine-Speed Gantt: Sub-day ISO timestamps & Active-Work Presenc
   it('accepts full ISO timestamps and YYYY-MM-DD via REST (startAt/dueAt & startDate/dueDate) and MCP', async () => {
     const t = makeApp()
     current = t
-    const { adminCookie, todoListId, cardId, agentToken } = await setupWorkspaceWithAgent(t)
+    const { adminCookie, boardId, todoListId, cardId, agentToken } = await setupWorkspaceWithAgent(t)
 
     // Verify sub-day card created in setup preserved exact ISO timestamps
     const detail1 = await req(t.app, adminCookie, `/api/cards/${cardId}`)
@@ -167,7 +167,19 @@ describe('Live Machine-Speed Gantt: Sub-day ISO timestamps & Active-Work Presenc
       2,
     )
     expect(mcpCreated.status).toBe(200)
-    const createdCard = JSON.parse(mcpCreated.data.result.content[0].text)
+    // Default approval gates are all enabled, so the agent create_card call queues a proposal; approve it as a human.
+    const pendingCreate = JSON.parse(mcpCreated.data.result.content[0].text)
+    expect(pendingCreate.pending_approval).toBe(true)
+    const approveCreate = await req(t.app, adminCookie, '/api/proposals/' + pendingCreate.proposal_id + '/approve', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+    expect(approveCreate.status).toBe(200)
+    const snapCreated = await req(t.app, adminCookie, '/api/boards/' + boardId)
+    const createdCard = (snapCreated.data.cards as { title: string; startAt: string; dueAt: string }[]).find(
+      (c) => c.title === 'Sub-day MCP task',
+    )!
     expect(createdCard.startAt).toBe('2026-12-27T16:05:00.000Z')
     expect(createdCard.dueAt).toBe('2026-12-27T16:25:00.000Z')
   })
@@ -249,7 +261,7 @@ describe('Live Machine-Speed Gantt: Sub-day ISO timestamps & Active-Work Presenc
     }
   })
 
-  it('exposes 3 active-work MCP tools (40 total) and NEVER blocks them under strict approval gates', async () => {
+  it('exposes 3 active-work MCP tools (42 total) and NEVER blocks them under strict approval gates', async () => {
     const t = makeApp()
     current = t
     const { adminCookie, boardId, cardId, agentId, agentToken } = await setupWorkspaceWithAgent(t)
@@ -274,11 +286,11 @@ describe('Live Machine-Speed Gantt: Sub-day ISO timestamps & Active-Work Presenc
     )
     expect(policyRes.status).toBe(200)
 
-    // 1. Verify MCP tools/list returns 40 tools including the 3 new active-work tools
+    // 1. Verify MCP tools/list returns 42 tools including the 3 new active-work tools
     const listTools = await mcpCall(t, agentToken, 'tools/list', {}, 1)
     expect(listTools.status).toBe(200)
     const names = (listTools.data.result.tools as Array<{ name: string }>).map((x) => x.name)
-    expect(names).toHaveLength(40)
+    expect(names).toHaveLength(42)
     expect(names).toContain('start_card_work')
     expect(names).toContain('update_card_work')
     expect(names).toContain('stop_card_work')

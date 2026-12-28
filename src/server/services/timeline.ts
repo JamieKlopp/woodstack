@@ -13,7 +13,7 @@ import { badRequest, notFound } from '../util/errors'
 import { logActivity } from './activity'
 import { buildCardSummaries } from './dto'
 import { requireBoardAccess } from './permissions'
-import { enforceGate, maybeGateCreateDependency, maybeGateDeleteDependency, maybeGateReplacePredecessors } from './approvals'
+import { enforceGate, maybeGateAgentWrite, maybeGateCreateDependency, maybeGateDeleteDependency, maybeGateReplacePredecessors } from './approvals'
 import type { Actor, CardDependencyRow, CardRow, ListRow, MemberRow } from './rows'
 import { cardPositionAt, cardRef, cardSummary, cardWithAccess, normalizeDate } from './cards'
 
@@ -196,6 +196,17 @@ export function createTimelineTask(
   const access = requireBoardAccess(ctx, actor.member, boardId, 'edit')
   const title = (input.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 500)
   if (!title) throw badRequest('Task title is required')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId,
+      cardId: null,
+      operation: 'agent_change',
+      summary: 'Create timeline task "' + title + '"',
+      payload: { kind: 'create_timeline_task', boardId, input: { ...input, title } },
+      before: null,
+      after: { title, boardId },
+    }),
+  )
 
   const parentCardId = validateParentCard(ctx, boardId, null, input.parentCardId ?? null)
 

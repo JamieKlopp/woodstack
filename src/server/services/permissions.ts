@@ -2,6 +2,7 @@ import type { Ctx } from '../context'
 import { isReadOnlyRole, type Role } from '../../shared/types'
 import { forbidden, notFound } from '../util/errors'
 import type { Actor, BoardRow, MemberRow } from './rows'
+import { assertTokenBoardAllowed, tokenAllowedBoardIds } from './tokenScope'
 
 export interface BoardAccess {
   board: BoardRow
@@ -17,6 +18,20 @@ export interface BoardAccess {
  * Archived boards are read-only until restored. Viewers / observers (workspace or board) are read-only.
  */
 export function accessFor(ctx: Ctx, member: MemberRow, board: BoardRow): BoardAccess {
+  const access = accessForMember(ctx, member, board)
+  // Board-limited tokens: boards outside the token's allowed list are invisible.
+  if (access.canView && !tokenAllowsBoardSafe(board.id)) {
+    return { board, boardRole: access.boardRole, canView: false, canEdit: false, canAdmin: false }
+  }
+  return access
+}
+
+function tokenAllowsBoardSafe(boardId: string): boolean {
+  const ids = tokenAllowedBoardIds()
+  return ids === null || ids.includes(boardId)
+}
+
+function accessForMember(ctx: Ctx, member: MemberRow, board: BoardRow): BoardAccess {
   const bm = ctx.db.get<{ role: Role }>('SELECT role FROM board_members WHERE board_id = ? AND member_id = ?', [
     board.id,
     member.id,
@@ -51,6 +66,7 @@ export function requireBoardAccess(
   boardId: string,
   level: 'view' | 'edit' | 'admin',
 ): BoardAccess {
+  assertTokenBoardAllowed(boardId)
   const board = getBoardRow(ctx, boardId)
   if (!board) throw notFound('Board')
   const access = accessFor(ctx, member, board)
@@ -67,10 +83,12 @@ export function visibleBoardsSql(
   ctx: Ctx,
   member: MemberRow,
 ): { sql: string; params: Record<string, string | number> } {
-  if (member.role === 'admin') return { sql: 'b.workspace_id = $vb_ws', params: { vb_ws: ctx.workspaceId } }
+  const allowed = tokenAllowedBoardIds()
+  const limit = allowed === null ? '' : allowed.length ? ` AND b.id IN (${allowed.map((id) => "'" + id.replace(/'/g, "''") + "'").join(', ')})` : ' AND 0'
+  if (member.role === 'admin') return { sql: 'b.workspace_id = $vb_ws' + limit, params: { vb_ws: ctx.workspaceId } }
   return {
     sql: `b.workspace_id = $vb_ws AND (b.visibility = 'workspace' OR EXISTS (
-      SELECT 1 FROM board_members vbm WHERE vbm.board_id = b.id AND vbm.member_id = $vb_member))`,
+      SELECT 1 FROM board_members vbm WHERE vbm.board_id = b.id AND vbm.member_id = $vb_member))` + limit,
     params: { vb_ws: ctx.workspaceId, vb_member: member.id },
   }
 }

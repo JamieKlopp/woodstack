@@ -47,6 +47,9 @@ import {
 } from '../auth'
 import { corsMiddleware } from './cors'
 import { requireWriteScope } from '../services/apiTokens'
+import { runWithTokenScope, tokenAllowedBoardIds } from '../services/tokenScope'
+import { bulkCopyCards, bulkMoveCards } from '../services/bulkCards'
+import { enforceRestTokenScope } from '../services/tokenScopeHttp'
 import { registerConnectorRoutes } from './connectors'
 import { memberDto, listMembers, updateMember, updateOwnProfile, createMember, getMember } from '../services/members'
 import { AVATAR_MAX_BYTES, avatarEditInfo, clearAvatar, openAvatar, openAvatarOriginal, setAvatar } from '../services/avatars'
@@ -316,9 +319,16 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
     }
     // 'Match thumbnail' palettes are read from disk once per thumbnail and cached; warm them before board data is built.
     if (rel.startsWith('/api/') || rel.startsWith('/embed/api/')) await warmThumbnailThemes(ctx)
-    await next()
-    if (!c.res.headers.get('x-content-type-options')) c.header('x-content-type-options', 'nosniff')
-    if (!c.res.headers.get('referrer-policy')) c.header('referrer-policy', 'same-origin')
+    // Board-limited API / OAuth tokens: run the rest of the request inside the token's board scope.
+    const tokenScope = apiAuth?.apiToken?.boardScope ?? null
+    await runWithTokenScope(tokenScope, async () => {
+      if (tokenScope && (rel.startsWith('/api/') || rel.startsWith('/embed/api/'))) {
+        enforceRestTokenScope(ctx, rel, c.req.method)
+      }
+      await next()
+      if (!c.res.headers.get('x-content-type-options')) c.header('x-content-type-options', 'nosniff')
+      if (!c.res.headers.get('referrer-policy')) c.header('referrer-policy', 'same-origin')
+    })
   })
 
   // Public liveness check. "app" lets the native apps confirm an address is a Waypoint server.
@@ -918,6 +928,9 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
       name: typeof body.name === 'string' ? body.name : undefined,
       scopes: body.scopes,
       expiresInDays: body.expiresInDays,
+      allowedBoardIds: body.allowedBoardIds,
+      boardIds: body.boardIds,
+      workspaceScope: body.workspaceScope,
     })
     return c.json({ token: created.token, info: created.info }, 201, { 'cache-control': 'no-store' })
   })
@@ -1787,6 +1800,35 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
     scheduleMiroSyncFromActivity(ctx, boardIdForCard(ctx, c.req.param('id')), 'card moved')
     return c.json(card)
   })
+  app.post('/api/boards/:boardId/cards/bulk-move', async (c) => {
+    const actor = requireActor(c)
+    const body = await readJson(c, 256_000)
+    const targetListId = strField(body, 'targetListId', 80) ?? strField(body, 'listId', 80)
+    if (!targetListId) throw badRequest('Choose a destination list')
+    const result = bulkMoveCards(ctx, actor, c.req.param('boardId'), {
+      cardIds: Array.isArray(body.cardIds) ? (body.cardIds as string[]) : [],
+      targetListId,
+      index: intField(body, 'index') ?? intField(body, 'position'),
+    })
+    return c.json(result)
+  })
+  app.post('/api/boards/:boardId/cards/bulk-copy', async (c) => {
+    const actor = requireActor(c)
+    const body = await readJson(c, 256_000)
+    const targetListId = strField(body, 'targetListId', 80) ?? strField(body, 'listId', 80)
+    if (!targetListId) throw badRequest('Choose a destination list')
+    const result = bulkCopyCards(ctx, actor, c.req.param('boardId'), {
+      cardIds: Array.isArray(body.cardIds) ? (body.cardIds as string[]) : [],
+      targetListId,
+      index: intField(body, 'index') ?? intField(body, 'position'),
+      keepChecklists: boolField(body, 'keepChecklists'),
+      keepAttachments: boolField(body, 'keepAttachments'),
+      keepMembers: boolField(body, 'keepMembers'),
+      keepLabels: boolField(body, 'keepLabels'),
+    })
+    return c.json(result, 201)
+  })
+
   app.post('/api/cards/:id/copy', async (c) => {
     const actor = requireActor(c)
     const body = await readJson(c)
@@ -2580,8 +2622,10 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
           pumping = false
         }
       }
+      const sseBoards = tokenAllowedBoardIds()
       const unsubscribe = ctx.bus.subscribe((event) => {
         if (event.type === 'notification' && event.memberId !== actor.member.id) return
+        if (sseBoards !== null && event.boardId && !sseBoards.includes(event.boardId)) return
         queue.push(JSON.stringify({ type: event.type, boardId: event.boardId ?? null, cardId: event.cardId ?? null, clientId: event.clientId ?? null, ...(event.type === 'miro-sync' ? { miroSync: event.miroSync ?? null } : {}), ...(event.type === 'ai_pm_update' ? { job: event.aiPmJob ?? null } : {}), ...(event.type === 'notification' ? { notificationId: event.notificationId ?? null, reason: event.notificationReason ?? null } : {}), ...(event.type === 'active_work' ? { activeWork: event.activeWork ?? null, activeWorkAction: event.activeWorkAction ?? 'upsert', memberId: event.memberId ?? null } : {}), ...(event.type === 'audit' ? { auditEntry: event.auditEntry ?? null } : {}), ...(event.type === 'comms' ? { commsEvent: event.commsEvent ?? null } : {}), ...(event.type === 'agent_status' ? { agentStatus: event.agentStatus ?? null, memberId: event.memberId ?? null } : {}) }))
         if (queue.length > 100) queue.shift()
         void pump()

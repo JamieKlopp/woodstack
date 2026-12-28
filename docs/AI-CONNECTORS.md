@@ -3,7 +3,7 @@
 Every Woodstack server ships with native, agent-first connectors and governance controls so AI agents can collaborate alongside humans safely:
 
 - **Model Context Protocol (MCP)** over Streamable HTTP at `/mcp` (supporting protocol versions `2026-07-28`, `2025-06-18`, `2025-03-26`, and `2024-11-05`), plus a stdio bridge (`waypoint-mcp`) for local desktop agents.
-- **40 Scoped MCP Tools** (20 read, 20 write) spanning boards, cards, Critical Path Method (CPM), Gantt baselines, schedule repair, workload, saved views, deterministic automation rules, intake forms, webhooks, first-class agent members, approval proposals, and the unified audit log.
+- **42 Scoped MCP Tools** (20 read, 22 write) spanning boards, cards, Critical Path Method (CPM), Gantt baselines, schedule repair, workload, saved views, deterministic automation rules, intake forms, webhooks, first-class agent members, approval proposals, and the unified audit log.
 - **OAuth 2.1 Self-Connect** (RFC 9728 + RFC 8414 discovery, RFC 7591 open Dynamic Client Registration with per-IP rate limiting and admin revocation, CSRF-protected web consent UI, mandatory PKCE `S256`, rotating refresh tokens with reuse detection, RFC 7009 revocation, and RFC 8707 `resource` audience binding).
 - **First-Class Agent Members & Scoped API Tokens** (`wp_live_...`) with `read` or `read` + `write` scopes.
 - **Agent Approval Gates (Control Plane)** enforced inside the core write layer so high-impact agent actions queue for one-click human Approve, Reject, or Undo with before/after diffs.
@@ -59,7 +59,7 @@ Replace `https://your-woodstack.example.com` with your server's public URL.
 | Endpoint | Purpose |
 | --- | --- |
 | `POST /mcp` | MCP Streamable HTTP (JSON-RPC 2.0, `2026-07-28` + backward compatibility). Stateless (`GET`/`DELETE` return 405). |
-| `GET /.well-known/mcp.json` | MCP discovery metadata: endpoint, protocol versions, auth, OpenAPI URL, and all 40 tools. |
+| `GET /.well-known/mcp.json` | MCP discovery metadata: endpoint, protocol versions, auth, OpenAPI URL, and all 42 tools. |
 | `GET /.well-known/oauth-protected-resource` | RFC 9728 OAuth Protected Resource metadata (`resource`, `authorization_servers`, `scopes_supported`). |
 | `GET /.well-known/oauth-authorization-server` | RFC 8414 Authorization Server metadata (`authorization_endpoint`, `token_endpoint`, `registration_endpoint`, `revocation_endpoint`, `resource_indicators_supported`). |
 | `POST /api/oauth/register` | RFC 7591 open Dynamic Client Registration (public PKCE clients, per-IP rate-limited). |
@@ -72,7 +72,7 @@ If hosted under a sub-path (`WAYPOINT_BASE_PATH`), prefix each path with it. Set
 
 ---
 
-## 3. MCP Tools (40 Total: 20 Read, 20 Write)
+## 3. MCP Tools (42 Total: 20 Read, 22 Write)
 
 ### Boards, Lists & Cards
 
@@ -87,7 +87,9 @@ If hosted under a sub-path (`WAYPOINT_BASE_PATH`), prefix each path with it. Set
 | `create_list` | `write` | Add a list (column) to a board |
 | `create_card` | `write` | Create a card with optional description, dates, progress, milestone flag, labels, and assignees |
 | `update_card` | `write` | Update a card's title, description, dates, progress, milestone flag, or archived state |
-| `move_card` | `write` | Move a card to another list or reorder within its list |
+| `move_card` | `write` | Move a card to another list or reorder within its list (`targetListId`, or `listId` as an alias) |
+| `bulk_move_cards` | `write` | Move several cards (`cardIds`) on a board to one list (`targetListId` or `listId`) in one transaction |
+| `bulk_copy_cards` | `write` | Copy several cards (`cardIds`) on a board into one list (`targetListId` or `listId`) in one transaction |
 | `archive_card` | `write` | Archive a card |
 | `add_comment` | `write` | Add a comment to a card |
 | `add_checklist_item` | `write` | Add an item to a card checklist |
@@ -249,3 +251,24 @@ Woodstack supports BYOAI in two ways, with zero per-agent fees and zero AI credi
 | Off (`none`) | n/a | n/a | n/a |
 
 API keys are encrypted at rest with AES-256-GCM (derived from `WAYPOINT_ENCRYPTION_KEY` or `WAYPOINT_SESSION_SECRET`) and are never returned by any endpoint. Only workspace admins on a signed-in session may view or update `/api/ai/settings`.
+
+## Board- and workspace-scoped tokens
+
+Agent API tokens (`wp_live_...`) and OAuth 2.1 access tokens (`wo_live_...`) can be limited to specific boards.
+
+- Mint with `allowedBoardIds: ["bd_..."]` (and optionally `workspaceScope: "boards"`) on `POST /api/admin/agents/:id/tokens` or `POST /api/tokens`, or include `board:<boardId>` scope strings in `scopes`.
+- OAuth clients can request `board:<boardId>`, `boards:read`, or `boards:write` in the `scope` parameter. The consent screen lets the approving human keep "All boards" or pick specific boards. The board limit is carried through the authorization code, access token, and rotating refresh tokens.
+- A board-limited token can read and act on its allowed boards and their lists, cards, comments, and checklists. Any other board returns `403 Forbidden` over REST and an MCP tool error (`isError: true`). Board lists, search, My Work, Control Tower, proposals, the audit log, and live events only include allowed boards.
+- Board-limited tokens cannot perform workspace-wide changes such as creating or copying boards, imports, or admin changes (`403`).
+- Tokens without a board limit behave exactly as before (all boards the member can access).
+
+## Default approval gates cover every agent write
+
+When all four default gates (`schedule_shift`, `move_done_blocked`, `delete_card`, `bulk_update`) are enabled, every agent write pauses for human approval, including moves to any list (for example To Do to WIP), title-only or description edits, card creation and copies, checklist, label, and assignee changes, list and label edits, and bulk move/copy. Read-only tools, `add_comment`, and live active-work telemetry (`start_card_work`, `update_card_work`, `stop_card_work`) are not gated. Agents set to `trusted` are never gated. If an admin turns any default gate off, only the remaining enabled categories gate writes, unless the agent is set to `all_writes`.
+
+## Bulk move and copy
+
+- REST: `POST /api/boards/:boardId/cards/bulk-move` and `POST /api/boards/:boardId/cards/bulk-copy` with `{ "cardIds": [...], "targetListId": "...", "index": 0 }`.
+- MCP: `bulk_move_cards` and `bulk_copy_cards`.
+- UI: tick the checkbox on Kanban cards or table rows, then use the floating bar (**Move to list…**, **Copy to list…**, **Clear selection**).
+- Each bulk operation runs in one transaction, writes a `cards.bulk_moved` / `cards.bulk_copied` audit entry, and broadcasts board updates. Agent bulk operations queue one proposal that can be approved and undone.

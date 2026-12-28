@@ -11,6 +11,7 @@ import { createMember, findMemberByEmail, findMemberByUsername, getMember, norma
 import type { MemberRow } from './services/rows'
 import { isApiToken, resolveApiToken, type ApiScope } from './services/apiTokens'
 import { isOAuthToken, resolveOAuthToken } from './services/oauth'
+import { UNRESTRICTED_TOKEN_SCOPE, type TokenBoardScope } from './services/tokenScope'
 
 const SCRYPT_N = 16384
 const SCRYPT_R = 8
@@ -239,7 +240,7 @@ export interface AuthState {
   member: MemberRow | null
   sessionId: string | null
   /** Set when the request authenticated with a scoped API token or OAuth 2.1 token instead of a session. */
-  apiToken?: { id: string; scopes: ApiScope[]; isOAuth?: boolean; resource?: string | null } | null
+  apiToken?: { id: string; scopes: ApiScope[]; isOAuth?: boolean; resource?: string | null; boardScope?: TokenBoardScope } | null
 }
 
 /** Reads only the Authorization header, used to spot API tokens before session or header auth. */
@@ -255,7 +256,7 @@ export function resolveAuth(ctx: Ctx, c: Context): AuthState {
   if (isApiToken(bearer)) {
     const resolved = resolveApiToken(ctx, bearer!)
     if (!resolved) return { gate: false, member: null, sessionId: null, apiToken: null }
-    return { gate: true, member: resolved.member, sessionId: null, apiToken: { id: resolved.id, scopes: resolved.scopes } }
+    return { gate: true, member: resolved.member, sessionId: null, apiToken: { id: resolved.id, scopes: resolved.scopes, boardScope: resolved.boardScope ?? UNRESTRICTED_TOKEN_SCOPE } }
   }
   if (isOAuthToken(bearer)) {
     const resolved = resolveOAuthToken(ctx, bearer!)
@@ -264,7 +265,7 @@ export function resolveAuth(ctx: Ctx, c: Context): AuthState {
       gate: true,
       member: resolved.member,
       sessionId: null,
-      apiToken: { id: resolved.id, scopes: resolved.scopes, isOAuth: true, resource: resolved.resource },
+      apiToken: { id: resolved.id, scopes: resolved.scopes, isOAuth: true, resource: resolved.resource, boardScope: resolved.boardScope ?? UNRESTRICTED_TOKEN_SCOPE },
     }
   }
   if (ctx.config.authMode === 'header') {

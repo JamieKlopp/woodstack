@@ -1,3 +1,4 @@
+import { enforceGate, maybeGateAgentWrite } from './approvals'
 import type { Ctx } from '../context'
 import type { CardSummary, CardTemplateSummary } from '../../shared/types'
 import { newId } from '../util/ids'
@@ -38,6 +39,17 @@ export function saveCardTemplate(ctx: Ctx, actor: Actor, cardId: string): CardTe
         .map((item) => item.text),
     })),
   }
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: card.board_id,
+      cardId: card.id,
+      operation: 'agent_change',
+      summary: 'Save card template "' + card.title + '"',
+      payload: { kind: 'save_card_template', cardId: card.id },
+      before: { cardTitle: card.title },
+      after: { cardTitle: card.title, template: true },
+    }),
+  )
   const id = newId('tp')
   const at = ctx.now().toISOString()
   ctx.db.run(
@@ -68,6 +80,22 @@ export function createCardFromTemplate(
   )
   if (!template) throw notFound('Template')
   requireBoardAccess(ctx, actor.member, template.board_id, 'view')
+  {
+    const list = ctx.db.get<{ board_id: string; title: string }>('SELECT board_id, title FROM lists WHERE id = ?', [listId])
+    if (list) {
+  enforceGate(
+      maybeGateAgentWrite(ctx, actor, {
+        boardId: list.board_id,
+        cardId: null,
+        operation: 'agent_change',
+        summary: 'Create card from template "' + template.title + '"',
+        payload: { kind: 'create_card_from_template', listId, templateId, title },
+        before: null,
+        after: { title: title ?? template.title },
+      }),
+    )
+    }
+  }
   let payload: TemplatePayload
   try {
     payload = JSON.parse(template.payload) as TemplatePayload

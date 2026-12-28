@@ -1,3 +1,4 @@
+import { enforceGate, maybeGateAgentWrite } from './approvals'
 import type { Ctx } from '../context'
 import type { Comment } from '../../shared/types'
 import { newId } from '../util/ids'
@@ -126,6 +127,103 @@ export function resolveMentionedMembers(ctx: Ctx, handles: string[]): CommentMen
   return resolved
 }
 
+export interface ResolvedCommentMentions {
+  /** Handles as written (multi-word display names kept whole), in order, deduplicated case-insensitively. */
+  mentions: string[]
+  members: CommentMentionMember[]
+}
+
+function isMentionStart(text: string, at: number): boolean {
+  if (at === 0) return true
+  return /[\s([{"']/.test(text[at - 1])
+}
+
+/**
+ * Resolves @mentions in a comment body against active workspace members.
+ * Supports @"Display Name", multi-word display names via longest match (@Woodstack CEO),
+ * single-word Unicode handles (@josé, @агент), usernames, and hyphenated slugs (@woodstack-ceo).
+ * Email addresses are ignored. Only members that actually matched are returned.
+ */
+export function resolveCommentMentions(ctx: Ctx, text: string): ResolvedCommentMentions {
+  const mentions: string[] = []
+  const seen = new Set<string>()
+  const members: CommentMentionMember[] = []
+  const added = new Set<string>()
+  if (!text) return { mentions, members }
+  const roster = ctx.db.all<MemberRow>(
+    'SELECT * FROM members WHERE workspace_id = ? AND deactivated_at IS NULL ORDER BY created_at, id',
+    [ctx.workspaceId],
+  )
+  const names = roster
+    .map((m) => ({ m, name: (m.display_name ?? '').trim() }))
+    .filter((x) => x.name.length > 0)
+    .sort((a, b) => b.name.length - a.name.length)
+  const pushMention = (handle: string) => {
+    const key = handle.toLowerCase()
+    if (seen.has(key)) return
+    seen.add(key)
+    mentions.push(handle)
+  }
+  const pushMember = (m: MemberRow) => {
+    if (added.has(m.id)) return
+    added.add(m.id)
+    members.push({ id: m.id, name: m.display_name, username: m.username, memberType: m.member_type === 'agent' ? 'agent' : 'human' })
+  }
+  const lower = text.toLowerCase()
+  let i = 0
+  while (i < text.length) {
+    const at = text.indexOf('@', i)
+    if (at < 0) break
+    if (!isMentionStart(text, at)) {
+      i = at + 1
+      continue
+    }
+    const rest = text.slice(at + 1)
+    // Quoted display name: @"Woodstack CEO"
+    const quoted = /^["“]([^"”\n]{1,120})["”]/.exec(rest)
+    if (quoted) {
+      const wanted = quoted[1].trim().toLowerCase()
+      const hits = roster.filter((m) => (m.display_name ?? '').trim().toLowerCase() === wanted || (m.username ?? '').toLowerCase() === wanted)
+      pushMention(quoted[1].trim())
+      for (const m of hits) pushMember(m)
+      i = at + 1 + quoted[0].length
+      continue
+    }
+    // Longest multi-word display name match.
+    let matched: { name: string; hits: MemberRow[] } | null = null
+    for (const { name } of names) {
+      if (!/\s/.test(name)) continue
+      const candidate = lower.slice(at + 1, at + 1 + name.length)
+      if (candidate !== name.toLowerCase()) continue
+      const nextCh = text[at + 1 + name.length]
+      if (nextCh && /[\p{L}\p{N}\p{M}_-]/u.test(nextCh)) continue
+      matched = { name: text.slice(at + 1, at + 1 + name.length), hits: roster.filter((m) => (m.display_name ?? '').trim().toLowerCase() === name.toLowerCase()) }
+      break
+    }
+    if (matched) {
+      pushMention(matched.name)
+      for (const m of matched.hits) pushMember(m)
+      i = at + 1 + matched.name.length
+      continue
+    }
+    const single = /^([\p{L}\p{N}][\p{L}\p{N}\p{M}._-]{0,63})/u.exec(rest)
+    if (!single) {
+      i = at + 1
+      continue
+    }
+    const handle = single[1].replace(/[._-]+$/, '')
+    if (handle) {
+      pushMention(handle)
+      for (const m of resolveMentionedMembers(ctx, [handle])) {
+        const row = roster.find((r) => r.id === m.id)
+        if (row) pushMember(row)
+      }
+    }
+    i = at + 1 + single[1].length
+  }
+  return { mentions, members }
+}
+
 /** Public base URL for links in webhook payloads, or null when none is configured. */
 function webhookPublicBase(ctx: Ctx): string | null {
   const candidates = [process.env.PUBLIC_BASE_URL, process.env.WOODSTACK_PUBLIC_URL, ctx.config.publicUrl]
@@ -152,8 +250,9 @@ function dispatchCommentWebhooks(
   comment: CommentRow,
 ): void {
   try {
-    const mentions = parseCommentMentions(comment.body)
-    const mentionedMembers = resolveMentionedMembers(ctx, mentions)
+    const resolvedMentions = resolveCommentMentions(ctx, comment.body)
+    const mentions = resolvedMentions.mentions
+    const mentionedMembers = resolvedMentions.members
     const data: Record<string, unknown> = {
       boardId: card.board_id,
       boardTitle,
@@ -242,6 +341,17 @@ export function editComment(ctx: Ctx, actor: Actor, commentId: string, bodyRaw: 
   if (!canEdit(actor, existing, access.canAdmin)) throw forbidden('You can only edit your own comments')
   const body = cleanBody(bodyRaw)
   if (body === existing.body) return commentDto(existing)
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: card.board_id,
+      cardId: card.id,
+      operation: 'agent_change',
+      summary: 'Edit comment on "' + card.title + '"',
+      payload: { kind: 'edit_comment', commentId, body },
+      before: { cardTitle: card.title, commentId, body: existing.body.slice(0, 200) },
+      after: { cardTitle: card.title, commentId, body: body.slice(0, 200) },
+    }),
+  )
   const at = ctx.now().toISOString()
   ctx.db.tx(() => {
     ctx.db.run('UPDATE comments SET body = ?, edited_at = ? WHERE id = ?', [body, at, commentId])
@@ -269,6 +379,17 @@ export function deleteComment(ctx: Ctx, actor: Actor, commentId: string): void {
   const existing = getComment(ctx, commentId)
   const { card, access } = cardWithAccess(ctx, actor.member, existing.card_id, 'edit')
   if (!canEdit(actor, existing, access.canAdmin)) throw forbidden('You can only remove your own comments')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: card.board_id,
+      cardId: card.id,
+      operation: 'agent_change',
+      summary: 'Delete comment on "' + card.title + '"',
+      payload: { kind: 'delete_comment', commentId },
+      before: { cardTitle: card.title, commentId, body: existing.body.slice(0, 200) },
+      after: { cardTitle: card.title, commentId, deleted: true },
+    }),
+  )
   ctx.db.tx(() => {
     ctx.db.run('DELETE FROM comments WHERE id = ?', [commentId])
     ctx.db.run('UPDATE cards SET updated_at = ? WHERE id = ?', [ctx.now().toISOString(), card.id])

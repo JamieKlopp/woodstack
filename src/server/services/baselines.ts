@@ -13,7 +13,7 @@ import { buildTimelineTree, cardDayBounds, computeConstrainedDates, computeCriti
 import { badRequest, notFound } from '../util/errors'
 import { newId } from '../util/ids'
 import { requireBoardAccess } from './permissions'
-import { enforceGate, maybeGateApplySchedule } from './approvals'
+import { enforceGate, maybeGateAgentWrite, maybeGateApplySchedule } from './approvals'
 import { extractJsonObject } from './aiPlan'
 import { generateWithProvider, resolveAiProvider, type AiCallOptions } from './aiProviders'
 import type { Actor, BoardBaselineRow, CardDependencyRow, CardRow } from './rows'
@@ -47,6 +47,17 @@ export function listBaselines(ctx: Ctx, actor: Actor, boardId: string): BoardBas
 
 export function createBaseline(ctx: Ctx, actor: Actor, boardId: string, name?: string): BoardBaseline {
   requireBoardAccess(ctx, actor.member, boardId, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: boardId,
+      cardId: null,
+      operation: 'agent_change',
+      summary: 'Create baseline',
+      payload: { kind: 'create_baseline', boardId, name },
+      before: null,
+      after: { name: name ?? null },
+    }),
+  )
   const now = ctx.now().toISOString()
   const label = (name ?? '').trim() || `Baseline ${now.slice(0, 10)}`
   if (label.length > 120) throw badRequest('Baseline name must be at most 120 characters')
@@ -78,6 +89,17 @@ export function deleteBaseline(ctx: Ctx, actor: Actor, baselineId: string): void
   const row = ctx.db.get<BoardBaselineRow>('SELECT * FROM board_baselines WHERE id = ?', [baselineId])
   if (!row) throw notFound('Baseline not found')
   requireBoardAccess(ctx, actor.member, row.board_id, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: row.board_id,
+      cardId: null,
+      operation: 'agent_change',
+      summary: 'Delete baseline',
+      payload: { kind: 'delete_baseline', baselineId },
+      before: { baselineId },
+      after: { baselineId, deleted: true },
+    }),
+  )
   ctx.db.run('DELETE FROM board_baselines WHERE id = ?', [baselineId])
   ctx.bus.publish({ type: 'board', boardId: row.board_id, clientId: actor.clientId })
 }

@@ -5,6 +5,14 @@ import { newId, sha256 } from '../util/ids'
 import { HttpError, badRequest, notFound } from '../util/errors'
 import { audit, requireWorkspaceAdmin } from './admin'
 import { parseScopes, type ApiScope, type ResolvedApiToken } from './apiTokens'
+import {
+  boardScopeColumns,
+  boardScopeFromRow,
+  boardScopeStrings,
+  resolveRequestedBoardScope,
+  UNRESTRICTED_TOKEN_SCOPE,
+  type TokenBoardScope,
+} from './tokenScope'
 import { getMember } from './members'
 import type { Actor, MemberRow } from './rows'
 
@@ -72,6 +80,8 @@ interface OAuthAuthCodeRow {
   expires_at: string
   used_at: string | null
   created_at: string
+  allowed_board_ids?: string | null
+  workspace_scope?: string | null
 }
 
 interface OAuthTokenRow {
@@ -85,6 +95,8 @@ interface OAuthTokenRow {
   expires_at: string
   created_at: string
   revoked_at: string | null
+  allowed_board_ids?: string | null
+  workspace_scope?: string | null
 }
 
 interface OAuthRefreshTokenRow {
@@ -101,6 +113,8 @@ interface OAuthRefreshTokenRow {
   replaced_by_id: string | null
   revoked_at: string | null
   created_at: string
+  allowed_board_ids?: string | null
+  workspace_scope?: string | null
 }
 
 export interface OAuthClientInfo {
@@ -219,12 +233,43 @@ function normalizeOAuthScopes(raw: unknown): ApiScope[] {
     } else if (s === 'offline_access') {
       // Accepted for OAuth 2.1 / OIDC client compatibility; refresh tokens are always rotated.
       continue
+    } else if (isBoardScopeString(s)) {
+      // Board scopes (board:<id>, boards:read, boards:write, workspace) are handled by boardScopeFromScopeString.
+      if (s === 'boards:read' && !out.includes('read')) out.push('read')
+      if (s === 'boards:write') {
+        if (!out.includes('read')) out.push('read')
+        if (!out.includes('write')) out.push('write')
+      }
+      continue
     } else {
       throw badRequest(`Unsupported OAuth scope: ${s}`)
     }
   }
   if (!out.includes('read')) out.unshift('read')
   return out
+}
+
+export function isBoardScopeString(s: string): boolean {
+  return s.startsWith('board:') || s === 'boards:read' || s === 'boards:write' || s === 'workspace' || s === 'workspace:all'
+}
+
+function scopeStringsOf(raw: unknown): string[] {
+  if (typeof raw === 'string') return raw.split(/[\s,]+/).filter(Boolean)
+  if (Array.isArray(raw)) return raw.filter((v): v is string => typeof v === 'string')
+  return []
+}
+
+/** Board scope requested through OAuth scope strings (board:<id> ...) and/or explicit allowedBoardIds. */
+export function requestedBoardScope(
+  ctx: Ctx,
+  scope: unknown,
+  explicit?: { allowedBoardIds?: unknown; workspaceScope?: unknown },
+): TokenBoardScope {
+  return resolveRequestedBoardScope(ctx, {
+    allowedBoardIds: explicit?.allowedBoardIds,
+    workspaceScope: explicit?.workspaceScope,
+    scopeStrings: scopeStringsOf(scope),
+  })
 }
 
 function normalizeGrantTypes(raw: unknown): string[] {
@@ -435,6 +480,8 @@ export function validateAuthorizationRequest(
     state?: string
     resource?: string
     canonicalResource?: string
+    allowedBoardIds?: unknown
+    workspaceScope?: unknown
   },
 ): {
   client: OAuthClientRow
@@ -443,6 +490,7 @@ export function validateAuthorizationRequest(
   codeChallenge: string
   state: string | null
   resource: string | null
+  boardScope: TokenBoardScope
 } {
   const client = getOAuthClient(ctx, input.clientId)
   if (!client) throw badRequest('Unknown or revoked OAuth client_id')
@@ -466,6 +514,7 @@ export function validateAuthorizationRequest(
     client,
     redirectUri: input.redirectUri,
     scopes: granted,
+    boardScope: requestedBoardScope(ctx, input.scope, { allowedBoardIds: input.allowedBoardIds, workspaceScope: input.workspaceScope }),
     codeChallenge: input.codeChallenge,
     state: input.state ? input.state.slice(0, 300) : null,
     resource,
@@ -484,8 +533,10 @@ export function issueAuthorizationCode(
     state?: string
     resource?: string
     canonicalResource?: string
+    allowedBoardIds?: unknown
+    workspaceScope?: unknown
   },
-): { code: string; state: string | null; redirectUrl: string; scopes: ApiScope[]; resource: string | null } {
+): { code: string; state: string | null; redirectUrl: string; scopes: ApiScope[]; resource: string | null; boardScope: TokenBoardScope } {
   if (sessionMember.member_type === 'agent') {
     throw new HttpError(403, 'forbidden', 'AI agents cannot grant OAuth consent. A human member must authorize.')
   }
@@ -504,8 +555,9 @@ export function issueAuthorizationCode(
   const expiresAt = new Date(now.getTime() + AUTH_CODE_TTL_MS).toISOString()
   ctx.db.run(
     `INSERT INTO oauth_auth_codes
-      (code_hash, workspace_id, client_id, member_id, redirect_uri, scopes_json, code_challenge, code_challenge_method, resource, expires_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'S256', ?, ?, ?)`,
+      (code_hash, workspace_id, client_id, member_id, redirect_uri, scopes_json, code_challenge, code_challenge_method, resource, expires_at, created_at,
+       allowed_board_ids, workspace_scope)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'S256', ?, ?, ?, ?, ?)`,
     [
       sha256(code),
       ctx.workspaceId,
@@ -517,13 +569,15 @@ export function issueAuthorizationCode(
       req.resource,
       expiresAt,
       now.toISOString(),
+      boardScopeColumns(req.boardScope).allowed,
+      boardScopeColumns(req.boardScope).workspace,
     ],
   )
 
   const url = new URL(req.redirectUri)
   url.searchParams.set('code', code)
   if (req.state) url.searchParams.set('state', req.state)
-  return { code, state: req.state, redirectUrl: url.toString(), scopes: req.scopes, resource: req.resource }
+  return { code, state: req.state, redirectUrl: url.toString(), scopes: req.scopes, resource: req.resource, boardScope: req.boardScope }
 }
 
 function pkceMatches(codeVerifier: string, codeChallenge: string): boolean {
@@ -542,6 +596,7 @@ function issueTokenPair(
   scopes: ApiScope[],
   resource: string | null,
   familyId?: string,
+  boardScope: TokenBoardScope = UNRESTRICTED_TOKEN_SCOPE,
 ): {
   access_token: string
   token_type: 'Bearer'
@@ -558,9 +613,10 @@ function issueTokenPair(
   const accessId = newId('ot')
   const accessExpiresAt = new Date(now.getTime() + ACCESS_TOKEN_TTL_SEC * 1000).toISOString()
   ctx.db.run(
-    `INSERT INTO oauth_tokens (id, workspace_id, token_hash, client_id, member_id, scopes_json, resource, expires_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [accessId, ctx.workspaceId, sha256(accessToken), client.client_id, member.id, JSON.stringify(scopes), resource, accessExpiresAt, nowStr],
+    `INSERT INTO oauth_tokens (id, workspace_id, token_hash, client_id, member_id, scopes_json, resource, expires_at, created_at, allowed_board_ids, workspace_scope)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [accessId, ctx.workspaceId, sha256(accessToken), client.client_id, member.id, JSON.stringify(scopes), resource, accessExpiresAt, nowStr,
+     boardScopeColumns(boardScope).allowed, boardScopeColumns(boardScope).workspace],
   )
 
   const refreshToken = OAUTH_REFRESH_PREFIX + randomBytes(36).toString('base64url')
@@ -569,9 +625,10 @@ function issueTokenPair(
   const refreshExpiresAt = new Date(now.getTime() + REFRESH_TOKEN_TTL_SEC * 1000).toISOString()
   ctx.db.run(
     `INSERT INTO oauth_refresh_tokens
-      (id, workspace_id, family_id, token_hash, client_id, member_id, scopes_json, resource, expires_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [refreshId, ctx.workspaceId, fid, sha256(refreshToken), client.client_id, member.id, JSON.stringify(scopes), resource, refreshExpiresAt, nowStr],
+      (id, workspace_id, family_id, token_hash, client_id, member_id, scopes_json, resource, expires_at, created_at, allowed_board_ids, workspace_scope)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [refreshId, ctx.workspaceId, fid, sha256(refreshToken), client.client_id, member.id, JSON.stringify(scopes), resource, refreshExpiresAt, nowStr,
+     boardScopeColumns(boardScope).allowed, boardScopeColumns(boardScope).workspace],
   )
 
   return {
@@ -579,7 +636,7 @@ function issueTokenPair(
     token_type: 'Bearer',
     expires_in: ACCESS_TOKEN_TTL_SEC,
     refresh_token: refreshToken,
-    scope: scopes.join(' '),
+    scope: [...scopes, ...boardScopeStrings(boardScope)].join(" "),
     ...(resource ? { resource } : {}),
     refreshTokenId: refreshId,
   }
@@ -648,7 +705,7 @@ export function exchangeAuthorizationCode(
   }
 
   const scopes = parseScopes(row.scopes_json)
-  const { refreshTokenId: _rid, ...pair } = issueTokenPair(ctx, client, member, scopes, boundResource)
+  const { refreshTokenId: _rid, ...pair } = issueTokenPair(ctx, client, member, scopes, boundResource, undefined, boardScopeFromRow(row))
 
   audit(
     ctx,
@@ -736,7 +793,7 @@ export function exchangeRefreshToken(
 
   const scopes = parseScopes(row.scopes_json)
   const pair = ctx.db.tx(() => {
-    const issued = issueTokenPair(ctx, client, member, scopes, boundResource, row.family_id)
+    const issued = issueTokenPair(ctx, client, member, scopes, boundResource, row.family_id, boardScopeFromRow(row))
     ctx.db.run(
       'UPDATE oauth_refresh_tokens SET used_at = ?, replaced_by_id = ? WHERE id = ?',
       [nowStr, issued.refreshTokenId, row.id],
@@ -796,6 +853,7 @@ export function resolveOAuthToken(ctx: Ctx, token: string): ResolvedOAuthToken |
     id: row.id,
     member,
     scopes: parseScopes(row.scopes_json),
+    boardScope: boardScopeFromRow(row),
     clientId: row.client_id,
     resource: row.resource ?? null,
   }

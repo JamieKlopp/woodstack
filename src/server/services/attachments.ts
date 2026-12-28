@@ -12,6 +12,7 @@ import { attachmentDto, isImageMime } from './dto'
 import { isOfficeDocument } from './officePreview'
 import { cardRef, cardWithAccess, getCardRow } from './cards'
 import { requireBoardAccess } from './permissions'
+import { enforceGate, maybeGateAgentWrite } from './approvals'
 import type { Actor, AttachmentRow, CardRow, MemberRow } from './rows'
 
 const BLOCKED_EXT = new Set([
@@ -54,6 +55,17 @@ export async function addFile(
 ): Promise<Attachment> {
   const { card } = cardWithAccess(ctx, actor.member, cardId, 'edit')
   assertSize(ctx, file.bytes.byteLength)
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: card.board_id,
+      cardId: card.id,
+      operation: 'agent_change',
+      summary: 'Attach file "' + file.name.slice(0, 120) + '" to "' + card.title + '"',
+      payload: { kind: 'add_file', cardId, name: file.name, claimedType: file.claimedType ?? null, bytesBase64: Buffer.from(file.bytes).toString('base64') },
+      before: { cardTitle: card.title },
+      after: { cardTitle: card.title, file: file.name },
+    }),
+  )
   const sniffed = sniffImageType(file.bytes)
   const ext = sniffed ?? extensionOf(file.name)
   if (!sniffed && BLOCKED_EXT.has(ext)) throw badRequest('That file type is not allowed')
@@ -131,6 +143,17 @@ export async function addFile(
 
 export function addLink(ctx: Ctx, actor: Actor, cardId: string, input: { url: string; name?: string }): Attachment {
   const { card } = cardWithAccess(ctx, actor.member, cardId, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: card.board_id,
+      cardId: card.id,
+      operation: 'agent_change',
+      summary: 'Attach link to "' + card.title + '"',
+      payload: { kind: 'add_link', cardId, input },
+      before: { cardTitle: card.title },
+      after: { cardTitle: card.title, url: input.url },
+    }),
+  )
   let url: URL
   try {
     url = new URL(input.url.trim())
@@ -185,6 +208,17 @@ export function removeAttachment(ctx: Ctx, actor: Actor, attachmentId: string): 
   const card = getCardRow(ctx, a.card_id)
   cardWithAccess(ctx, actor.member, card.id, 'edit')
   const at = ctx.now().toISOString()
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: card.board_id,
+      cardId: card.id,
+      operation: 'agent_change',
+      summary: 'Remove attachment from "' + card.title + '"',
+      payload: { kind: 'remove_attachment', attachmentId },
+      before: { cardTitle: card.title, attachmentId },
+      after: { cardTitle: card.title, attachmentId, removed: true },
+    }),
+  )
   ctx.db.tx(() => {
     ctx.db.run('UPDATE attachments SET deleted_at = ? WHERE id = ?', [at, attachmentId])
     if (card.cover_attachment_id === attachmentId) {
@@ -212,6 +246,17 @@ export function restoreAttachment(ctx: Ctx, actor: Actor, attachmentId: string):
   if (!a) throw notFound('Attachment')
   const card = getCardRow(ctx, a.card_id)
   cardWithAccess(ctx, actor.member, card.id, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: card.board_id,
+      cardId: card.id,
+      operation: 'agent_change',
+      summary: 'Restore attachment on "' + card.title + '"',
+      payload: { kind: 'restore_attachment', attachmentId },
+      before: { cardTitle: card.title, attachmentId },
+      after: { cardTitle: card.title, attachmentId, restored: true },
+    }),
+  )
   if (!a.deleted_at) return attachmentDto(a)
   ctx.db.tx(() => {
     ctx.db.run('UPDATE attachments SET deleted_at = NULL WHERE id = ?', [attachmentId])

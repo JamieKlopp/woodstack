@@ -49,7 +49,7 @@ describe('Sprint #3 — First-Class Agent Members (Migration 23)', () => {
   it('migrates cleanly to schema version 23 with agent columns and OAuth 2.1 tables', () => {
     const t = makeApp()
     current = t
-    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(27)
+    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(28)
     const tables = t.ctx.db
       .all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'oauth_%'")
       .map((r) => r.name)
@@ -123,9 +123,14 @@ describe('Sprint #3 — First-Class Agent Members (Migration 23)', () => {
       `http://localhost/api/lists/${listId}/cards`,
       send('POST', { title: 'Agent-filed defect' }, { authorization: `Bearer ${agentToken}` }),
     )
-    expect(cardCreateRes.status).toBe(201)
-    const cardBody = (await cardCreateRes.json()) as { cards?: { id: string }[]; card?: { id: string }; id?: string }
-    const cardId = cardBody.cards?.[0]?.id ?? cardBody.card?.id ?? cardBody.id!
+    // Default approval gates are all enabled, so an agent card creation pauses as a pending proposal.
+    expect(cardCreateRes.status).toBe(202)
+    const pendingBody = (await cardCreateRes.json()) as { pending_approval: boolean; proposal_id: string }
+    expect(pendingBody.pending_approval).toBe(true)
+    const approveRes = await api(t.app, adminCookie, '/api/proposals/' + pendingBody.proposal_id + '/approve', send('POST', {}))
+    expect(approveRes.status).toBe(200)
+    const snapAfter = await api(t.app, adminCookie, '/api/boards/' + bCreate.data.id)
+    const cardId = (snapAfter.data.cards as { id: string; title: string }[]).find((c) => c.title === 'Agent-filed defect')!.id
 
     // Assign agent to the card
     const assignRes = await api(t.app, adminCookie, `/api/cards/${cardId}/members`, send('POST', { memberId: agentId }))
@@ -218,7 +223,7 @@ describe('Sprint #3 — MCP 2026-07-28 + OAuth 2.1 + 33 Tools', () => {
     expect(pr.resource).toBe('http://localhost/mcp')
     expect(pr.authorization_servers).toEqual(['http://localhost'])
     expect(pr.bearer_methods_supported).toEqual(['header'])
-    expect(pr.scopes_supported).toEqual(['read', 'write'])
+    expect(pr.scopes_supported).toEqual(['read', 'write', 'boards:read', 'boards:write', 'board:<boardId>'])
 
     const asRes = await t.app.request('http://localhost/.well-known/oauth-authorization-server')
     expect(asRes.status).toBe(200)

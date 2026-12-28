@@ -1,3 +1,4 @@
+import { enforceGate, maybeGateAgentWrite } from './approvals'
 import type { Ctx } from '../context'
 import type { CardRelation } from '../../shared/types'
 import { newId } from '../util/ids'
@@ -27,6 +28,17 @@ export function cardIdFromRef(raw: string): string {
 
 export function addCardLink(ctx: Ctx, actor: Actor, fromCardId: string, targetRef: string): CardRelation {
   const { card: from, access } = cardWithAccess(ctx, actor.member, fromCardId, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: from.board_id,
+      cardId: from.id,
+      operation: 'agent_change',
+      summary: 'Link card "' + from.title + '"',
+      payload: { kind: 'add_card_link', fromCardId, targetRef },
+      before: { cardTitle: from.title },
+      after: { cardTitle: from.title, targetRef },
+    }),
+  )
   const targetId = cardIdFromRef(targetRef)
   if (targetId === from.id) throw badRequest('A card cannot link to itself')
   const target = getCardRow(ctx, targetId)
@@ -69,6 +81,17 @@ export function removeCardLink(ctx: Ctx, actor: Actor, linkId: string): void {
   ])
   if (!link) throw notFound('Link')
   const from = getCardRow(ctx, link.from_card_id)
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: from.board_id,
+      cardId: from.id,
+      operation: 'agent_change',
+      summary: 'Remove card link',
+      payload: { kind: 'remove_card_link', linkId },
+      before: { linkId },
+      after: { linkId, removed: true },
+    }),
+  )
   const target = getCardRow(ctx, link.to_card_id)
   let allowed = false
   try {

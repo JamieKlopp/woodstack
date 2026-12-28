@@ -878,11 +878,16 @@ export type ProposalOperation =
   | 'replace_predecessors'
   | 'apply_schedule'
   | 'bulk_update'
+  | 'create_card'
+  | 'copy_card'
+  | 'bulk_move_cards'
+  | 'bulk_copy_cards'
+  | 'agent_change'
 
 export interface AgentProposal {
   id: string
   workspaceId: string
-  boardId: string
+  boardId: string | null
   boardTitle: string | null
   cardId: string | null
   cardTitle: string | null

@@ -30,6 +30,7 @@ import { boardPath, go } from './route'
 import { viewPresetLabels } from '../shared/viewPresets'
 import { EMPTY_ACTIVE_WORK, EMPTY_CUSTOM_THEMES, EMPTY_MEMBERS, EMPTY_TEMPLATES, memberName, useStore } from './store'
 import { Avatar, Dialog, memberById, Menu, MENU_OPEN_EVENT, MenuItem, messageOf } from './ui'
+import { BulkActionBar, useBulkSelection } from './bulkSelection'
 
 type Drag =
   | { kind: 'card'; id: string; width: number; offsetX: number; offsetY: number; x: number; y: number; overList: string; overIndex: number }
@@ -204,6 +205,7 @@ export function BoardPage({ boardId, view, cardId }: { boardId: string; view: Bo
     }
   }, [boardId])
   const [selected, setSelected] = useState<string | null>(null)
+  const bulk = useBulkSelection()
   const [composeFor, setComposeFor] = useState<string | null>(null)
   const [drag, setDragState] = useState<Drag | null>(null)
   const dragRef = useRef<Drag | null>(null)
@@ -804,7 +806,15 @@ export function BoardPage({ boardId, view, cardId }: { boardId: string; view: Bo
           onOpen={(id) => go(boardPath(boardId, `/${view}?card=${encodeURIComponent(id)}`))}
         />
       ) : view === 'table' ? (
-        <TableView snapshot={current} members={members} filterCard={visibleCard} onOpen={(id) => go(boardPath(boardId, `/table?card=${encodeURIComponent(id)}`))} />
+        <TableView
+          snapshot={current}
+          members={members}
+          filterCard={visibleCard}
+          onOpen={(id) => go(boardPath(boardId, '/table?card=' + encodeURIComponent(id)))}
+          selectable={board.canEdit && !board.archivedAt}
+          selectedIds={bulk.selectedIds}
+          onToggleSelect={bulk.toggle}
+        />
       ) : view === 'workload' ? (
         <WorkloadView snapshot={current} members={members} filterCard={visibleCard} onOpen={(id) => go(boardPath(boardId, `/workload?card=${encodeURIComponent(id)}`))} onRefresh={() => loadBoard(boardId)} />
       ) : (
@@ -812,6 +822,19 @@ export function BoardPage({ boardId, view, cardId }: { boardId: string; view: Bo
           {renderLists()}
           {board.canEdit && !board.archivedAt && <AddList boardId={board.id} label={preset.addList} />}
         </div>
+      )}
+      {(view === 'board' || view === 'card' || view === 'table') && board.canEdit && !board.archivedAt && (
+        <BulkActionBar
+          boardId={boardId}
+          lists={current.lists}
+          selectedIds={bulk.selectedIds}
+          onClear={bulk.clear}
+          onDone={(text) => {
+            showToast({ text })
+            void loadBoard(boardId)
+          }}
+          onError={(text) => showToast({ text })}
+        />
       )}
       {sheetId && view !== 'archive' && view !== 'activity' && (
         <CardSheet
@@ -867,6 +890,8 @@ export function BoardPage({ boardId, view, cardId }: { boardId: string; view: Bo
           canEdit={board.canEdit && !board.archivedAt}
           filtering={filtering}
           compose={composeFor === list.id}
+          bulkSelected={bulk.selectedIds}
+          onToggleBulk={bulk.toggle}
           onCompose={(open) => setComposeFor(open ? list.id : null)}
           onSelect={setSelected}
           onOpen={(id) => go(boardPath(boardId, `/c/${encodeURIComponent(id)}`))}
@@ -1095,6 +1120,8 @@ function ListColumn(props: {
   onCollapse: (collapsed: boolean) => void
   labels: { id: string; name: string; color: string }[]
   members: import('../shared/types').Member[]
+  bulkSelected?: string[]
+  onToggleBulk?: (id: string) => void
 }) {
   const { list, cards, drag, collapsed } = props
   const stripPress = useRef<{ x: number; y: number; moved: boolean } | null>(null)
@@ -1109,7 +1136,7 @@ function ListColumn(props: {
       key: card.id,
       node: (
         <article
-          className={props.selected === card.id ? 'card is-selected' : 'card'}
+          className={(props.selected === card.id ? 'card is-selected' : 'card') + (props.bulkSelected?.includes(card.id) ? ' is-bulk-selected' : '')}
           data-card-id={card.id}
           tabIndex={0}
           onFocus={() => props.onSelect(card.id)}
@@ -1122,6 +1149,16 @@ function ListColumn(props: {
           }}
           onDragStart={(event) => event.preventDefault()}
         >
+          {props.canEdit && props.onToggleBulk && (
+            <label className="card-bulk-check" onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+              <input
+                type="checkbox"
+                aria-label={'Select ' + card.title}
+                checked={props.bulkSelected?.includes(card.id) ?? false}
+                onChange={() => props.onToggleBulk?.(card.id)}
+              />
+            </label>
+          )}
           <CardFace
             card={card}
             members={props.members}

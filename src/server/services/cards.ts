@@ -7,7 +7,7 @@ import { badRequest, notFound } from '../util/errors'
 import { evenPositions, positionAt } from '../util/positions'
 import { parseHex } from '../../shared/color'
 import { logActivity, cardActivity } from './activity'
-import { enforceGate, maybeGateCardArchive, maybeGateCardDelete, maybeGateCardMove, maybeGateCardUpdate } from './approvals'
+import { enforceGate, maybeGateAgentWrite, maybeGateCardArchive, maybeGateCardDelete, maybeGateCardMove, maybeGateCardUpdate } from './approvals'
 import { attachmentDto, buildCardSummaries } from './dto'
 import { normalizeMiro, copyCardRows } from './boards'
 import { getListRow } from './lists'
@@ -96,10 +96,24 @@ export interface CreateCardInput {
   startAt?: string | null
   dueAt?: string | null
   memberIds?: string[]
+  /** Applied in the same step as creation (so a gated agent create keeps them when approved). */
+  labelIds?: string[]
+  percentComplete?: number
+  isMilestone?: boolean
 }
 
 export function createCard(ctx: Ctx, actor: Actor, listId: string, input: CreateCardInput): CardSummary {
   const list = getListRow(ctx, listId)
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: list.board_id,
+      operation: 'create_card',
+      summary: 'Create card "' + String(input.title ?? '').trim().slice(0, 120) + '" in "' + list.title + '"',
+      payload: { kind: 'create_card', listId, input, extra: { labelIds: input.labelIds, percentComplete: input.percentComplete, isMilestone: input.isMilestone } },
+      before: { listId, listTitle: list.title },
+      after: { title: input.title, listId, listTitle: list.title, description: input.description ?? '', startAt: input.startAt ?? null, dueAt: input.dueAt ?? null },
+    }),
+  )
   const access = requireBoardAccess(ctx, actor.member, list.board_id, 'edit')
   if (list.archived_at) throw badRequest('This list is archived')
   const title = cleanTitle(input.title)
@@ -145,6 +159,15 @@ export function createCard(ctx: Ctx, actor: Actor, listId: string, input: Create
       data: { card: cardRef(c), list: { id: list.id, title: list.title } },
     })
     for (const mid of input.memberIds ?? []) addMemberInTx(ctx, actor, c, access, mid)
+    for (const lid of input.labelIds ?? []) {
+      const label = ctx.db.get<{ board_id: string }>('SELECT board_id FROM labels WHERE id = ?', [lid])
+      if (label && label.board_id === c.board_id) ctx.db.run('INSERT OR IGNORE INTO card_labels (card_id, label_id) VALUES (?, ?)', [c.id, lid])
+    }
+    if (input.percentComplete !== undefined && input.percentComplete !== null) {
+      const pct = Math.max(0, Math.min(100, Math.round(input.percentComplete)))
+      ctx.db.run('UPDATE cards SET percent_complete = ? WHERE id = ?', [pct, c.id])
+    }
+    if (input.isMilestone !== undefined) ctx.db.run('UPDATE cards SET is_milestone = ? WHERE id = ?', [input.isMilestone ? 1 : 0, c.id])
     if (c.description) notifyMentions(ctx, { text: c.description, actor: actor.member, card: c, boardTitle: access.board.title })
     return c
   })
@@ -613,6 +636,19 @@ export interface CopyCardInput {
 export function copyCard(ctx: Ctx, actor: Actor, cardId: string, input: CopyCardInput): CardSummary {
   const { card, access } = cardWithAccess(ctx, actor.member, cardId, 'view')
   const target = getListRow(ctx, input.listId)
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: target.board_id,
+      cardId: card.id,
+      access: 'edit',
+      operation: 'copy_card',
+      summary: 'Copy card "' + card.title + '" to "' + target.title + '"',
+      payload: { kind: 'copy_card', cardId, input },
+      before: { cardTitle: card.title },
+      after: { cardTitle: input.title ?? card.title, listId: target.id, listTitle: target.title },
+    }),
+  )
+  requireBoardAccess(ctx, actor.member, target.board_id, 'edit')
   if (target.archived_at) throw badRequest('That list is archived')
   const targetAccess = requireBoardAccess(ctx, actor.member, target.board_id, 'edit')
   const at = ctx.now().toISOString()
@@ -722,6 +758,22 @@ function restoreInTx(ctx: Ctx, actor: Actor, card: CardRow, at: string) {
 }
 
 export function restoreCards(ctx: Ctx, actor: Actor, cardIds: string[]): CardSummary[] {
+  if (cardIds.length) {
+    const first = ctx.db.get<CardRow>('SELECT * FROM cards WHERE id = ?', [cardIds[0]])
+    if (first) {
+      enforceGate(
+        maybeGateAgentWrite(ctx, actor, {
+          boardId: first.board_id,
+          cardId: first.id,
+          operation: 'agent_change',
+          summary: 'Restore ' + cardIds.length + ' archived card' + (cardIds.length === 1 ? '' : 's'),
+          payload: { kind: 'restore_cards', cardIds },
+          before: { cardIds, archived: true },
+          after: { cardIds, archived: false },
+        }),
+      )
+    }
+  }
   const at = ctx.now().toISOString()
   const boards = new Set<string>()
   const restored: string[] = []
@@ -803,6 +855,17 @@ function addMemberInTx(ctx: Ctx, actor: Actor, card: CardRow, access: BoardAcces
 
 export function addCardMember(ctx: Ctx, actor: Actor, cardId: string, memberId: string): CardSummary {
   const { card, access } = cardWithAccess(ctx, actor.member, cardId, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: card.board_id,
+      cardId: card.id,
+      operation: 'agent_change',
+      summary: 'Assign member to "' + card.title + '"',
+      payload: { kind: 'add_card_member', cardId, memberId },
+      before: { cardTitle: card.title, memberId, assigned: !!ctx.db.get('SELECT 1 FROM card_members WHERE card_id = ? AND member_id = ?', [cardId, memberId]) },
+      after: { cardTitle: card.title, memberId, assigned: true },
+    }),
+  )
   const changed = ctx.db.tx(() => addMemberInTx(ctx, actor, card, access, memberId))
   if (changed) publish(ctx, actor, card.board_id, cardId)
   return cardSummary(ctx, cardId)
@@ -810,6 +873,17 @@ export function addCardMember(ctx: Ctx, actor: Actor, cardId: string, memberId: 
 
 export function removeCardMember(ctx: Ctx, actor: Actor, cardId: string, memberId: string): CardSummary {
   const { card } = cardWithAccess(ctx, actor.member, cardId, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: card.board_id,
+      cardId: card.id,
+      operation: 'agent_change',
+      summary: 'Remove assignee from "' + card.title + '"',
+      payload: { kind: 'remove_card_member', cardId, memberId },
+      before: { cardTitle: card.title, memberId, assigned: true },
+      after: { cardTitle: card.title, memberId, assigned: false },
+    }),
+  )
   const m = getMember(ctx, memberId)
   ctx.db.tx(() => {
     const r = ctx.db.run('DELETE FROM card_members WHERE card_id = ? AND member_id = ?', [cardId, memberId])
@@ -835,6 +909,19 @@ export function setCardLabel(ctx: Ctx, actor: Actor, cardId: string, labelId: st
   )
   if (!label || label.board_id !== card.board_id) throw notFound('Label')
   const had = !!ctx.db.get('SELECT 1 FROM card_labels WHERE card_id = ? AND label_id = ?', [cardId, labelId])
+  if (had !== on) {
+    enforceGate(
+      maybeGateAgentWrite(ctx, actor, {
+        boardId: card.board_id,
+        cardId: card.id,
+        operation: 'agent_change',
+        summary: (on ? 'Add' : 'Remove') + ' label "' + (label.name || label.color) + '" ' + (on ? 'to' : 'from') + ' "' + card.title + '"',
+        payload: { kind: 'set_card_label', cardId, labelId, on },
+        before: { cardTitle: card.title, labelId, on: had },
+        after: { cardTitle: card.title, labelId, on },
+      }),
+    )
+  }
   ctx.db.tx(() => {
     if (on) ctx.db.run('INSERT OR IGNORE INTO card_labels (card_id, label_id) VALUES (?, ?)', [cardId, labelId])
     else ctx.db.run('DELETE FROM card_labels WHERE card_id = ? AND label_id = ?', [cardId, labelId])

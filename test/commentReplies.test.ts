@@ -34,7 +34,7 @@ async function notes(t: TestApp, cookie: string) {
 describe('threaded comment replies', () => {
   it('migration 14 adds parent_comment_id and its index', () => {
     const t = (current = makeApp())
-    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(27)
+    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(28)
     const cols = t.ctx.db.all<{ name: string }>('PRAGMA table_info(comments)').map((c) => c.name)
     expect(cols).toContain('parent_comment_id')
     const idx = t.ctx.db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'comments'").map((i) => i.name)

@@ -242,7 +242,14 @@ export function mintAgentToken(
   ctx: Ctx,
   actor: Actor,
   agentId: string,
-  input: { name?: string; scopes?: unknown; expiresInDays?: unknown },
+  input: {
+    name?: string
+    scopes?: unknown
+    expiresInDays?: unknown
+    allowedBoardIds?: unknown
+    boardIds?: unknown
+    workspaceScope?: unknown
+  },
 ): { token: string; info: ApiTokenInfo } {
   requireWorkspaceAdmin(actor)
   const agent = requireAgentMember(ctx, agentId)
@@ -253,10 +260,15 @@ export function mintAgentToken(
     name: input.name?.trim() || `${agent.display_name} token`,
     scopes: input.scopes ?? (agent.role === 'viewer' || agent.role === 'observer' ? ['read'] : ['read', 'write']),
     expiresInDays: input.expiresInDays,
+    allowedBoardIds: input.allowedBoardIds,
+    boardIds: input.boardIds,
+    workspaceScope: input.workspaceScope,
   })
   audit(ctx, actor, 'agent.token.mint', { id: agent.id, name: agent.display_name }, `Minted scoped token "${created.info.name}" for AI agent ${agent.display_name}`, {
     tokenId: created.info.id,
     scopes: created.info.scopes,
+    allowedBoardIds: created.info.allowedBoardIds,
+    workspaceScope: created.info.workspaceScope,
   })
   return created
 }

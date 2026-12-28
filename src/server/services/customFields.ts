@@ -3,6 +3,7 @@ import type { CustomFieldDef, CustomFieldType, CustomFieldValue } from '../../sh
 import { badRequest, notFound } from '../util/errors'
 import { newId } from '../util/ids'
 import { requireBoardAccess } from './permissions'
+import { enforceGate, maybeGateAgentWrite } from './approvals'
 import type { Actor, CardRow, CustomFieldDefRow, MemberRow } from './rows'
 
 export const CUSTOM_FIELD_TYPES: readonly CustomFieldType[] = [
@@ -74,6 +75,17 @@ export function createCustomField(
   boardId: string,
   input: { name: string; fieldType: CustomFieldType; options?: string[]; position?: number },
 ): CustomFieldDef {
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: boardId,
+      cardId: null,
+      operation: 'agent_change',
+      summary: 'Create custom field "' + String(input.name ?? '').slice(0, 120) + '"',
+      payload: { kind: 'create_custom_field', boardId, input },
+      before: null,
+      after: { name: input.name, fieldType: input.fieldType },
+    }),
+  )
   requireBoardAccess(ctx, actor.member, boardId, 'edit')
   const name = input.name.trim().slice(0, 120)
   if (!name) throw badRequest('Custom field name cannot be empty')
@@ -98,6 +110,22 @@ export function updateCustomField(
   fieldId: string,
   patch: { name?: string; fieldType?: CustomFieldType; options?: string[]; position?: number },
 ): CustomFieldDef {
+  {
+    const existing = ctx.db.get<CustomFieldDefRow>('SELECT * FROM custom_field_defs WHERE id = ?', [fieldId])
+    if (existing) {
+  enforceGate(
+      maybeGateAgentWrite(ctx, actor, {
+        boardId: existing.board_id,
+        cardId: null,
+        operation: 'agent_change',
+        summary: 'Update custom field "' + existing.name + '"',
+        payload: { kind: 'update_custom_field', fieldId, patch },
+        before: { fieldId, name: existing.name },
+        after: { fieldId, name: patch.name ?? existing.name },
+      }),
+    )
+    }
+  }
   const row = ctx.db.get<CustomFieldDefRow>('SELECT * FROM custom_field_defs WHERE id = ?', [fieldId])
   if (!row) throw notFound('Custom field not found')
   requireBoardAccess(ctx, actor.member, row.board_id, 'edit')
@@ -119,6 +147,17 @@ export function deleteCustomField(ctx: Ctx, actor: Actor, fieldId: string): void
   const row = ctx.db.get<CustomFieldDefRow>('SELECT * FROM custom_field_defs WHERE id = ?', [fieldId])
   if (!row) throw notFound('Custom field not found')
   requireBoardAccess(ctx, actor.member, row.board_id, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: row.board_id,
+      cardId: null,
+      operation: 'agent_change',
+      summary: 'Delete custom field "' + row.name + '"',
+      payload: { kind: 'delete_custom_field', fieldId },
+      before: { fieldId, name: row.name },
+      after: { fieldId, deleted: true },
+    }),
+  )
   ctx.db.run('DELETE FROM custom_field_defs WHERE id = ?', [fieldId])
   ctx.bus.publish({ type: 'board', boardId: row.board_id, clientId: actor.clientId })
 }
@@ -187,6 +226,17 @@ export function setCardCustomValue(
   const card = ctx.db.get<CardRow>('SELECT * FROM cards WHERE id = ?', [cardId])
   if (!card) throw notFound('Card not found')
   requireBoardAccess(ctx, actor.member, card.board_id, 'edit')
+  enforceGate(
+    maybeGateAgentWrite(ctx, actor, {
+      boardId: card.board_id,
+      cardId: card.id,
+      operation: 'agent_change',
+      summary: 'Update custom field on "' + card.title + '"',
+      payload: { kind: 'set_custom_value', cardId, fieldId, rawValue },
+      before: { cardTitle: card.title, fieldId },
+      after: { cardTitle: card.title, fieldId, value: rawValue ?? null },
+    }),
+  )
   const field = ctx.db.get<CustomFieldDefRow>('SELECT * FROM custom_field_defs WHERE id = ?', [fieldId])
   if (!field || field.board_id !== card.board_id) throw notFound('Custom field not found on this board')
   const value = normalizeCustomFieldValue(field.field_type, rawValue)

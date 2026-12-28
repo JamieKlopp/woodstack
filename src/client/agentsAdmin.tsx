@@ -5,6 +5,8 @@ import { api } from './api'
 import { ago } from './format'
 import { AgentBadge, Avatar, Field, messageOf } from './ui'
 
+const EMPTY_BOARD_IDS: string[] = []
+
 interface AgentTokenInfo {
   id: string
   memberId: string
@@ -15,6 +17,8 @@ interface AgentTokenInfo {
   expiresAt: string | null
   revokedAt: string | null
   createdAt: string
+  allowedBoardIds?: string[] | null
+  workspaceScope?: 'workspace' | 'boards'
 }
 
 interface AgentMemberView {
@@ -61,6 +65,8 @@ export function AgentsAdminPanel({
     bulk_update: true,
   })
   const [savingPolicy, setSavingPolicy] = useState(false)
+  const [boards, setBoards] = useState<{ id: string; title: string }[]>([])
+  const [mintBoards, setMintBoards] = useState<Record<string, string[]>>({})
 
   const load = useCallback(async () => {
     try {
@@ -68,6 +74,9 @@ export function AgentsAdminPanel({
         api<{ agents: AgentMemberView[] }>('api/admin/agents'),
         api<{ policy: WorkspaceApprovalPolicy }>('api/admin/approval-policy').catch(() => null),
       ])
+      const boardRes = await api<{ boards?: { id: string; title: string }[] } | { id: string; title: string }[]>('api/boards').catch(() => null)
+      const boardList = Array.isArray(boardRes) ? boardRes : (boardRes?.boards ?? [])
+      setBoards(boardList.map((b) => ({ id: b.id, title: b.title })))
       setAgents(res.agents)
       if (polRes?.policy?.gates) setWsGates(polRes.policy.gates)
       setError('')
@@ -124,7 +133,7 @@ export function AgentsAdminPanel({
     }
   }
 
-  async function handleMintToken(agent: AgentMemberView, scopes: ('read' | 'write')[]) {
+  async function handleMintToken(agent: AgentMemberView, scopes: ('read' | 'write')[], allowedBoardIds: string[] = []) {
     setBusy(true)
     setError('')
     try {
@@ -133,6 +142,7 @@ export function AgentsAdminPanel({
         body: JSON.stringify({
           name: `${agent.member.displayName} (${scopes.includes('write') ? 'read+write' : 'read-only'})`,
           scopes,
+          ...(allowedBoardIds.length ? { allowedBoardIds, workspaceScope: 'boards' } : {}),
         }),
       })
       setRevealedToken({ agentName: agent.member.displayName, token: res.token })
@@ -384,6 +394,25 @@ export function AgentsAdminPanel({
                         <option value="custom">Custom gates</option>
                       )}
                     </select>
+                    {isActive && boards.length > 0 && (
+                      <select
+                        multiple
+                        aria-label={`Limit new token for ${item.member.displayName} to boards`}
+                        title="Optional: limit the next minted token to selected boards (leave empty for all boards)"
+                        value={mintBoards[item.member.id] ?? EMPTY_BOARD_IDS}
+                        disabled={busy}
+                        onChange={(e) => {
+                          const picked = Array.from(e.target.selectedOptions).map((o) => o.value)
+                          setMintBoards((prev) => ({ ...prev, [item.member.id]: picked }))
+                        }}
+                      >
+                        {boards.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.title}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     {isActive && (
                       <button
                         type="button"
@@ -393,6 +422,7 @@ export function AgentsAdminPanel({
                           void handleMintToken(
                             item,
                             item.member.role === 'viewer' || item.member.role === 'observer' ? ['read'] : ['read', 'write'],
+                            mintBoards[item.member.id] ?? EMPTY_BOARD_IDS,
                           )
                         }
                       >
@@ -409,7 +439,8 @@ export function AgentsAdminPanel({
                     {activeTokens.map((t) => (
                       <li key={t.id}>
                         <span>
-                          <code>{t.prefix}…</code> · {t.name} ({t.scopes.join(', ')}) ·{' '}
+                          <code>{t.prefix}…</code> · {t.name} ({t.scopes.join(', ')})
+                          {t.allowedBoardIds ? ` · boards: ${t.allowedBoardIds.map((id) => boards.find((b) => b.id === id)?.title ?? id).join(', ')}` : ' · all boards'} ·{' '}
                           <span className="muted">{t.lastUsedAt ? `used ${ago(t.lastUsedAt)}` : 'never used'}</span>
                         </span>
                         <button type="button" className="text-btn" disabled={busy} onClick={() => void handleRevokeToken(item.member.id, t.id)}>

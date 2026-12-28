@@ -99,7 +99,7 @@ describe('Sprint #4 — Agent Approval Gates + Audit Log Polish (Migration 24)',
   it('migrates cleanly to schema version 24 with approval_policies, agent_proposals, and audit_log tables', () => {
     const t = makeApp()
     current = t
-    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(27)
+    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(28)
     const tables = t.ctx.db
       .all<{ name: string }>(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('approval_policies', 'agent_proposals', 'audit_log')",
@@ -329,7 +329,7 @@ describe('Sprint #4 — Agent Approval Gates + Audit Log Polish (Migration 24)',
     const listTools = await mcpCall(t, agentToken, 'tools/list', {}, 1)
     expect(listTools.status).toBe(200)
     const toolNames = (listTools.data.result.tools as Array<{ name: string }>).map((x) => x.name)
-    expect(toolNames.length).toBe(40)
+    expect(toolNames.length).toBe(42)
     expect(toolNames).toContain('list_proposals')
     expect(toolNames).toContain('get_proposal')
     expect(toolNames).toContain('get_approval_policy')
