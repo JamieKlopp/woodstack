@@ -1,29 +1,48 @@
-# AI agent connectors
+# AI Agent Connectors & Governance
 
-Every Woodstack server includes built-in connectors so AI agents can read and update boards:
+Every Woodstack server ships with native, agent-first connectors and governance controls so AI agents can collaborate alongside humans safely:
 
-- **Model Context Protocol (MCP)** over Streamable HTTP at `/mcp`, plus a stdio bridge (`waypoint-mcp`) for desktop agents.
-- **OpenAPI 3.1** description of the REST API at `/api/openapi.json`, for agents and automation tools that import OpenAPI.
-- **Discovery metadata** at `/.well-known/mcp.json`.
-- **Scoped API tokens** (`wp_...`) with `read` or `read` + `write` access.
+- **Model Context Protocol (MCP)** over Streamable HTTP at `/mcp` (supporting protocol versions `2026-07-28`, `2025-06-18`, `2025-03-26`, and `2024-11-05`), plus a stdio bridge (`waypoint-mcp`) for local desktop agents.
+- **37 Scoped MCP Tools** (20 read, 17 write) spanning boards, cards, Critical Path Method (CPM), Gantt baselines, schedule repair, workload, saved views, deterministic automation rules, intake forms, webhooks, first-class agent members, approval proposals, and the unified audit log.
+- **OAuth 2.1 Self-Connect** (RFC 9728 + RFC 8414 discovery, RFC 7591 open Dynamic Client Registration with per-IP rate limiting and admin revocation, CSRF-protected web consent UI, mandatory PKCE `S256`, rotating refresh tokens with reuse detection, RFC 7009 revocation, and RFC 8707 `resource` audience binding).
+- **First-Class Agent Members & Scoped API Tokens** (`wp_live_...`) with `read` or `read` + `write` scopes.
+- **Agent Approval Gates (Control Plane)** enforced inside the core write layer so high-impact agent actions queue for one-click human Approve, Reject, or Undo with before/after diffs.
+- **Unified Audit Log** recording every human and agent action, proposal, approval, rejection, and undo with dual attribution (agent identity + approving human).
+- **OpenAPI 3.1** specification at `/api/openapi.json` and MCP discovery metadata at `/.well-known/mcp.json`.
 
-These work with Grok Bot, Gemini, Meta Muse, Claude, ChatGPT, Cursor, and any other MCP- or OpenAPI-capable agent.
+These work with **Claude**, **ChatGPT**, **Cursor**, **Grok Bot**, **Gemini**, **Meta Muse**, and any MCP- or OpenAPI-capable agent.
 
-## 1. Create an API token
+---
 
-1. Sign in to Woodstack.
-2. Open the account menu (your avatar, top right) and choose **AI Connectors**.
-3. Enter a name, choose **Read only** or **Read + write**, optionally set an expiry, and click **Create token**.
-4. Copy the token (`wp_live_...`). It is shown only once. The panel also shows ready-to-copy connection snippets with your server's address filled in.
+## 1. Authentication Options
 
-Tokens act as the person who created them and can only see boards that person can see. Revoke a token from the same panel at any time. Workspace admins can see and revoke anyone's tokens.
+### Option A: OAuth 2.1 Self-Connect (Recommended for Claude, ChatGPT, and Cursor)
+
+MCP clients that support OAuth 2.1 can connect to your Woodstack server automatically with no manual token pasting:
+
+1. Point the MCP client at `https://your-woodstack.example.com/mcp`.
+2. Unauthenticated requests to `POST /mcp` return `401` with `WWW-Authenticate: Bearer realm="woodstack", resource_metadata="https://your-woodstack.example.com/.well-known/oauth-protected-resource"`.
+3. The client discovers the authorization server via `/.well-known/oauth-protected-resource` (RFC 9728) and `/.well-known/oauth-authorization-server` (RFC 8414).
+4. The client self-registers via `POST /api/oauth/register` (RFC 7591 open Dynamic Client Registration, rate-limited per IP, accepting `https://` and loopback `http://127.0.0.1` / `http://localhost` redirect URIs for public PKCE clients).
+5. The client opens `GET /api/oauth/authorize` in the user's browser with PKCE (`code_challenge_method=S256`) and `resource=https://your-woodstack.example.com/mcp` (RFC 8707).
+6. If not signed in yet, Woodstack displays an inline sign-in form and returns right back to the CSRF-protected **OAuth Consent Page** showing the client name, redirect URI, target MCP resource, and requested scopes.
+7. Clicking **Approve** redirects back with a single-use authorization code, which the client exchanges at `POST /api/oauth/token` for a resource-bound access token (`wo_live_...`, 24-hour TTL) and a rotating refresh token (`wr_live_...`, 30-day TTL).
+8. Refreshing via `grant_type=refresh_token` rotates the refresh token; replaying an already-rotated refresh token automatically revokes the entire token family.
+9. Clients can revoke tokens at `POST /api/oauth/revoke` (RFC 7009). Workspace admins can inspect all registered OAuth clients via `GET /api/admin/oauth/clients` and revoke any client (and all its tokens) via `DELETE /api/admin/oauth/clients/:clientId`.
+
+### Option B: Scoped API / Agent Tokens (`wp_live_...`)
+
+For headless scripts, CI bots, or dedicated **First-Class Agent Members**:
+
+1. **Personal token:** Sign in to Woodstack, open the account menu (top right), choose **AI Connectors**, pick `read` or `read + write`, and create a token.
+2. **First-Class Agent Member:** Workspace admins can create dedicated AI agent accounts (`member_type = 'agent'`) under **Admin → AI Agents** with owner attribution, provider/model metadata, per-agent approval policy, and scoped `wp_live_...` tokens. Agents cannot log in with a password and cannot approve, reject, or undo proposals.
 
 | Scope | Allows |
 | --- | --- |
 | `read` | `GET`/`HEAD` REST requests, read-only MCP tools, and MCP resources |
-| `read` + `write` | Everything `read` allows, plus creating and changing boards, lists, cards, comments, checklists, and dependencies |
+| `read` + `write` | Everything `read` allows, plus write tools and REST mutations (subject to approval gates for agent members) |
 
-Only a SHA-256 hash of each token is stored. API tokens cannot create other tokens, change passwords, or switch sessions; those need a normal signed-in session.
+Only a SHA-256 hash of each token is stored. API tokens cannot manage other tokens, passwords, sessions, SSO settings, agent accounts, or OAuth clients.
 
 Send the token on every request:
 
@@ -31,81 +50,155 @@ Send the token on every request:
 Authorization: Bearer wp_live_...
 ```
 
+---
+
 ## 2. Endpoints
 
-Replace `https://waypoint.example.com` with your server's address.
+Replace `https://your-woodstack.example.com` with your server's public URL.
 
 | Endpoint | Purpose |
 | --- | --- |
-| `POST https://waypoint.example.com/mcp` | MCP Streamable HTTP (JSON-RPC 2.0). Stateless: `GET` and `DELETE` return 405. |
-| `GET https://waypoint.example.com/.well-known/mcp.json` | Discovery metadata: endpoint, auth type, OpenAPI URL, tools. |
-| `GET https://waypoint.example.com/api/openapi.json` | OpenAPI 3.1 spec with a `bearerAuth` security scheme. |
+| `POST /mcp` | MCP Streamable HTTP (JSON-RPC 2.0, `2026-07-28` + backward compatibility). Stateless (`GET`/`DELETE` return 405). |
+| `GET /.well-known/mcp.json` | MCP discovery metadata: endpoint, protocol versions, auth, OpenAPI URL, and all 37 tools. |
+| `GET /.well-known/oauth-protected-resource` | RFC 9728 OAuth Protected Resource metadata (`resource`, `authorization_servers`, `scopes_supported`). |
+| `GET /.well-known/oauth-authorization-server` | RFC 8414 Authorization Server metadata (`authorization_endpoint`, `token_endpoint`, `registration_endpoint`, `revocation_endpoint`, `resource_indicators_supported`). |
+| `POST /api/oauth/register` | RFC 7591 open Dynamic Client Registration (public PKCE clients, per-IP rate-limited). |
+| `GET / POST /api/oauth/authorize` | HTML OAuth 2.1 web consent page (with inline sign-in & CSRF protection) and authorization code issuance. |
+| `POST /api/oauth/token` | OAuth 2.1 token endpoint (`authorization_code` + PKCE `S256`, `refresh_token` rotation, RFC 8707 `resource` binding). |
+| `POST /api/oauth/revoke` | RFC 7009 token revocation for access tokens (`wo_...`) and refresh token families (`wr_...`). |
+| `GET /api/openapi.json` | OpenAPI 3.1 spec with `bearerAuth` security scheme. |
 
-If the server is hosted under a sub-path (`WAYPOINT_BASE_PATH`), prefix each path with it. Set `WAYPOINT_PUBLIC_URL` to the public address if the server sits behind a proxy and the spec should advertise that address.
+If hosted under a sub-path (`WAYPOINT_BASE_PATH`), prefix each path with it. Set `WAYPOINT_PUBLIC_URL` behind a reverse proxy so discovery metadata and RFC 8707 resource URIs advertise the canonical public origin.
 
-### MCP tools
+---
 
-Read tools (need `read`):
+## 3. MCP Tools (37 Total: 20 Read, 17 Write)
 
-| Tool | What it does |
-| --- | --- |
-| `list_boards` | Lists boards you can see |
-| `get_board` | Board metadata, lists, cards, labels, members, dependencies |
-| `search_cards` | Text search, optionally within one board |
-| `get_card` | Full card: description, checklists, comments, attachments, dependencies |
-| `list_dependencies` | Timeline/Gantt dependencies on a board |
-| `list_members` | Workspace members and their ids |
+### Boards, Lists & Cards
 
-Write tools (need `write`):
+| Tool | Scope | What it does |
+| --- | --- | --- |
+| `list_boards` | `read` | List boards visible to the caller with ids, titles, and summary counts |
+| `get_board` | `read` | Full board snapshot: metadata, lists, cards, labels, members, and dependencies |
+| `search_cards` | `read` | Search cards across titles, descriptions, comments, and checklists |
+| `get_card` | `read` | Full card details: description, checklists, comments, attachments, assignees, labels, dates, progress, dependencies |
+| `list_members` | `read` | List workspace members and their ids |
+| `create_board` | `write` | Create a new board (`standard` or `blank` template) |
+| `create_list` | `write` | Add a list (column) to a board |
+| `create_card` | `write` | Create a card with optional description, dates, progress, milestone flag, labels, and assignees |
+| `update_card` | `write` | Update a card's title, description, dates, progress, milestone flag, or archived state |
+| `move_card` | `write` | Move a card to another list or reorder within its list |
+| `archive_card` | `write` | Archive a card |
+| `add_comment` | `write` | Add a comment to a card |
+| `add_checklist_item` | `write` | Add an item to a card checklist |
+| `toggle_checklist_item` | `write` | Check, uncheck, or toggle a checklist item |
 
-| Tool | What it does |
-| --- | --- |
-| `create_board` | Creates a board |
-| `create_list` | Adds a list to a board |
-| `create_card` | Creates a card with description, dates, progress, milestone, labels, assignees |
-| `update_card` | Updates title, description, dates, progress, milestone, archived state |
-| `move_card` | Moves a card to a list and position |
-| `archive_card` | Archives a card |
-| `add_comment` | Comments on a card |
-| `add_checklist_item` | Adds a checklist item (creates a checklist if needed) |
-| `toggle_checklist_item` | Checks or unchecks an item |
-| `add_dependency` | Links cards with FS, SS, FF, or SF dependencies |
-| `remove_dependency` | Removes a dependency |
+### Timeline, Gantt CPM, Baselines & Schedule Repair
 
-### MCP resources
+| Tool | Scope | What it does |
+| --- | --- | --- |
+| `list_dependencies` | `read` | List FS, SS, FF, and SF task dependencies (with lag days) on a board |
+| `add_dependency` | `write` | Link two cards on a board with an FS/SS/FF/SF dependency |
+| `remove_dependency` | `write` | Remove a task dependency by id |
+| `get_critical_path` | `read` | Run deterministic Critical Path Method (CPM): critical task ids, total duration, driving chain, per-task float/slack |
+| `list_baselines` | `read` | List saved Gantt baseline snapshots for a board |
+| `create_baseline` | `write` | Snapshot the current board schedule as a named Gantt baseline |
+| `compare_baseline` | `read` | Compare current board dates against a saved baseline for per-card slip/variance in days |
+| `propose_schedule_repair` | `read` | Run deterministic Schedule Repair analysis and return concrete repair options |
+| `get_workload` | `read` | Compute weekly per-assignee task load and capacity overload status |
 
-- `waypoint://boards`: JSON list of boards
-- `waypoint://board/{boardId}`: full JSON snapshot of one board
+### Views, Automation Rules, Intake Forms & Webhooks
 
-## 3. Connect an agent
+| Tool | Scope | What it does |
+| --- | --- | --- |
+| `list_saved_views` | `read` | List saved filtered views on a board |
+| `create_saved_view` | `write` | Create a named saved view on a board |
+| `list_rules` | `read` | List deterministic automation rules on a board |
+| `create_rule_from_prompt` | `write` | Parse a plain-English automation prompt into a deterministic rule and optionally save it |
+| `get_intake_form` | `read` | Get a board's public intake form configuration and URL path (board admin) |
+| `configure_intake_form` | `write` | Enable, disable, or update a board's public intake form (board admin) |
+| `list_webhooks` | `read` | List outbound webhooks and recent delivery status (board admin) |
+| `create_webhook` | `write` | Create an SSRF-validated outbound webhook on a board (board admin) |
 
-### Remote MCP (recommended)
+### First-Class Agents, Approval Gates & Audit Log
 
-Most agents that support remote MCP servers take a URL and headers:
+| Tool | Scope | What it does |
+| --- | --- | --- |
+| `list_agent_members` | `read` | List workspace AI agent members, roles, capabilities, and owner metadata |
+| `assign_agent_to_card` | `write` | Assign an AI agent (or human member) to a card with proper actor attribution |
+| `list_proposals` | `read` | List pending, approved, rejected, or undone approval proposals for a board or calling agent |
+| `get_proposal` | `read` | Inspect live status, before/after diff, decision note, and approving/rejecting human for a proposal |
+| `get_approval_policy` | `read` | Inspect effective approval gates at the workspace, board, and calling-agent level |
+| `list_audit_log` | `read` | Query the unified workspace/board audit log (filter by `actorType`, `memberId`, `actionType`, `boardId`, or search text) |
+
+---
+
+## 4. Agent Approval Gates & Unified Audit Log
+
+Approval gates are enforced **inside Woodstack's core write services**, so every REST endpoint and MCP tool obeys the same governance policy without bypasses.
+
+### Policy Modes
+
+- **Workspace default gates** (`GET/PUT /api/admin/approval-policy`): toggles for `schedule_shift`, `move_done_blocked`, `delete_card`, and `bulk_update` (all enabled by default).
+- **Board overrides** (`GET/PUT /api/boards/:id/approval-policy`): `inherit` workspace defaults or set `custom` gates per board.
+- **Per-agent overrides**: `inherit`, `custom`, `all_writes` (gate every write by that agent), or `trusted` (skip approval gates for a verified agent).
+
+### Gated Operations
+
+When a gated agent attempts a high-impact write via REST or MCP, Woodstack does **not** mutate board state. Instead, it stores a pending proposal with a before/after diff and returns HTTP `202` (REST) or structured JSON (MCP) with `pending_approval: true`, `proposal_id`, `action_type`, and `diff`. Covered paths include:
+
+- Card date/milestone/parent shifts (`schedule_shift`) and marking/unmarking completion
+- Moving cards **into or out of** Done or Blocked lists (`move_done_blocked`)
+- Card archive/delete, bulk card updates, and `POST /api/lists/:id/archive-cards`
+- Applying multi-card AI plans (`POST /api/boards/:id/ai-plan/apply`)
+- List archive/delete and board archive/delete
+- Creating, updating, or deleting outbound webhooks and automation rules
+- Timeline dependency mutations and bulk schedule-repair apply
+
+### Human Review, Undo & Dual Attribution
+
+- Pending proposals appear in the board **Approvals** drawer where a human member can **Approve**, **Reject**, or **Undo** in one click.
+- Agents receive `403 Forbidden` if they attempt to approve, reject, or undo any proposal.
+- When a human approves an agent's proposal, both the **card activity feed** (`<Agent> (approved by <Human>)`) and the **Unified Audit Log** (`/api/audit-log` and `list_audit_log`) record both the proposing agent and the approving human.
+
+---
+
+## 5. Client Setup Examples
+
+### Claude Desktop, Claude Code, and Cursor
+
+**OAuth 2.1 (recommended):** Add your Woodstack MCP URL (`https://your-woodstack.example.com/mcp`) as a remote MCP server in Claude, ChatGPT, or Cursor and complete the browser consent prompt.
+
+**Claude Code (Bearer token):**
+
+```bash
+claude mcp add --transport http woodstack https://your-woodstack.example.com/mcp \
+  --header "Authorization: Bearer wp_live_..."
+```
+
+**Cursor (`~/.cursor/mcp.json`):**
 
 ```json
 {
   "mcpServers": {
-    "waypoint": {
-      "url": "https://waypoint.example.com/mcp",
+    "woodstack": {
+      "url": "https://your-woodstack.example.com/mcp",
       "headers": { "Authorization": "Bearer wp_live_..." }
     }
   }
 }
 ```
 
-### Stdio MCP bridge
-
-Desktop agents that launch a local process can use the bridge in `bin/waypoint-mcp.mjs`. It speaks MCP over stdio and forwards to your server.
+**Local stdio bridge (for stdio-only clients):**
 
 ```json
 {
   "mcpServers": {
-    "waypoint": {
+    "woodstack": {
       "command": "node",
-      "args": ["/path/to/waypoint/bin/waypoint-mcp.mjs"],
+      "args": ["/path/to/woodstack/bin/waypoint-mcp.mjs"],
       "env": {
-        "WAYPOINT_URL": "https://waypoint.example.com",
+        "WAYPOINT_URL": "https://your-woodstack.example.com",
         "WAYPOINT_API_TOKEN": "wp_live_..."
       }
     }
@@ -113,115 +206,38 @@ Desktop agents that launch a local process can use the bridge in `bin/waypoint-m
 }
 ```
 
-From a clone you can also run `npm run mcp`. If the `waypoint` package is installed from npm, `npx -y waypoint-mcp` works too.
+### Grok Bot, Gemini, Meta Muse, ChatGPT, Zapier, Make & n8n
 
-### Grok Bot
+- **Remote MCP:** `https://your-woodstack.example.com/mcp` with OAuth 2.1 or `Authorization: Bearer wp_live_...`
+- **OpenAPI 3.1:** Import `https://your-woodstack.example.com/api/openapi.json` with Bearer authentication
 
-Add a custom remote MCP connector with:
-
-- URL: `https://waypoint.example.com/mcp`
-- Header: `Authorization: Bearer wp_live_...`
-
-### Gemini
-
-**Gemini CLI**: add the server to `~/.gemini/settings.json`. For remote MCP use `httpUrl`; for the stdio bridge use `command`:
-
-```json
-{
-  "mcpServers": {
-    "waypoint": {
-      "httpUrl": "https://waypoint.example.com/mcp",
-      "headers": { "Authorization": "Bearer wp_live_..." }
-    }
-  }
-}
-```
-
-**Google Agent Development Kit (ADK)**: use an MCP toolset pointed at `https://waypoint.example.com/mcp` with the Bearer header, or an OpenAPI tool built from `https://waypoint.example.com/api/openapi.json` with Bearer authentication. Vertex AI Extensions and other Google tools that import OpenAPI can use the same spec URL.
-
-### Meta Muse
-
-Add a connector using either:
-
-- MCP: `https://waypoint.example.com/mcp` with `Authorization: Bearer wp_live_...`, or
-- OpenAPI: import `https://waypoint.example.com/api/openapi.json` and set authentication to Bearer with your token.
-
-### Claude Desktop, Claude Code, and Cursor
-
-**Claude Code**:
+### Quick curl test
 
 ```bash
-claude mcp add --transport http waypoint https://waypoint.example.com/mcp \
-  --header "Authorization: Bearer wp_live_..."
-```
-
-**Cursor**: add the remote MCP config above to `~/.cursor/mcp.json` (or the project's `.cursor/mcp.json`).
-
-**Claude Desktop**: if your version supports remote connectors, add the remote MCP URL with the Bearer header. Otherwise use the stdio bridge config above in `claude_desktop_config.json`.
-
-### ChatGPT custom actions
-
-1. Create a custom GPT and open **Configure > Actions > Create new action**.
-2. Import the schema from `https://waypoint.example.com/api/openapi.json`.
-3. Set authentication to **API Key**, auth type **Bearer**, and paste your `wp_...` token.
-
-The server must be reachable over HTTPS from the internet for ChatGPT to call it.
-
-### Zapier, Make, and n8n
-
-Import `https://waypoint.example.com/api/openapi.json` or call the REST endpoints directly with the Bearer header.
-
-## 4. Try it with curl
-
-```bash
-curl -s https://waypoint.example.com/mcp \
+curl -s https://your-woodstack.example.com/mcp \
   -H "Authorization: Bearer wp_live_..." \
   -H "Content-Type: application/json" \
-  -H "Accept: application/json, text/event-stream" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_boards","arguments":{}}}'
+  -H "MCP-Protocol-Version: 2026-07-28" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
 ```
 
+---
 
-## 5. Bring your own AI (BYOAI)
+## 6. Bring Your Own AI (BYOAI)
 
-Woodstack supports BYOAI in two ways, and in both the AI compute runs on your own AI account:
+Woodstack supports BYOAI in two ways, with zero per-agent fees and zero AI credit meters:
 
-1. **Agent-driven (sections 1 to 4).** Connect your own Grok Bot, Gemini, Claude, ChatGPT, Meta Muse, or Cursor to Woodstack through MCP or the OpenAPI spec. The agent uses your existing AI subscription, and Woodstack only stores scoped API tokens.
-2. **In-app AI Project Builder.** A workspace admin can point the built-in AI Project Builder at the workspace's own provider under **AI Connectors**, **BYOAI Provider**. Woodstack calls that provider directly, so there is no per-seat AI markup and no webhook runner is required.
-
-### Providers
+1. **Agent-driven (sections 1 to 5).** Connect Claude, ChatGPT, Cursor, Grok Bot, Gemini, or Meta Muse via MCP or OpenAPI using your existing AI subscription.
+2. **In-app AI Project Builder.** Workspace admins can configure a direct provider under **AI Connectors → BYOAI Provider**:
 
 | Provider | Default model | API key | Endpoint |
 | --- | --- | --- | --- |
-| Google Gemini (`gemini`) | `gemini-2.5-flash` | required, sent as `x-goog-api-key` | `https://generativelanguage.googleapis.com/v1beta` |
+| Google Gemini (`gemini`) | `gemini-2.5-flash` | required (`x-goog-api-key`) | `https://generativelanguage.googleapis.com/v1beta` |
 | OpenAI (`openai`) | `gpt-4o-mini` | required | `https://api.openai.com/v1` |
 | Anthropic (`anthropic`) | `claude-sonnet-4-5` | required | `https://api.anthropic.com/v1` |
 | xAI Grok (`xai`) | `grok-3-mini` | required | `https://api.x.ai/v1` |
-| Ollama / OpenAI-compatible (`ollama`) | `llama3.2` | optional | base URL, default `http://127.0.0.1:11434/v1` |
+| Ollama / OpenAI-compatible (`ollama`) | `llama3.2` | optional | default `http://127.0.0.1:11434/v1` |
 | Custom webhook (`webhook`) | n/a | n/a | `WAYPOINT_AI_WEBHOOK_URL` |
 | Off (`none`) | n/a | n/a | n/a |
 
-When a direct provider is active, Woodstack asks it for a strict JSON plan (`summary`, `lists` with `cards`, optional `checklist` items and dates, and `dependencies` with FS, SS, FF, or SF types), validates it, and creates the lists, cards, checklists, priority labels, and dependencies on the board in one transaction. Progress and the result appear in the AI Project Builder window as before.
-
-### Settings and security
-
-- Only workspace admins can view or change provider settings, and only from a signed-in session. API tokens are refused on `/api/ai/*`.
-- API keys are encrypted with AES-256-GCM before they are stored. The encryption key is derived from `WAYPOINT_ENCRYPTION_KEY`, or from `WAYPOINT_SESSION_SECRET` if that is not set. If neither is set, Woodstack uses a built-in development key and logs a warning, so set `WAYPOINT_ENCRYPTION_KEY` on any real install.
-- No endpoint returns a saved key. Settings responses include only `hasApiKey` and a hint with the last 4 characters.
-- `GET /api/ai/settings` returns the full sanitized settings to admins and a minimal `{ configured, provider }` status to other signed-in users. `GET /api/ai/status` always returns the minimal status.
-- `PUT /api/ai/settings` accepts `provider`, `model`, `baseUrl`, `apiKey`, `clearApiKey`, and `enabled`. Leaving out `apiKey` keeps the saved key.
-- `POST /api/ai/settings/test` checks connectivity and authentication and returns `{ ok, provider, model, latencyMs, error? }`. It can test unsaved values passed in the body.
-
-### Environment variables
-
-If no settings have been saved in the UI, these environment variables can configure the provider instead:
-
-| Variable | Purpose |
-| --- | --- |
-| `WAYPOINT_AI_PROVIDER` | `gemini`, `openai`, `anthropic`, `xai`, `ollama`, `webhook`, or `none` |
-| `WAYPOINT_AI_API_KEY` | API key for the provider above |
-| `WAYPOINT_AI_MODEL` | Optional model override |
-| `WAYPOINT_AI_BASE_URL` | Optional base URL for `ollama` / OpenAI-compatible servers |
-| `WAYPOINT_ENCRYPTION_KEY` | Secret used to encrypt saved API keys |
-
-Once an admin saves settings in the UI, the saved settings take precedence over these variables. If neither saved settings nor `WAYPOINT_AI_PROVIDER` exist, the builder keeps using the webhook when `WAYPOINT_AI_WEBHOOK_URL` and `WAYPOINT_AI_WEBHOOK_SECRET` are set.
+API keys are encrypted at rest with AES-256-GCM (derived from `WAYPOINT_ENCRYPTION_KEY` or `WAYPOINT_SESSION_SECRET`) and are never returned by any endpoint. Only workspace admins on a signed-in session may view or update `/api/ai/settings`.

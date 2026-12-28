@@ -1,3 +1,5 @@
+import type { PendingApprovalResponse } from '../../shared/types'
+
 export class HttpError extends Error {
   constructor(
     public status: number,
@@ -5,6 +7,12 @@ export class HttpError extends Error {
     message: string,
   ) {
     super(message)
+  }
+}
+
+export class PendingApprovalError extends HttpError {
+  constructor(public proposal: PendingApprovalResponse) {
+    super(202, 'pending_approval', proposal.message)
   }
 }
 

@@ -25,11 +25,6 @@ import {
   getProposal,
   getWorkspaceApprovalPolicy,
   listProposals,
-  maybeGateCardArchive,
-  maybeGateCardMove,
-  maybeGateCardUpdate,
-  maybeGateCreateDependency,
-  maybeGateDeleteDependency,
   resolveEffectivePolicyForAgent,
 } from '../services/approvals'
 import { queryAuditLog } from '../services/auditLog'
@@ -315,13 +310,7 @@ export const MCP_TOOLS: McpToolDef[] = [
         percentComplete: optInt(args, 'progress'),
         isMilestone: optBool(args, 'isMilestone'),
       }
-      const gatedUpdate = maybeGateCardUpdate(ctx, actor, cardId, patch)
-      if (gatedUpdate) return gatedUpdate
       const archived = optBool(args, 'archived')
-      if (archived !== undefined) {
-        const gatedArchive = maybeGateCardArchive(ctx, actor, cardId, archived)
-        if (gatedArchive) return gatedArchive
-      }
       updateCard(ctx, actor, cardId, patch)
       if (archived !== undefined) setCardArchived(ctx, actor, cardId, archived)
       return getCardDetail(ctx, actor.member, cardId)
@@ -346,8 +335,6 @@ export const MCP_TOOLS: McpToolDef[] = [
       ])!.n
       const position = optInt(args, 'position')
       const index = position === undefined ? count : Math.min(Math.max(position, 0), count)
-      const gated = maybeGateCardMove(ctx, actor, cardId, { listId, index })
-      if (gated) return gated
       return moveCard(ctx, actor, cardId, { listId, index })
     },
   },
@@ -359,8 +346,6 @@ export const MCP_TOOLS: McpToolDef[] = [
     inputSchema: schema({ cardId: str('Card id.') }, ['cardId']),
     run: (ctx, actor, args) => {
       const cardId = reqStr(args, 'cardId', 80)
-      const gated = maybeGateCardArchive(ctx, actor, cardId, true)
-      if (gated) return gated
       return setCardArchived(ctx, actor, cardId, true)
     },
   },
@@ -435,8 +420,6 @@ export const MCP_TOOLS: McpToolDef[] = [
         depType: depType as DependencyType | undefined,
         lagDays: optInt(args, 'lagDays'),
       }
-      const gated = maybeGateCreateDependency(ctx, actor, board.board_id, input)
-      if (gated) return gated
       return createDependency(ctx, actor, board.board_id, input)
     },
   },
@@ -454,8 +437,6 @@ export const MCP_TOOLS: McpToolDef[] = [
       if (!row) throw notFound('Dependency')
       const boardId = optStr(args, 'boardId', 80) ?? row.board_id
       if (boardId !== row.board_id) throw badRequest('That dependency is not on this board')
-      const gated = maybeGateDeleteDependency(ctx, actor, boardId, dependencyId)
-      if (gated) return gated
       return deleteDependency(ctx, actor, boardId, dependencyId)
     },
   },

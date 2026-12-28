@@ -9,6 +9,7 @@ import type {
 import { badRequest, notFound } from '../util/errors'
 import { newId } from '../util/ids'
 import { requireBoardAccess } from './permissions'
+import { enforceGate, maybeGateCreateRule, maybeGateDeleteRule, maybeGateUpdateRule } from './approvals'
 import { extractJsonObject } from './aiPlan'
 import { generateWithProvider, resolveAiProvider, type AiCallOptions } from './aiProviders'
 import { normalizeCustomFieldValue } from './customFields'
@@ -162,6 +163,7 @@ export function createBoardRule(
 ): BoardRule {
   requireBoardAccess(ctx, actor.member, boardId, 'edit')
   validateRuleInput(input)
+  enforceGate(maybeGateCreateRule(ctx, actor, boardId, input))
   const now = ctx.now().toISOString()
   const name = (input.name ?? '').trim() || `${input.triggerType} → ${input.actionType}`
   if (name.length > 160) throw badRequest('Rule name must be at most 160 characters')
@@ -205,6 +207,7 @@ export function updateBoardRule(
   const existing = ctx.db.get<BoardRuleRow>('SELECT * FROM board_rules WHERE id = ?', [ruleId])
   if (!existing) throw notFound('Rule not found')
   requireBoardAccess(ctx, actor.member, existing.board_id, 'edit')
+  enforceGate(maybeGateUpdateRule(ctx, actor, ruleId, patch as Record<string, unknown>))
   const cur = ruleDto(existing)
   const nextTrigger = patch.triggerType ?? cur.triggerType
   const nextActionType = patch.actionType ?? cur.actionType
@@ -235,6 +238,7 @@ export function deleteBoardRule(ctx: Ctx, actor: Actor, ruleId: string): void {
   const existing = ctx.db.get<BoardRuleRow>('SELECT * FROM board_rules WHERE id = ?', [ruleId])
   if (!existing) throw notFound('Rule not found')
   requireBoardAccess(ctx, actor.member, existing.board_id, 'edit')
+  enforceGate(maybeGateDeleteRule(ctx, actor, ruleId))
   ctx.db.run('DELETE FROM board_rules WHERE id = ?', [ruleId])
   ctx.bus.publish({ type: 'board', boardId: existing.board_id, clientId: actor.clientId })
 }

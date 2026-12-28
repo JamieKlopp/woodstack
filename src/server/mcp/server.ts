@@ -2,6 +2,7 @@ import type { Ctx } from '../context'
 import type { Actor } from '../services/rows'
 import type { ApiScope } from '../services/apiTokens'
 import { listVisibleBoards, getSnapshot } from '../services/boards'
+import { PendingApprovalError } from '../util/errors'
 import { MCP_TOOLS, errorMessage, toolDescriptors } from './tools'
 
 /**
@@ -99,6 +100,7 @@ async function callTool(ctx: Ctx, caller: McpCaller, params: Record<string, unkn
     const output = await tool.run(ctx, caller.actor, (rawArgs as Record<string, unknown>) ?? {})
     return textResult(output)
   } catch (err) {
+    if (err instanceof PendingApprovalError) return textResult(err.proposal, false)
     return textResult(errorMessage(err), true)
   }
 }

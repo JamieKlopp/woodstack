@@ -28,7 +28,7 @@ async function setupBoard() {
 describe('Spreadsheet-style PM timeline', () => {
   it('migration 15 adds PM columns on cards and card_dependencies table', () => {
     const t = (current = makeApp())
-    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(24)
+    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(25)
     const cardCols = t.ctx.db.all<{ name: string }>('PRAGMA table_info(cards)').map((c) => c.name)
     expect(cardCols).toEqual(expect.arrayContaining(['parent_card_id', 'percent_complete', 'is_milestone', 'timeline_order']))
 

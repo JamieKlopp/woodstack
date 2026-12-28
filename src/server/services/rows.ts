@@ -177,6 +177,8 @@ export interface CommentRow {
 export interface Actor {
   member: MemberRow
   clientId: string | null
+  /** Internal-only flag set by approveProposal / undoProposal when executing an approved mutation. */
+  bypassApprovalGates?: boolean
 }
 
 export interface CustomFieldDefRow {

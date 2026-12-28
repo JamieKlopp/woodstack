@@ -4,6 +4,7 @@ import type { BoardWebhook, WebhookDelivery, WebhookEventType, WebhookPreset } f
 import { badRequest, notFound } from '../util/errors'
 import { newId } from '../util/ids'
 import { requireBoardAccess } from './permissions'
+import { enforceGate, maybeGateCreateWebhook, maybeGateDeleteWebhook, maybeGateUpdateWebhook } from './approvals'
 import type { Actor } from './rows'
 import { decryptSecret, encryptSecret } from './aiProviders'
 import { assertSafePublicUrl, validateWebhookUrlSync, type LookupFn } from '../security/ssrf'
@@ -286,6 +287,7 @@ export function createBoardWebhook(
   input: CreateWebhookInput,
 ): { webhook: BoardWebhook; secret: string } {
   requireBoardAccess(ctx, actor.member, boardId, 'admin')
+  enforceGate(maybeGateCreateWebhook(ctx, actor, boardId, input))
   const name = (input.name ?? '').trim().slice(0, 120)
   if (!name) throw badRequest('Webhook name is required')
   const parsedUrl = validateWebhookUrlSync(input.url, { allowHttp: false })
@@ -332,6 +334,7 @@ export function updateBoardWebhook(
   patch: UpdateWebhookInput,
 ): BoardWebhook {
   requireBoardAccess(ctx, actor.member, boardId, 'admin')
+  enforceGate(maybeGateUpdateWebhook(ctx, actor, boardId, webhookId, patch))
   const existing = ctx.db.get<BoardWebhookRow>(
     'SELECT * FROM board_webhooks WHERE id = ? AND board_id = ?',
     [webhookId, boardId],
@@ -368,6 +371,7 @@ export function updateBoardWebhook(
 
 export function deleteBoardWebhook(ctx: Ctx, actor: Actor, boardId: string, webhookId: string): { ok: true } {
   requireBoardAccess(ctx, actor.member, boardId, 'admin')
+  enforceGate(maybeGateDeleteWebhook(ctx, actor, boardId, webhookId))
   const existing = ctx.db.get<BoardWebhookRow>(
     'SELECT * FROM board_webhooks WHERE id = ? AND board_id = ?',
     [webhookId, boardId],

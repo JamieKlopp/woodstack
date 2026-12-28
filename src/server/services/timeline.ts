@@ -13,6 +13,7 @@ import { badRequest, notFound } from '../util/errors'
 import { logActivity } from './activity'
 import { buildCardSummaries } from './dto'
 import { requireBoardAccess } from './permissions'
+import { enforceGate, maybeGateCreateDependency, maybeGateDeleteDependency, maybeGateReplacePredecessors } from './approvals'
 import type { Actor, CardDependencyRow, CardRow, ListRow, MemberRow } from './rows'
 import { cardPositionAt, cardRef, cardSummary, cardWithAccess, normalizeDate } from './cards'
 
@@ -349,6 +350,7 @@ export function createDependency(
   input: CreateDependencyInput,
 ): { dependency: CardDependency; updatedCards: CardSummary[] } {
   requireBoardAccess(ctx, actor.member, boardId, 'edit')
+  enforceGate(maybeGateCreateDependency(ctx, actor, boardId, input))
   const predId = String(input.predecessorCardId ?? '').trim()
   const succId = String(input.successorCardId ?? '').trim()
   if (!predId || !succId) throw badRequest('Predecessor and successor cards are required')
@@ -406,6 +408,7 @@ export function createDependency(
 
 export function deleteDependency(ctx: Ctx, actor: Actor, boardId: string, depId: string): { ok: true } {
   requireBoardAccess(ctx, actor.member, boardId, 'edit')
+  enforceGate(maybeGateDeleteDependency(ctx, actor, boardId, depId))
   const existing = ctx.db.get<CardDependencyRow>('SELECT * FROM card_dependencies WHERE id = ? AND board_id = ?', [depId, boardId])
   if (!existing) throw notFound('Dependency')
   ctx.db.run('DELETE FROM card_dependencies WHERE id = ?', [depId])
@@ -424,6 +427,7 @@ export function replaceCardPredecessors(
   cardId: string,
   input: ReplacePredecessorsInput,
 ): { dependencies: CardDependency[]; updatedCards: CardSummary[] } {
+  enforceGate(maybeGateReplacePredecessors(ctx, actor, cardId, input))
   const { card } = cardWithAccess(ctx, actor.member, cardId, 'edit')
   const boardId = card.board_id
   const incoming = Array.isArray(input.predecessors) ? input.predecessors : []

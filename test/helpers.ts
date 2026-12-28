@@ -5,6 +5,7 @@ import { loadConfig, type Config } from '../src/server/config'
 import { createCtx, type Ctx } from '../src/server/context'
 import { createApp } from '../src/server/http/app'
 import { resetLoginLimits } from '../src/server/auth'
+import { resetOAuthRateLimits } from '../src/server/services/oauth'
 
 type App = ReturnType<typeof createApp>
 
@@ -18,6 +19,7 @@ export interface TestApp {
 
 export function makeApp(env: NodeJS.ProcessEnv = {}, overrides: Partial<Config> = {}): TestApp {
   resetLoginLimits()
+  resetOAuthRateLimits()
   const dir = mkdtempSync(path.join(tmpdir(), 'waypoint-'))
   const password = 'correct horse battery'
   const config = loadConfig(

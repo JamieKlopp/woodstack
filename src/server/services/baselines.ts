@@ -13,6 +13,7 @@ import { buildTimelineTree, cardDayBounds, computeConstrainedDates, computeCriti
 import { badRequest, notFound } from '../util/errors'
 import { newId } from '../util/ids'
 import { requireBoardAccess } from './permissions'
+import { enforceGate, maybeGateApplySchedule } from './approvals'
 import { extractJsonObject } from './aiPlan'
 import { generateWithProvider, resolveAiProvider, type AiCallOptions } from './aiProviders'
 import type { Actor, BoardBaselineRow, CardDependencyRow, CardRow } from './rows'
@@ -454,6 +455,7 @@ export function applyScheduleChanges(
   changes: ScheduleRepairChange[],
 ): { updatedCount: number } {
   requireBoardAccess(ctx, actor.member, boardId, 'edit')
+  enforceGate(maybeGateApplySchedule(ctx, actor, boardId, changes))
   if (!Array.isArray(changes) || changes.length === 0) throw badRequest('changes must be a non-empty array')
   const now = ctx.now().toISOString()
   let updatedCount = 0

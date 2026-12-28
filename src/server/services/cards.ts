@@ -7,6 +7,7 @@ import { badRequest, notFound } from '../util/errors'
 import { evenPositions, positionAt } from '../util/positions'
 import { parseHex } from '../../shared/color'
 import { logActivity, cardActivity } from './activity'
+import { enforceGate, maybeGateCardArchive, maybeGateCardDelete, maybeGateCardMove, maybeGateCardUpdate } from './approvals'
 import { attachmentDto, buildCardSummaries } from './dto'
 import { normalizeMiro, copyCardRows } from './boards'
 import { getListRow } from './lists'
@@ -311,6 +312,7 @@ export interface UpdateCardInput {
 
 export function updateCard(ctx: Ctx, actor: Actor, cardId: string, patch: UpdateCardInput): CardSummary {
   const { card, access } = cardWithAccess(ctx, actor.member, cardId, 'edit')
+  enforceGate(maybeGateCardUpdate(ctx, actor, cardId, patch))
   const next = { ...card }
   const events: Array<{ type: string; data: Record<string, unknown> }> = []
   if (patch.title !== undefined) {
@@ -490,6 +492,7 @@ export interface MoveCardInput {
 export function moveCard(ctx: Ctx, actor: Actor, cardId: string, input: MoveCardInput): CardSummary {
   const { card, access } = cardWithAccess(ctx, actor.member, cardId, 'edit')
   if (card.archived_at) throw badRequest('Restore the card before moving it')
+  enforceGate(maybeGateCardMove(ctx, actor, cardId, input))
   const target = getListRow(ctx, input.listId)
   if (target.archived_at) throw badRequest('That list is archived')
   const targetAccess = target.board_id === card.board_id ? access : requireBoardAccess(ctx, actor.member, target.board_id, 'edit')
@@ -674,6 +677,7 @@ export function copyCard(ctx: Ctx, actor: Actor, cardId: string, input: CopyCard
 export function setCardArchived(ctx: Ctx, actor: Actor, cardId: string, archived: boolean): CardSummary {
   const { card } = cardWithAccess(ctx, actor.member, cardId, 'edit')
   if (!!card.archived_at === archived) return cardSummary(ctx, cardId)
+  enforceGate(maybeGateCardArchive(ctx, actor, cardId, archived))
   const at = ctx.now().toISOString()
   ctx.db.tx(() => {
     if (archived) {
@@ -742,6 +746,7 @@ export function restoreCards(ctx: Ctx, actor: Actor, cardIds: string[]): CardSum
 }
 
 export async function deleteCard(ctx: Ctx, actor: Actor, cardId: string): Promise<void> {
+  enforceGate(maybeGateCardDelete(ctx, actor, cardId))
   const { card } = cardWithAccess(ctx, actor.member, cardId, 'admin')
   if (!card.archived_at) throw badRequest('Archive the card before deleting it permanently')
   const keys = ctx.db.all<{ storage_key: string | null; thumb_key: string | null }>(

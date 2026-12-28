@@ -9,6 +9,7 @@ import { setCardLabel, updateCard } from './cards'
 import { createCustomField, setCardCustomValue } from './customFields'
 import { createDependency, createTimelineTask } from './timeline'
 import { requireBoardAccess } from './permissions'
+import { enforceGate, maybeGateApplyAiPlan } from './approvals'
 import { getAiPmBoardContext } from './aiPm'
 import type { Actor, BoardRow, ListRow, MemberRow } from './rows'
 import {
@@ -457,10 +458,11 @@ function actorForMember(ctx: Ctx, memberId: string): Actor {
  * and optional view preset on the board inside one SQLite transaction, returning a batchId for
  * one-click undo. Any failure rolls everything back.
  */
-export function applyAiPlan(ctx: Ctx, boardId: string, memberId: string, plan: AiPlan): ApplyAiPlanResult {
+export function applyAiPlan(ctx: Ctx, boardId: string, memberId: string, plan: AiPlan, opts?: { bypassApprovalGates?: boolean }): ApplyAiPlanResult {
   const board = ctx.db.get<BoardRow>('SELECT * FROM boards WHERE id = ?', [boardId])
   if (!board) throw badRequest('Board not found')
-  const actor = actorForMember(ctx, memberId)
+  const actor: Actor = { ...actorForMember(ctx, memberId), bypassApprovalGates: opts?.bypassApprovalGates }
+  enforceGate(maybeGateApplyAiPlan(ctx, actor, boardId, plan))
   const batchId = newId('apb')
 
   const rollback: AiPlanRollbackRecord = {

@@ -11,6 +11,7 @@ import { newId } from '../util/ids'
 import { badRequest, forbidden, notFound } from '../util/errors'
 import { evenPositions } from '../util/positions'
 import { logActivity } from './activity'
+import { enforceGate, maybeGateBoardArchive, maybeGateBoardDelete } from './approvals'
 import { buildBoardSummaries, buildCardSummaries, listDto } from './dto'
 import { requireMember } from './members'
 import { getBoardRow, requireBoardAccess, visibleBoardsSql } from './permissions'
@@ -382,6 +383,7 @@ export function updateBoard(ctx: Ctx, actor: Actor, boardId: string, patch: Upda
 export function setBoardArchived(ctx: Ctx, actor: Actor, boardId: string, archived: boolean): BoardSummary {
   const access = requireBoardAccess(ctx, actor.member, boardId, 'admin')
   if (!!access.board.archived_at === archived) return boardSummary(ctx, actor.member, boardId)
+  enforceGate(maybeGateBoardArchive(ctx, actor, boardId, archived))
   const at = ctx.now().toISOString()
   ctx.db.tx(() => {
     ctx.db.run('UPDATE boards SET archived_at = ?, updated_at = ? WHERE id = ?', [archived ? at : null, at, boardId])
@@ -398,6 +400,7 @@ export function setBoardArchived(ctx: Ctx, actor: Actor, boardId: string, archiv
 
 export async function deleteBoard(ctx: Ctx, actor: Actor, boardId: string): Promise<void> {
   const access = requireBoardAccess(ctx, actor.member, boardId, 'admin')
+  enforceGate(maybeGateBoardDelete(ctx, actor, boardId))
   if (!access.board.archived_at) throw badRequest('Archive the board before deleting it permanently')
   const keys = ctx.db.all<{ storage_key: string | null; thumb_key: string | null }>(
     `SELECT a.storage_key, a.thumb_key FROM attachments a JOIN cards c ON c.id = a.card_id WHERE c.board_id = ?`,

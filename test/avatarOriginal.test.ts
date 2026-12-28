@@ -48,7 +48,7 @@ const CROP_B = { zoom: 1, panX: 0, panY: 0, view: 280 }
 describe('Original avatar and saved crop', () => {
   it('migration 13 adds the original and crop columns', () => {
     const t = (current = makeApp())
-    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(24)
+    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(25)
     const cols = t.ctx.db.all<{ name: string }>('PRAGMA table_info(members)').map((c) => c.name)
     expect(cols).toContain('avatar_original_key')
     expect(cols).toContain('avatar_crop_json')

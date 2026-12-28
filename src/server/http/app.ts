@@ -123,7 +123,7 @@ import { importBoardExport, parseBoardExport, previewBoardExport } from '../serv
 import { createCustomField, deleteCustomField, isCustomFieldType, listCustomFields, setCardCustomValue, updateCustomField } from '../services/customFields'
 import { commitBundle, detectAdapter, getAdapter, isImportSourceKind, listImportJobs, previewBundle, trelloAdapter, undoImportJob, type WaypointImportBundle } from '../importers'
 import { isBoardDefaultView, isBoardViewPreset } from '../../shared/viewPresets'
-import { HttpError, badRequest, forbidden } from '../util/errors'
+import { HttpError, PendingApprovalError, badRequest, forbidden } from '../util/errors'
 import type { BoardSummary, Role } from '../../shared/types'
 import {
   boolField,
@@ -172,15 +172,6 @@ import {
   getProposal,
   getWorkspaceApprovalPolicy,
   listProposals,
-  maybeGateApplySchedule,
-  maybeGateBulkCardUpdates,
-  maybeGateCardArchive,
-  maybeGateCardDelete,
-  maybeGateCardMove,
-  maybeGateCardUpdate,
-  maybeGateCreateDependency,
-  maybeGateDeleteDependency,
-  maybeGateReplacePredecessors,
   rejectProposal,
   setBoardApprovalPolicy,
   setWorkspaceApprovalPolicy,
@@ -257,6 +248,7 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
   const oidcFetch = opts.oidcFetch ?? fetch
   const app = new Hono<AppEnv>()
   app.onError((err, c) => {
+    if (err instanceof PendingApprovalError) return c.json(err.proposal, 202)
     if (err instanceof HttpError) return c.json({ error: err.code, message: err.message }, err.status as 400)
     console.error(err)
     return c.json({ error: 'internal', message: 'Something went wrong on the server' }, 500)
@@ -273,7 +265,10 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
       rel === '/api/auth/sso/providers' ||
       rel === '/api/auth/oidc/start' ||
       rel === '/api/auth/oidc/callback' ||
-      rel === '/api/oauth/token'
+      rel === '/api/oauth/token' ||
+      rel === '/api/oauth/register' ||
+      rel === '/api/oauth/revoke' ||
+      rel === '/api/oauth/authorize/signin'
     if (ctx.config.authMode === 'header' && isProtectedPath(c.req.path, ctx.config.basePath) && !publicApi) {
       const state = resolveAuth(ctx, c)
       c.set('auth', state)
@@ -298,7 +293,7 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
       if (rel === '/api/admin/agents' || rel.startsWith('/api/admin/agents/')) {
         throw forbidden('Sign in to Woodstack to manage AI agent accounts. API tokens cannot be used for this.')
       }
-      if (rel === '/api/oauth/register' || rel === '/api/oauth/authorize') {
+      if (rel === '/api/oauth/register' || rel === '/api/oauth/authorize' || rel === '/api/admin/oauth/clients' || rel.startsWith('/api/admin/oauth/')) {
         throw forbidden('Sign in to Woodstack to manage or authorize OAuth clients. API tokens cannot be used for this.')
       }
       if (
@@ -1563,8 +1558,6 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
             : undefined,
       autoSchedule: boolField(body, 'autoSchedule'),
     }
-    const gated = maybeGateCardUpdate(ctx, actor, c.req.param('id'), patch)
-    if (gated) return c.json(gated, 202)
     const updated = updateCard(ctx, actor, c.req.param('id'), patch)
     scheduleMiroSyncFromActivity(ctx, boardIdForCard(ctx, c.req.param('id')), 'card updated')
     return c.json(updated)
@@ -1604,15 +1597,11 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
       lagDays: intField(body, 'lagDays'),
       autoSchedule: boolField(body, 'autoSchedule'),
     }
-    const gated = maybeGateCreateDependency(ctx, actor, c.req.param('id'), input)
-    if (gated) return c.json(gated, 202)
     const res = createDependency(ctx, actor, c.req.param('id'), input)
     return c.json(res, 201)
   })
   app.delete('/api/boards/:id/dependencies/:depId', (c) => {
     const actor = requireActor(c)
-    const gated = maybeGateDeleteDependency(ctx, actor, c.req.param('id'), c.req.param('depId'))
-    if (gated) return c.json(gated, 202)
     return c.json(deleteDependency(ctx, actor, c.req.param('id'), c.req.param('depId')))
   })
   app.put('/api/cards/:id/predecessors', async (c) => {
@@ -1628,8 +1617,6 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
       }
     })
     const input = { predecessors, autoSchedule: boolField(body, 'autoSchedule') }
-    const gated = maybeGateReplacePredecessors(ctx, actor, c.req.param('id'), input)
-    if (gated) return c.json(gated, 202)
     return c.json(replaceCardPredecessors(ctx, actor, c.req.param('id'), input))
   })
   app.post('/api/cards/:id/move', async (c) => {
@@ -1638,8 +1625,6 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
     const listId = strField(body, 'listId', 80)
     const index = intField(body, 'index')
     if (!listId || index === undefined || index < 0) throw badRequest('Choose a list and a position')
-    const gated = maybeGateCardMove(ctx, actor, c.req.param('id'), { listId, index })
-    if (gated) return c.json(gated, 202)
     const card = moveCard(ctx, actor, c.req.param('id'), { listId, index })
     await pushCardStatus(ctx, actor, card.id)
     scheduleMiroSyncFromActivity(ctx, boardIdForCard(ctx, c.req.param('id')), 'card moved')
@@ -1664,8 +1649,6 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
   })
   app.post('/api/cards/:id/archive', (c) => {
     const actor = requireActor(c)
-    const gated = maybeGateCardArchive(ctx, actor, c.req.param('id'), true)
-    if (gated) return c.json(gated, 202)
     const card = setCardArchived(ctx, actor, c.req.param('id'), true)
     scheduleMiroSyncFromActivity(ctx, boardIdForCard(ctx, c.req.param('id')), 'card archived')
     return c.json(card)
@@ -1687,8 +1670,6 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
   })
   app.delete('/api/cards/:id', async (c) => {
     const actor = requireActor(c)
-    const gated = maybeGateCardDelete(ctx, actor, c.req.param('id'))
-    if (gated) return c.json(gated, 202)
     await deleteCard(ctx, actor, c.req.param('id'))
     return c.json({ ok: true })
   })
@@ -2080,16 +2061,12 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
     const actor = requireActor(c)
     const body = await readJson(c)
     const changes = Array.isArray(body.changes) ? body.changes : []
-    const gated = maybeGateApplySchedule(ctx, actor, c.req.param('id'), changes)
-    if (gated) return c.json(gated, 202)
     return c.json(applyScheduleChanges(ctx, actor, c.req.param('id'), changes))
   })
   app.post('/api/boards/:id/cards/bulk', async (c) => {
     const actor = requireActor(c)
     const body = await readJson(c, 256_000)
     const updates = Array.isArray(body.updates) ? (body.updates as BulkCardUpdateItem[]) : []
-    const gated = maybeGateBulkCardUpdates(ctx, actor, c.req.param('id'), updates)
-    if (gated) return c.json(gated, 202)
     return c.json(applyBulkCardUpdates(ctx, actor, c.req.param('id'), updates))
   })
 

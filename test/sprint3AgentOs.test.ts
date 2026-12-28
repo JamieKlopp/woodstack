@@ -49,12 +49,12 @@ describe('Sprint #3 — First-Class Agent Members (Migration 23)', () => {
   it('migrates cleanly to schema version 23 with agent columns and OAuth 2.1 tables', () => {
     const t = makeApp()
     current = t
-    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(24)
+    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(25)
     const tables = t.ctx.db
       .all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'oauth_%'")
       .map((r) => r.name)
       .sort()
-    expect(tables).toEqual(['oauth_auth_codes', 'oauth_clients', 'oauth_tokens'])
+    expect(tables).toEqual(['oauth_auth_codes', 'oauth_clients', 'oauth_refresh_tokens', 'oauth_tokens'])
   })
 
   it('creates, lists, updates, mints/revokes tokens for agent members, blocks password login, and attributes activity to the agent', async () => {

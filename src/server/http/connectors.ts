@@ -1,16 +1,35 @@
 import type { Hono } from 'hono'
 import type { Context } from 'hono'
 import type { Ctx } from '../context'
-import { resolveAuth } from '../auth'
-import { badRequest, forbidden } from '../util/errors'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { getCookie, setCookie } from 'hono/cookie'
+import {
+  assertLoginAllowed,
+  clearLoginFailures,
+  clientIp,
+  cookieSecure,
+  memberForLogin,
+  openSession,
+  passwordMatches,
+  recordLoginFailure,
+  resolveAuth,
+  writeSessionCookie,
+} from '../auth'
+import { HttpError, badRequest, forbidden } from '../util/errors'
 import { readJson, requireActor, type AppEnv } from './helpers'
 import { assertSessionAuth, createApiToken, listApiTokens, revokeApiToken } from '../services/apiTokens'
 import { handleMcpPayload, parseError, MCP_LATEST_PROTOCOL, MCP_PROTOCOL_VERSIONS } from '../mcp/server'
 import {
   OAUTH_SUPPORTED_SCOPES,
+  assertDcrRateLimit,
   exchangeAuthorizationCode,
+  exchangeRefreshToken,
   issueAuthorizationCode,
+  listOAuthClients,
+  normalizeResourceUri,
   registerOAuthClient,
+  revokeOAuthClient,
+  revokeOAuthToken,
   validateAuthorizationRequest,
 } from '../services/oauth'
 import { MCP_TOOLS } from '../mcp/tools'
@@ -144,6 +163,141 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
   app.options('/api/openapi.json', () => withCors(new Response(null, { status: 204 })))
 
   // ---- OAuth 2.1 & MCP discovery metadata (RFC 9728 + RFC 8414) ----
+  const OAUTH_CSRF_COOKIE = 'woodstack_oauth_csrf'
+
+  function escapeHtml(value: string): string {
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+  }
+
+  function safeRelativeAuthorizeUrl(raw: string): string {
+    const trimmed = raw.trim()
+    if (!trimmed.startsWith('/api/oauth/authorize')) return '/api/oauth/authorize'
+    if (trimmed.startsWith('//') || trimmed.includes('\n') || trimmed.includes('\r')) return '/api/oauth/authorize'
+    return trimmed
+  }
+
+  function csrfMatches(a: string | undefined, b: string | undefined): boolean {
+    if (!a || !b || a.length < 16 || a.length !== b.length) return false
+    return timingSafeEqual(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'))
+  }
+
+  function renderOAuthPage(opts: { title: string; bodyHtml: string }): string {
+    return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${escapeHtml(opts.title)} — Woodstack</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #f43f5e;
+      --accent-hover: #e11d48;
+      --danger-bg: #fff1f2;
+      --danger-text: #be123c;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #0f172a;
+        --surface-alt: #1e293b;
+        --border: #334155;
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --accent: #f43f5e;
+        --accent-hover: #fb7185;
+        --danger-bg: #3b0d18;
+        --danger-text: #fda4af;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+    }
+    .card {
+      width: 100%;
+      max-width: 460px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+    .mark {
+      width: 30px; height: 30px; border-radius: 8px; background: var(--accent);
+      color: #fff; font-weight: 800; display: grid; place-items: center; font-size: 16px;
+    }
+    .brand-name { font-weight: 700; font-size: 16px; letter-spacing: -0.01em; }
+    h1 { margin: 0 0 8px; font-size: 20px; line-height: 1.3; }
+    p { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+    .meta {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin: 16px 0;
+      font-size: 13px;
+    }
+    .meta-row { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+    .meta-row strong { color: var(--text); word-break: break-all; text-align: right; }
+    .meta-row span { color: var(--muted); flex-shrink: 0; }
+    .scopes { margin: 14px 0 20px; padding: 0; list-style: none; }
+    .scopes li {
+      padding: 8px 12px; margin-bottom: 6px; border-radius: 8px;
+      background: var(--surface-alt); border: 1px solid var(--border); font-size: 13px;
+    }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; background: var(--surface-alt); border: 1px solid var(--border);
+    }
+    .error {
+      background: var(--danger-bg); color: var(--danger-text);
+      padding: 10px 12px; border-radius: 8px; margin-bottom: 14px; font-size: 13px;
+    }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    input[type="text"], input[type="password"] {
+      width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 14px; margin-bottom: 14px;
+    }
+    .actions { display: flex; gap: 10px; margin-top: 20px; }
+    button {
+      flex: 1; padding: 11px 16px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer;
+      border: 1px solid var(--border);
+    }
+    .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-secondary { background: var(--surface-alt); color: var(--text); }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand"><div class="mark">W</div><span class="brand-name">Woodstack</span></div>
+    ${opts.bodyHtml}
+  </main>
+</body>
+</html>`
+  }
+
   app.get('/.well-known/oauth-protected-resource', (c) => {
     const origin = publicOrigin(ctx, c)
     return withCors(
@@ -170,11 +324,14 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
           authorization_endpoint: origin + '/api/oauth/authorize',
           token_endpoint: origin + '/api/oauth/token',
           registration_endpoint: origin + '/api/oauth/register',
+          revocation_endpoint: origin + '/api/oauth/revoke',
           response_types_supported: ['code'],
-          grant_types_supported: ['authorization_code'],
+          grant_types_supported: ['authorization_code', 'refresh_token'],
           code_challenge_methods_supported: ['S256'],
           token_endpoint_auth_methods_supported: ['none'],
+          revocation_endpoint_auth_methods_supported: ['none'],
           scopes_supported: OAUTH_SUPPORTED_SCOPES,
+          resource_indicators_supported: true,
         },
         200,
         { 'cache-control': 'no-cache' },
@@ -183,35 +340,243 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
   })
   app.options('/.well-known/oauth-authorization-server', () => withCors(new Response(null, { status: 204 })))
 
-  // ---- OAuth 2.1 Authorization Code + PKCE (S256) endpoints ----
+  // ---- OAuth 2.1 Open Dynamic Client Registration (RFC 7591) + Admin Management ----
+  app.options('/api/oauth/register', () => withCors(new Response(null, { status: 204 })))
   app.post('/api/oauth/register', async (c) => {
-    const actor = sessionActor(c)
-    if (!isWorkspaceAdmin(actor)) throw forbidden('Only workspace admins can register OAuth 2.1 clients')
+    const auth = c.get('auth')
+    if (auth?.apiToken) {
+      throw forbidden('API tokens cannot register OAuth clients.')
+    }
+    const isAdminSession = !!(auth?.gate && auth.member && isWorkspaceAdmin({ member: auth.member, clientId: null }))
+    if (!isAdminSession) {
+      assertDcrRateLimit(clientIp(c, ctx.config), ctx.now().getTime())
+    }
     const body = await readJson(c, 16_000)
+    const actor = isAdminSession && auth?.member ? { member: auth.member, clientId: null } : null
     const client = registerOAuthClient(ctx, actor, body)
-    return c.json(client, 201, { 'cache-control': 'no-store' })
+    return withCors(c.json(client, 201, { 'cache-control': 'no-store' }))
   })
 
-  app.get('/api/oauth/authorize', (c) => {
+  app.get('/api/admin/oauth/clients', (c) => {
     const actor = sessionActor(c)
+    return c.json({ clients: listOAuthClients(ctx, actor) }, 200, { 'cache-control': 'no-store' })
+  })
+
+  app.delete('/api/admin/oauth/clients/:clientId', (c) => {
+    const actor = sessionActor(c)
+    revokeOAuthClient(ctx, actor, c.req.param('clientId'))
+    return c.json({ ok: true }, 200, { 'cache-control': 'no-store' })
+  })
+
+  // ---- OAuth 2.1 Authorization Endpoint (Real HTML Web Consent UI + CSRF Protection) ----
+  app.get('/api/oauth/authorize', (c) => {
+    const origin = publicOrigin(ctx, c)
+    const canonicalResource = origin + '/mcp'
     const clientId = c.req.query('client_id') ?? ''
     const redirectUri = c.req.query('redirect_uri') ?? ''
     const responseType = c.req.query('response_type') ?? 'code'
-    if (responseType !== 'code') throw badRequest('response_type must be code')
     const codeChallenge = c.req.query('code_challenge') ?? ''
     const codeChallengeMethod = c.req.query('code_challenge_method') ?? ''
     const scope = c.req.query('scope') ?? undefined
     const state = c.req.query('state') ?? undefined
+    const resource = c.req.query('resource') ?? undefined
+    const loginErr = c.req.query('login_error') ?? ''
 
-    const validated = validateAuthorizationRequest(ctx, {
-      clientId,
-      redirectUri,
-      codeChallenge,
-      codeChallengeMethod,
-      scope,
-      state,
+    if (responseType !== 'code') {
+      return c.html(
+        renderOAuthPage({
+          title: 'Invalid OAuth Request',
+          bodyHtml: `<h1>Invalid authorization request</h1><p>Only <code>response_type=code</code> is supported.</p>`,
+        }),
+        400,
+        { 'cache-control': 'no-store' },
+      )
+    }
+
+    let validated: ReturnType<typeof validateAuthorizationRequest>
+    try {
+      validated = validateAuthorizationRequest(ctx, {
+        clientId,
+        redirectUri,
+        codeChallenge,
+        codeChallengeMethod,
+        scope,
+        state,
+        resource,
+        canonicalResource,
+      })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Invalid authorization parameters'
+      return c.html(
+        renderOAuthPage({
+          title: 'Authorization Error',
+          bodyHtml: `<h1>Cannot authorize client</h1><div class="error">${escapeHtml(msg)}</div><p>Close this window and verify the MCP client configuration.</p>`,
+        }),
+        400,
+        { 'cache-control': 'no-store' },
+      )
+    }
+
+    const auth = c.get('auth')
+    const reqUrl = new URL(c.req.url)
+    const cleanParams = new URLSearchParams(reqUrl.search)
+    cleanParams.delete('login_error')
+    const returnTo = '/api/oauth/authorize?' + cleanParams.toString()
+
+    // Step 1: If not signed in as a human member yet, render inline sign-in card that returns right back here.
+    if (!auth?.gate || !auth.member) {
+      return c.html(
+        renderOAuthPage({
+          title: 'Sign in to Authorize',
+          bodyHtml: `
+            <h1>Sign in to authorize ${escapeHtml(validated.client.name)}</h1>
+            <p>Sign in to your Woodstack workspace to review and approve this MCP connection.</p>
+            ${loginErr ? `<div class="error">${escapeHtml(loginErr)}</div>` : ''}
+            <form method="post" action="/api/oauth/authorize/signin">
+              <input type="hidden" name="return_to" value="${escapeHtml(returnTo)}" />
+              <label for="who">Your name, username, or email</label>
+              <input id="who" name="who" type="text" autocomplete="username" placeholder="e.g. avery" />
+              <label for="password">Workspace password</label>
+              <input id="password" name="password" type="password" autocomplete="current-password" required />
+              <div class="actions">
+                <button class="btn-primary" type="submit">Continue to Consent</button>
+              </div>
+            </form>
+          `,
+        }),
+        200,
+        { 'cache-control': 'no-store' },
+      )
+    }
+
+    // Step 2: Signed in -> issue CSRF token cookie and render consent screen
+    const csrfToken = randomBytes(24).toString('base64url')
+    setCookie(c, OAUTH_CSRF_COOKIE, csrfToken, {
+      httpOnly: true,
+      sameSite: 'Lax',
+      path: '/api/oauth/authorize',
+      secure: cookieSecure(c, ctx.config),
+      maxAge: 600,
     })
-    if (c.req.query('approve') === '1' || c.req.query('approve') === 'true') {
+
+    const regBadge = validated.client.registration_source === 'dcr' ? 'Dynamic MCP Client' : 'Workspace OAuth Client'
+    const scopeDescriptions: Record<string, string> = {
+      read: '<strong>read</strong> — View boards, cards, schedules, critical path, and workload.',
+      write: '<strong>write</strong> — Create and update cards and schedules (subject to workspace approval gates).',
+    }
+    const scopeItems = validated.scopes.map((s) => `<li>${scopeDescriptions[s] ?? escapeHtml(s)}</li>`).join('')
+
+    return c.html(
+      renderOAuthPage({
+        title: 'Authorize MCP Client',
+        bodyHtml: `
+          <h1>Authorize ${escapeHtml(validated.client.name)}</h1>
+          <p>Signed in as <strong>${escapeHtml(auth.member.display_name)}</strong> (@${escapeHtml(auth.member.username)}). Review what this MCP client is requesting:</p>
+          <div class="meta">
+            <div class="meta-row"><span>Client</span><strong>${escapeHtml(validated.client.name)} <span class="badge">${regBadge}</span></strong></div>
+            <div class="meta-row"><span>Redirect URI</span><strong>${escapeHtml(validated.redirectUri)}</strong></div>
+            <div class="meta-row"><span>MCP Resource</span><strong>${escapeHtml(validated.resource ?? canonicalResource)}</strong></div>
+          </div>
+          <ul class="scopes">${scopeItems}</ul>
+          <form method="post" action="/api/oauth/authorize">
+            <input type="hidden" name="csrf_token" value="${escapeHtml(csrfToken)}" />
+            <input type="hidden" name="client_id" value="${escapeHtml(validated.client.client_id)}" />
+            <input type="hidden" name="redirect_uri" value="${escapeHtml(validated.redirectUri)}" />
+            <input type="hidden" name="response_type" value="code" />
+            <input type="hidden" name="code_challenge" value="${escapeHtml(validated.codeChallenge)}" />
+            <input type="hidden" name="code_challenge_method" value="S256" />
+            <input type="hidden" name="scope" value="${escapeHtml(validated.scopes.join(' '))}" />
+            <input type="hidden" name="state" value="${escapeHtml(validated.state ?? '')}" />
+            <input type="hidden" name="resource" value="${escapeHtml(validated.resource ?? canonicalResource)}" />
+            <div class="actions">
+              <button class="btn-secondary" type="submit" name="decision" value="deny">Deny</button>
+              <button class="btn-primary" type="submit" name="decision" value="approve">Approve</button>
+            </div>
+          </form>
+        `,
+      }),
+      200,
+      { 'cache-control': 'no-store' },
+    )
+  })
+
+  app.post('/api/oauth/authorize/signin', async (c) => {
+    const text = await c.req.text()
+    const sp = new URLSearchParams(text)
+    const password = sp.get('password') ?? ''
+    const who = sp.get('who') ?? ''
+    const returnTo = safeRelativeAuthorizeUrl(sp.get('return_to') ?? '/api/oauth/authorize')
+    const ip = clientIp(c, ctx.config)
+    const now = ctx.now().getTime()
+
+    try {
+      assertLoginAllowed(ip, ctx.config, now)
+    } catch (err) {
+      const target = new URL(returnTo, 'http://localhost')
+      target.searchParams.set('login_error', err instanceof Error ? err.message : 'Too many attempts')
+      return c.redirect(target.pathname + target.search, 302)
+    }
+
+    const member = memberForLogin(ctx, who)
+    const ok = passwordMatches(ctx.config, password) && !!member && member.member_type !== 'agent'
+    if (!ok || !member) {
+      recordLoginFailure(ip, ctx.config, now)
+      const target = new URL(returnTo, 'http://localhost')
+      target.searchParams.set('login_error', 'Invalid credentials. Check your username and password.')
+      return c.redirect(target.pathname + target.search, 302)
+    }
+
+    clearLoginFailures(ip)
+    const token = openSession(ctx, { memberId: member.id, ip, userAgent: c.req.header('user-agent') ?? null })
+    writeSessionCookie(c, ctx, token)
+    return c.redirect(returnTo, 302)
+  })
+
+  app.post('/api/oauth/authorize', async (c) => {
+    const actor = sessionActor(c)
+    const origin = publicOrigin(ctx, c)
+    const canonicalResource = origin + '/mcp'
+    const ct = (c.req.header('content-type') ?? '').toLowerCase()
+
+    // Browser HTML consent form submission (CSRF-protected, returns 302 redirect)
+    if (ct.includes('application/x-www-form-urlencoded')) {
+      const sp = new URLSearchParams(await c.req.text())
+      const cookieCsrf = getCookie(c, OAUTH_CSRF_COOKIE)
+      const formCsrf = sp.get('csrf_token') ?? undefined
+      if (!csrfMatches(cookieCsrf, formCsrf)) {
+        throw forbidden('Invalid or missing CSRF token on OAuth consent form')
+      }
+      const responseType = sp.get('response_type') ?? 'code'
+      if (responseType !== 'code') throw badRequest('response_type must be code')
+
+      const clientId = sp.get('client_id') ?? ''
+      const redirectUri = sp.get('redirect_uri') ?? ''
+      const codeChallenge = sp.get('code_challenge') ?? ''
+      const codeChallengeMethod = sp.get('code_challenge_method') ?? ''
+      const scope = sp.get('scope') || undefined
+      const state = sp.get('state') || undefined
+      const resource = sp.get('resource') || undefined
+      const decision = (sp.get('decision') ?? 'deny').toLowerCase()
+
+      const validated = validateAuthorizationRequest(ctx, {
+        clientId,
+        redirectUri,
+        codeChallenge,
+        codeChallengeMethod,
+        scope,
+        state,
+        resource,
+        canonicalResource,
+      })
+
+      if (decision !== 'approve') {
+        const denyUrl = new URL(validated.redirectUri)
+        denyUrl.searchParams.set('error', 'access_denied')
+        denyUrl.searchParams.set('error_description', 'The user denied the authorization request')
+        if (validated.state) denyUrl.searchParams.set('state', validated.state)
+        return c.redirect(denyUrl.toString(), 302)
+      }
+
       const issued = issueAuthorizationCode(ctx, actor.member, {
         clientId,
         redirectUri,
@@ -219,28 +584,13 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
         codeChallengeMethod,
         scope,
         state,
+        resource,
+        canonicalResource,
       })
-      return c.json(issued, 200, { 'cache-control': 'no-store' })
+      return c.redirect(issued.redirectUrl, 302)
     }
-    return c.json(
-      {
-        client: {
-          client_id: validated.client.client_id,
-          name: validated.client.name,
-          member_id: validated.client.member_id,
-        },
-        redirect_uri: validated.redirectUri,
-        scopes: validated.scopes,
-        state: validated.state,
-        code_challenge_method: 'S256',
-      },
-      200,
-      { 'cache-control': 'no-store' },
-    )
-  })
 
-  app.post('/api/oauth/authorize', async (c) => {
-    const actor = sessionActor(c)
+    // Programmatic JSON approval (kept for existing API/test compatibility)
     const body = await readJson(c, 16_000)
     const responseType = typeof body.response_type === 'string' ? body.response_type : 'code'
     if (responseType !== 'code') throw badRequest('response_type must be code')
@@ -251,17 +601,21 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
       codeChallengeMethod: typeof body.code_challenge_method === 'string' ? body.code_challenge_method : '',
       scope: typeof body.scope === 'string' ? body.scope : undefined,
       state: typeof body.state === 'string' ? body.state : undefined,
+      resource: typeof body.resource === 'string' ? body.resource : undefined,
+      canonicalResource,
     })
     return c.json(issued, 200, { 'cache-control': 'no-store' })
   })
 
+  // ---- OAuth 2.1 Token & Revocation Endpoints ----
   app.options('/api/oauth/token', () => withCors(new Response(null, { status: 204 })))
   app.post('/api/oauth/token', async (c) => {
+    const origin = publicOrigin(ctx, c)
+    const canonicalResource = origin + '/mcp'
     const ct = (c.req.header('content-type') ?? '').toLowerCase()
-    let params: Record<string, string> = {}
+    const params: Record<string, string> = {}
     if (ct.includes('application/x-www-form-urlencoded')) {
-      const text = await c.req.text()
-      const sp = new URLSearchParams(text)
+      const sp = new URLSearchParams(await c.req.text())
       for (const [k, v] of sp.entries()) params[k] = v
     } else {
       const body = await readJson(c, 16_000)
@@ -269,14 +623,49 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
         if (typeof v === 'string') params[k] = v
       }
     }
-    const tokenRes = exchangeAuthorizationCode(ctx, {
-      grantType: params.grant_type ?? '',
-      code: params.code ?? '',
-      redirectUri: params.redirect_uri ?? '',
-      clientId: params.client_id ?? '',
-      codeVerifier: params.code_verifier ?? '',
-    })
-    return withCors(c.json(tokenRes, 200, { 'cache-control': 'no-store', pragma: 'no-cache' }))
+
+    const grantType = params.grant_type ?? ''
+    if (grantType === 'refresh_token') {
+      const tokenRes = exchangeRefreshToken(ctx, {
+        refreshToken: params.refresh_token ?? '',
+        clientId: params.client_id || undefined,
+        resource: params.resource || undefined,
+        canonicalResource,
+      })
+      return withCors(c.json(tokenRes, 200, { 'cache-control': 'no-store', pragma: 'no-cache' }))
+    }
+
+    if (grantType === 'authorization_code') {
+      const tokenRes = exchangeAuthorizationCode(ctx, {
+        grantType,
+        code: params.code ?? '',
+        redirectUri: params.redirect_uri ?? '',
+        clientId: params.client_id ?? '',
+        codeVerifier: params.code_verifier ?? '',
+        resource: params.resource || undefined,
+        canonicalResource,
+      })
+      return withCors(c.json(tokenRes, 200, { 'cache-control': 'no-store', pragma: 'no-cache' }))
+    }
+
+    throw new HttpError(400, 'unsupported_grant_type', 'grant_type must be authorization_code or refresh_token')
+  })
+
+  app.options('/api/oauth/revoke', () => withCors(new Response(null, { status: 204 })))
+  app.post('/api/oauth/revoke', async (c) => {
+    const ct = (c.req.header('content-type') ?? '').toLowerCase()
+    const params: Record<string, string> = {}
+    if (ct.includes('application/x-www-form-urlencoded')) {
+      const sp = new URLSearchParams(await c.req.text())
+      for (const [k, v] of sp.entries()) params[k] = v
+    } else {
+      const body = await readJson(c, 16_000)
+      for (const [k, v] of Object.entries(body)) {
+        if (typeof v === 'string') params[k] = v
+      }
+    }
+    revokeOAuthToken(ctx, { token: params.token ?? '', clientId: params.client_id || undefined })
+    return withCors(c.json({ ok: true }, 200, { 'cache-control': 'no-store' }))
   })
 
   // ---- MCP discovery metadata ----
@@ -319,6 +708,7 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
 
   app.post('/mcp', async (c) => {
     const origin = publicOrigin(ctx, c)
+    const canonicalResource = normalizeResourceUri(origin + '/mcp')
     const auth = resolveAuth(ctx, c)
     if (!auth.gate || !auth.member) {
       return withCors(
@@ -326,6 +716,24 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
           'www-authenticate': `Bearer realm="woodstack", resource_metadata="${origin}/.well-known/oauth-protected-resource"`,
         }),
       )
+    }
+    // RFC 8707 resource binding check for OAuth 2.1 tokens
+    if (auth.apiToken?.isOAuth) {
+      const boundResource = normalizeResourceUri(auth.apiToken.resource)
+      if (!boundResource || boundResource !== canonicalResource) {
+        return withCors(
+          c.json(
+            {
+              error: 'invalid_token',
+              message: 'OAuth access token is not bound to this MCP server resource.',
+            },
+            401,
+            {
+              'www-authenticate': `Bearer realm="woodstack", error="invalid_token", error_description="Resource audience mismatch", resource_metadata="${origin}/.well-known/oauth-protected-resource"`,
+            },
+          ),
+        )
+      }
     }
     const text = await c.req.text()
     if (text.length > 1_000_000) return withCors(c.json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Request too large' } }, 413))

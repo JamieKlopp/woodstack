@@ -238,8 +238,8 @@ export interface AuthState {
   gate: boolean
   member: MemberRow | null
   sessionId: string | null
-  /** Set when the request authenticated with a scoped API token (AI agent connectors) instead of a session. */
-  apiToken?: { id: string; scopes: ApiScope[] } | null
+  /** Set when the request authenticated with a scoped API token or OAuth 2.1 token instead of a session. */
+  apiToken?: { id: string; scopes: ApiScope[]; isOAuth?: boolean; resource?: string | null } | null
 }
 
 /** Reads only the Authorization header, used to spot API tokens before session or header auth. */
@@ -260,7 +260,12 @@ export function resolveAuth(ctx: Ctx, c: Context): AuthState {
   if (isOAuthToken(bearer)) {
     const resolved = resolveOAuthToken(ctx, bearer!)
     if (!resolved) return { gate: false, member: null, sessionId: null, apiToken: null }
-    return { gate: true, member: resolved.member, sessionId: null, apiToken: { id: resolved.id, scopes: resolved.scopes } }
+    return {
+      gate: true,
+      member: resolved.member,
+      sessionId: null,
+      apiToken: { id: resolved.id, scopes: resolved.scopes, isOAuth: true, resource: resolved.resource },
+    }
   }
   if (ctx.config.authMode === 'header') {
     const member = memberFromHeader(ctx, peerIp(c), (name) => c.req.header(name))

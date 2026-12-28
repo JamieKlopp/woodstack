@@ -842,6 +842,35 @@ const MIGRATIONS: string[] = [
   CREATE INDEX audit_log_actor_member ON audit_log(workspace_id, actor_member_id, id DESC);
   CREATE INDEX audit_log_action_type ON audit_log(workspace_id, action_type, id DESC);
   `,
+  // 25: OAuth 2.1 Self-Connect — open DCR metadata, refresh tokens with rotation families, and RFC 8707 resource binding
+  `
+  ALTER TABLE oauth_clients ADD COLUMN registration_source TEXT NOT NULL DEFAULT 'admin';
+  ALTER TABLE oauth_clients ADD COLUMN token_endpoint_auth_method TEXT NOT NULL DEFAULT 'none';
+  ALTER TABLE oauth_clients ADD COLUMN grant_types_json TEXT NOT NULL DEFAULT '["authorization_code","refresh_token"]';
+  ALTER TABLE oauth_clients ADD COLUMN client_uri TEXT;
+
+  ALTER TABLE oauth_auth_codes ADD COLUMN resource TEXT;
+  ALTER TABLE oauth_tokens ADD COLUMN resource TEXT;
+
+  CREATE TABLE oauth_refresh_tokens (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    family_id TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    client_id TEXT NOT NULL REFERENCES oauth_clients(client_id) ON DELETE CASCADE,
+    member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+    scopes_json TEXT NOT NULL,
+    resource TEXT,
+    expires_at TEXT NOT NULL,
+    used_at TEXT,
+    replaced_by_id TEXT,
+    revoked_at TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX oauth_refresh_tokens_family ON oauth_refresh_tokens(family_id);
+  CREATE INDEX oauth_refresh_tokens_client ON oauth_refresh_tokens(client_id, revoked_at);
+  CREATE INDEX oauth_refresh_tokens_member ON oauth_refresh_tokens(member_id, revoked_at);
+  `,
 ]
 
 /** Migrations (0-based index) that rebuild tables and must run with foreign keys switched off. */

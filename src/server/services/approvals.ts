@@ -14,11 +14,14 @@ import type {
   ScheduleRepairChange,
   WorkspaceApprovalPolicy,
 } from '../../shared/types'
-import { badRequest, conflict, forbidden, notFound } from '../util/errors'
+import { PendingApprovalError, badRequest, conflict, forbidden, notFound } from '../util/errors'
 import { newId } from '../util/ids'
+import { runWithApprovalAttribution } from './activity'
 import { requireWorkspaceAdmin } from './admin'
+import { applyAiPlan, undoAiPlanBatch, type AiPlan } from './aiPlan'
 import { recordAudit } from './auditLog'
 import { applyScheduleChanges } from './baselines'
+import { deleteBoard, setBoardArchived } from './boards'
 import {
   deleteCard,
   getCardRow,
@@ -27,11 +30,19 @@ import {
   updateCard,
   type UpdateCardInput,
 } from './cards'
-import { getListRow } from './lists'
+import { archiveAllCards, deleteList, getListRow, setListArchived } from './lists'
 import { getMember, memberDto } from './members'
 import { requireBoardAccess } from './permissions'
-import type { Actor, CardDependencyRow, CardRow, MemberRow } from './rows'
+import type { Actor, BoardRuleRow, CardDependencyRow, CardRow, MemberRow } from './rows'
+import { createBoardRule, deleteBoardRule, updateBoardRule } from './rules'
 import { createDependency, deleteDependency, replaceCardPredecessors } from './timeline'
+import {
+  createBoardWebhook,
+  deleteBoardWebhook,
+  updateBoardWebhook,
+  type CreateWebhookInput,
+  type UpdateWebhookInput,
+} from './webhooks'
 
 export const DEFAULT_APPROVAL_GATES: ApprovalPolicyGates = {
   schedule_shift: true,
@@ -102,6 +113,7 @@ export function normalizeGates(input: unknown, fallback: ApprovalPolicyGates = D
 }
 
 export function isAgentActor(actor: Actor): boolean {
+  if (actor.bypassApprovalGates) return false
   return actor.member.member_type === 'agent'
 }
 
@@ -282,6 +294,25 @@ function shouldGate(
   return null
 }
 
+function shouldGateAny(
+  ctx: Ctx,
+  actor: Actor,
+  boardId: string,
+  gateKeys: ApprovalGateKey[],
+): ProposalActionType | null {
+  if (!isAgentActor(actor)) return null
+  const policy = resolveEffectivePolicyForAgent(ctx, actor.member, boardId)
+  for (const key of gateKeys) {
+    if (policy.gates[key]) return key
+  }
+  if (policy.allWrites) return gateKeys[0] ?? 'agent_write'
+  return null
+}
+
+export function enforceGate(pending: PendingApprovalResponse | null): void {
+  if (pending) throw new PendingApprovalError(pending)
+}
+
 function proposalRowToDto(row: AgentProposalRow): AgentProposal {
   return {
     id: row.id,
@@ -419,8 +450,8 @@ export function maybeGateCardUpdate(
     (patch.parentCardId !== undefined && patch.parentCardId !== card.parent_card_id)
 
   const completionChanged =
-    (patch.dueComplete === true && !card.due_complete) ||
-    (patch.percentComplete === 100 && card.percent_complete !== 100)
+    (patch.dueComplete !== undefined && Boolean(patch.dueComplete) !== Boolean(card.due_complete)) ||
+    (patch.percentComplete !== undefined && (patch.percentComplete === 100) !== (card.percent_complete === 100))
 
   if (scheduleChanged) gateKey = 'schedule_shift'
   else if (completionChanged) gateKey = 'move_done_blocked'
@@ -498,7 +529,8 @@ export function maybeGateCardMove(
   const sourceList = getListRow(ctx, card.list_id)
 
   const gateKey: ApprovalGateKey | null =
-    targetList.id !== sourceList.id && isDoneOrBlockedList(targetList.title)
+    targetList.id !== sourceList.id &&
+    (isDoneOrBlockedList(targetList.title) || isDoneOrBlockedList(sourceList.title))
       ? 'move_done_blocked'
       : null
 
@@ -731,6 +763,7 @@ export function applyBulkCardUpdates(
   updates: BulkCardUpdateItem[],
 ): { updatedCount: number; cardIds: string[] } {
   requireBoardAccess(ctx, actor.member, boardId, 'edit')
+  enforceGate(maybeGateBulkCardUpdates(ctx, actor, boardId, updates))
   if (!Array.isArray(updates) || updates.length === 0) {
     throw badRequest('Provide at least one card update')
   }
@@ -798,6 +831,316 @@ export function maybeGateBulkCardUpdates(
     payload: { boardId, updates },
     before: { count: beforeItems.length, items: beforeItems },
     after: { count: afterItems.length, items: afterItems },
+  })
+}
+
+export function maybeGateArchiveListCards(
+  ctx: Ctx,
+  actor: Actor,
+  listId: string,
+): PendingApprovalResponse | null {
+  if (!isAgentActor(actor)) return null
+  const list = getListRow(ctx, listId)
+  requireBoardAccess(ctx, actor.member, list.board_id, 'edit')
+  const cards = ctx.db.all<{ id: string; title: string }>(
+    'SELECT id, title FROM cards WHERE list_id = ? AND archived_at IS NULL ORDER BY position',
+    [listId],
+  )
+  if (cards.length === 0) return null
+  const actionType = shouldGateAny(ctx, actor, list.board_id, ['delete_card', 'bulk_update'])
+  if (!actionType) return null
+  return createProposal(ctx, actor, {
+    boardId: list.board_id,
+    cardId: null,
+    actionType,
+    operation: 'archive_list_cards',
+    summary: `Archive all ${cards.length} card${cards.length === 1 ? '' : 's'} in list "${list.title}"`,
+    payload: { listId },
+    before: { listId, listTitle: list.title, openCardCount: cards.length, cardIds: cards.map((c) => c.id) },
+    after: { listId, listTitle: list.title, archivedCount: cards.length },
+  })
+}
+
+export function maybeGateListArchive(
+  ctx: Ctx,
+  actor: Actor,
+  listId: string,
+  archived: boolean,
+): PendingApprovalResponse | null {
+  if (!isAgentActor(actor)) return null
+  const list = getListRow(ctx, listId)
+  requireBoardAccess(ctx, actor.member, list.board_id, 'edit')
+  if (!!list.archived_at === archived) return null
+  const actionType = archived
+    ? shouldGateAny(ctx, actor, list.board_id, ['delete_card', 'bulk_update'])
+    : shouldGate(ctx, actor, list.board_id, null)
+  if (!actionType) return null
+  const cardCount = ctx.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM cards WHERE list_id = ? AND archived_at IS NULL', [listId])?.n ?? 0
+  return createProposal(ctx, actor, {
+    boardId: list.board_id,
+    cardId: null,
+    actionType,
+    operation: 'archive_list',
+    summary: `${archived ? 'Archive' : 'Restore'} list "${list.title}"${archived && cardCount > 0 ? ` (${cardCount} open cards)` : ''}`,
+    payload: { listId, archived },
+    before: { listId, listTitle: list.title, archived: Boolean(list.archived_at), openCardCount: cardCount },
+    after: { listId, listTitle: list.title, archived },
+  })
+}
+
+export function maybeGateListDelete(
+  ctx: Ctx,
+  actor: Actor,
+  listId: string,
+): PendingApprovalResponse | null {
+  if (!isAgentActor(actor)) return null
+  const list = getListRow(ctx, listId)
+  requireBoardAccess(ctx, actor.member, list.board_id, 'admin')
+  const actionType = shouldGateAny(ctx, actor, list.board_id, ['delete_card', 'bulk_update'])
+  if (!actionType) return null
+  const cardCount = ctx.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM cards WHERE list_id = ?', [listId])?.n ?? 0
+  return createProposal(ctx, actor, {
+    boardId: list.board_id,
+    cardId: null,
+    actionType,
+    operation: 'delete_list',
+    summary: `Permanently delete list "${list.title}" (${cardCount} cards)`,
+    payload: { listId },
+    before: { listId, listTitle: list.title, cardCount },
+    after: { deleted: true },
+  })
+}
+
+export function maybeGateBoardArchive(
+  ctx: Ctx,
+  actor: Actor,
+  boardId: string,
+  archived: boolean,
+): PendingApprovalResponse | null {
+  if (!isAgentActor(actor)) return null
+  const access = requireBoardAccess(ctx, actor.member, boardId, 'admin')
+  if (!!access.board.archived_at === archived) return null
+  const actionType = archived
+    ? shouldGateAny(ctx, actor, boardId, ['delete_card', 'bulk_update'])
+    : shouldGate(ctx, actor, boardId, null)
+  if (!actionType) return null
+  return createProposal(ctx, actor, {
+    boardId,
+    cardId: null,
+    actionType,
+    operation: 'archive_board',
+    summary: `${archived ? 'Archive' : 'Restore'} board "${access.board.title}"`,
+    payload: { boardId, archived },
+    before: { boardId, boardTitle: access.board.title, archived: Boolean(access.board.archived_at) },
+    after: { boardId, boardTitle: access.board.title, archived },
+  })
+}
+
+export function maybeGateBoardDelete(
+  ctx: Ctx,
+  actor: Actor,
+  boardId: string,
+): PendingApprovalResponse | null {
+  if (!isAgentActor(actor)) return null
+  const access = requireBoardAccess(ctx, actor.member, boardId, 'admin')
+  const actionType = shouldGateAny(ctx, actor, boardId, ['delete_card', 'bulk_update'])
+  if (!actionType) return null
+  const cardCount = ctx.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM cards WHERE board_id = ?', [boardId])?.n ?? 0
+  return createProposal(ctx, actor, {
+    boardId,
+    cardId: null,
+    actionType,
+    operation: 'delete_board',
+    summary: `Permanently delete board "${access.board.title}" (${cardCount} cards)`,
+    payload: { boardId },
+    before: { boardId, boardTitle: access.board.title, cardCount },
+    after: { deleted: true },
+  })
+}
+
+export function maybeGateApplyAiPlan(
+  ctx: Ctx,
+  actor: Actor,
+  boardId: string,
+  plan: AiPlan,
+): PendingApprovalResponse | null {
+  if (!isAgentActor(actor)) return null
+  requireBoardAccess(ctx, actor.member, boardId, 'edit')
+  const actionType = shouldGateAny(ctx, actor, boardId, ['bulk_update', 'schedule_shift'])
+  if (!actionType) return null
+  const listCount = plan.lists?.length ?? 0
+  const cardCount = (plan.lists ?? []).reduce((sum, l) => sum + (l.cards?.length ?? 0), 0)
+  const depCount = plan.dependencies?.length ?? 0
+  return createProposal(ctx, actor, {
+    boardId,
+    cardId: null,
+    actionType,
+    operation: 'apply_ai_plan',
+    summary: `Apply AI plan (${listCount} list${listCount === 1 ? '' : 's'}, ${cardCount} card${cardCount === 1 ? '' : 's'}${depCount ? `, ${depCount} dep${depCount === 1 ? '' : 's'}` : ''})`,
+    payload: { boardId, plan },
+    before: { boardId },
+    after: { listCount, cardCount, dependencyCount: depCount, summary: plan.summary ?? '' },
+  })
+}
+
+export function maybeGateCreateWebhook(
+  ctx: Ctx,
+  actor: Actor,
+  boardId: string,
+  input: CreateWebhookInput,
+): PendingApprovalResponse | null {
+  if (!isAgentActor(actor)) return null
+  requireBoardAccess(ctx, actor.member, boardId, 'admin')
+  const actionType = shouldGateAny(ctx, actor, boardId, ['bulk_update', 'delete_card'])
+  if (!actionType) return null
+  const name = (input.name ?? '').trim() || 'Outbound webhook'
+  return createProposal(ctx, actor, {
+    boardId,
+    cardId: null,
+    actionType,
+    operation: 'create_webhook',
+    summary: `Create outbound webhook "${name}" -> ${input.url}`,
+    payload: { boardId, input },
+    before: null,
+    after: { name, url: input.url, events: input.events, preset: input.preset ?? 'custom', enabled: input.enabled !== false },
+  })
+}
+
+export function maybeGateUpdateWebhook(
+  ctx: Ctx,
+  actor: Actor,
+  boardId: string,
+  webhookId: string,
+  patch: UpdateWebhookInput,
+): PendingApprovalResponse | null {
+  if (!isAgentActor(actor)) return null
+  requireBoardAccess(ctx, actor.member, boardId, 'admin')
+  const existing = ctx.db.get<{ id: string; name: string; url: string; preset: string; events_json: string; enabled: number }>(
+    'SELECT id, name, url, preset, events_json, enabled FROM board_webhooks WHERE id = ? AND board_id = ?',
+    [webhookId, boardId],
+  )
+  if (!existing) throw notFound('Webhook')
+  const actionType = shouldGateAny(ctx, actor, boardId, ['bulk_update', 'delete_card'])
+  if (!actionType) return null
+  return createProposal(ctx, actor, {
+    boardId,
+    cardId: null,
+    actionType,
+    operation: 'update_webhook',
+    summary: `Update outbound webhook "${existing.name}"`,
+    payload: { boardId, webhookId, patch },
+    before: { name: existing.name, url: existing.url, preset: existing.preset, enabled: Boolean(existing.enabled) },
+    after: {
+      name: patch.name ?? existing.name,
+      url: patch.url ?? existing.url,
+      preset: patch.preset ?? existing.preset,
+      enabled: patch.enabled !== undefined ? patch.enabled : Boolean(existing.enabled),
+    },
+  })
+}
+
+export function maybeGateDeleteWebhook(
+  ctx: Ctx,
+  actor: Actor,
+  boardId: string,
+  webhookId: string,
+): PendingApprovalResponse | null {
+  if (!isAgentActor(actor)) return null
+  requireBoardAccess(ctx, actor.member, boardId, 'admin')
+  const existing = ctx.db.get<{ id: string; name: string; url: string }>(
+    'SELECT id, name, url FROM board_webhooks WHERE id = ? AND board_id = ?',
+    [webhookId, boardId],
+  )
+  if (!existing) throw notFound('Webhook')
+  const actionType = shouldGateAny(ctx, actor, boardId, ['delete_card', 'bulk_update'])
+  if (!actionType) return null
+  return createProposal(ctx, actor, {
+    boardId,
+    cardId: null,
+    actionType,
+    operation: 'delete_webhook',
+    summary: `Delete outbound webhook "${existing.name}"`,
+    payload: { boardId, webhookId },
+    before: { webhookId, name: existing.name, url: existing.url },
+    after: { deleted: true },
+  })
+}
+
+export function maybeGateCreateRule(
+  ctx: Ctx,
+  actor: Actor,
+  boardId: string,
+  input: {
+    name?: string
+    promptText?: string
+    enabled?: boolean
+    triggerType: string
+    condition?: unknown
+    actionType: string
+    action?: unknown
+  },
+): PendingApprovalResponse | null {
+  if (!isAgentActor(actor)) return null
+  requireBoardAccess(ctx, actor.member, boardId, 'edit')
+  const actionType = shouldGateAny(ctx, actor, boardId, ['bulk_update', 'move_done_blocked', 'schedule_shift', 'delete_card'])
+  if (!actionType) return null
+  const name = (input.name ?? '').trim() || `${input.triggerType} -> ${input.actionType}`
+  return createProposal(ctx, actor, {
+    boardId,
+    cardId: null,
+    actionType,
+    operation: 'create_rule',
+    summary: `Create automation rule "${name}"`,
+    payload: { boardId, input },
+    before: null,
+    after: { name, triggerType: input.triggerType, actionType: input.actionType, enabled: input.enabled !== false },
+  })
+}
+
+export function maybeGateUpdateRule(
+  ctx: Ctx,
+  actor: Actor,
+  ruleId: string,
+  patch: Record<string, unknown>,
+): PendingApprovalResponse | null {
+  if (!isAgentActor(actor)) return null
+  const existing = ctx.db.get<BoardRuleRow>('SELECT * FROM board_rules WHERE id = ?', [ruleId])
+  if (!existing) throw notFound('Rule not found')
+  requireBoardAccess(ctx, actor.member, existing.board_id, 'edit')
+  const actionType = shouldGateAny(ctx, actor, existing.board_id, ['bulk_update', 'move_done_blocked', 'schedule_shift', 'delete_card'])
+  if (!actionType) return null
+  return createProposal(ctx, actor, {
+    boardId: existing.board_id,
+    cardId: null,
+    actionType,
+    operation: 'update_rule',
+    summary: `Update automation rule "${existing.name}"`,
+    payload: { ruleId, patch },
+    before: { name: existing.name, enabled: Boolean(existing.enabled), triggerType: existing.trigger_type, actionType: existing.action_type },
+    after: { ...patch },
+  })
+}
+
+export function maybeGateDeleteRule(
+  ctx: Ctx,
+  actor: Actor,
+  ruleId: string,
+): PendingApprovalResponse | null {
+  if (!isAgentActor(actor)) return null
+  const existing = ctx.db.get<BoardRuleRow>('SELECT * FROM board_rules WHERE id = ?', [ruleId])
+  if (!existing) throw notFound('Rule not found')
+  requireBoardAccess(ctx, actor.member, existing.board_id, 'edit')
+  const actionType = shouldGateAny(ctx, actor, existing.board_id, ['delete_card', 'bulk_update'])
+  if (!actionType) return null
+  return createProposal(ctx, actor, {
+    boardId: existing.board_id,
+    cardId: null,
+    actionType,
+    operation: 'delete_rule',
+    summary: `Delete automation rule "${existing.name}"`,
+    payload: { ruleId },
+    before: { ruleId, name: existing.name, triggerType: existing.trigger_type, actionType: existing.action_type },
+    after: { deleted: true },
   })
 }
 
@@ -884,173 +1227,345 @@ export async function approveProposal(
     [proposalId, ctx.workspaceId],
   )
   if (!row) throw notFound('Proposal')
-  requireBoardAccess(ctx, actor.member, row.board_id, 'edit')
+  requireBoardAccess(ctx, actor.member, row.board_id, row.operation === 'archive_board' || row.operation === 'delete_board' ? 'admin' : 'edit')
   if (row.status !== 'pending') {
     throw conflict(`Proposal is already ${row.status}`)
   }
 
+  const agent = getMember(ctx, row.agent_member_id)
+  const agentName = agent?.display_name ?? row.agent_name ?? 'AI Agent'
+  const execActor: Actor = { member: actor.member, clientId: actor.clientId, bypassApprovalGates: true }
   const payload = parseJsonObj(row.payload_json) ?? {}
   let undoSnapshot: Record<string, unknown> | null = parseJsonObj(row.before_json)
+  let boardDeleted = false
 
-  switch (row.operation) {
-    case 'update_card': {
-      const cardId = String(payload.cardId ?? row.card_id ?? '')
-      const patch = (payload.patch ?? {}) as UpdateCardInput
-      const beforeCard = getCardRow(ctx, cardId)
-      undoSnapshot = {
-        ...(undoSnapshot ?? {}),
-        _undo: {
-          title: beforeCard.title,
-          description: beforeCard.description,
-          startAt: beforeCard.start_at,
-          dueAt: beforeCard.due_at,
-          dueComplete: Boolean(beforeCard.due_complete),
-          percentComplete: beforeCard.percent_complete,
-          isMilestone: Boolean(beforeCard.is_milestone),
-          parentCardId: beforeCard.parent_card_id,
-        },
-      }
-      updateCard(ctx, actor, cardId, patch)
-      break
-    }
-    case 'move_card': {
-      const cardId = String(payload.cardId ?? row.card_id ?? '')
-      const beforeCard = getCardRow(ctx, cardId)
-      const siblings = ctx.db.all<{ id: string }>(
-        'SELECT id FROM cards WHERE list_id = ? AND archived_at IS NULL ORDER BY position, id',
-        [beforeCard.list_id],
-      )
-      const currentIndex = Math.max(0, siblings.findIndex((s) => s.id === beforeCard.id))
-      undoSnapshot = {
-        ...(undoSnapshot ?? {}),
-        _undo: { listId: beforeCard.list_id, index: currentIndex },
-      }
-      moveCard(ctx, actor, cardId, {
-        listId: String(payload.listId),
-        index: Number(payload.index ?? 0),
-      })
-      break
-    }
-    case 'archive_card': {
-      const cardId = String(payload.cardId ?? row.card_id ?? '')
-      const beforeCard = getCardRow(ctx, cardId)
-      undoSnapshot = {
-        ...(undoSnapshot ?? {}),
-        _undo: { archived: Boolean(beforeCard.archived_at) },
-      }
-      setCardArchived(ctx, actor, cardId, Boolean(payload.archived))
-      break
-    }
-    case 'delete_card': {
-      const cardId = String(payload.cardId ?? row.card_id ?? '')
-      const beforeCard = getCardRow(ctx, cardId)
-      const cardMembers = ctx.db.all<{ member_id: string }>('SELECT member_id FROM card_members WHERE card_id = ?', [cardId])
-      const cardLabels = ctx.db.all<{ label_id: string }>('SELECT label_id FROM card_labels WHERE card_id = ?', [cardId])
-      undoSnapshot = {
-        ...(undoSnapshot ?? {}),
-        _undo: {
-          card: beforeCard,
-          memberIds: cardMembers.map((m) => m.member_id),
-          labelIds: cardLabels.map((l) => l.label_id),
-        },
-      }
-      if (!beforeCard.archived_at) setCardArchived(ctx, actor, cardId, true)
-      await deleteCard(ctx, actor, cardId)
-      break
-    }
-    case 'create_dependency': {
-      const res = createDependency(ctx, actor, row.board_id, {
-        predecessorCardId: String(payload.predecessorCardId),
-        successorCardId: String(payload.successorCardId),
-        depType: payload.depType as DependencyType | undefined,
-        lagDays: typeof payload.lagDays === 'number' ? payload.lagDays : undefined,
-        autoSchedule: typeof payload.autoSchedule === 'boolean' ? payload.autoSchedule : undefined,
-      })
-      undoSnapshot = {
-        ...(undoSnapshot ?? {}),
-        _undo: { createdDepId: res.dependency.id },
-      }
-      break
-    }
-    case 'delete_dependency': {
-      const depId = String(payload.depId)
-      const dep = ctx.db.get<CardDependencyRow>(
-        'SELECT * FROM card_dependencies WHERE id = ? AND board_id = ?',
-        [depId, row.board_id],
-      )
-      if (dep) {
-        undoSnapshot = {
-          ...(undoSnapshot ?? {}),
-          _undo: {
-            predecessorCardId: dep.predecessor_card_id,
-            successorCardId: dep.successor_card_id,
-            depType: dep.dep_type,
-            lagDays: dep.lag_days,
-          },
+  await runWithApprovalAttribution(
+    {
+      agentMemberId: row.agent_member_id,
+      agentName,
+      approverMemberId: actor.member.id,
+      approverName: actor.member.display_name,
+      proposalId: row.id,
+    },
+    async () => {
+      switch (row.operation) {
+        case 'update_card': {
+          const cardId = String(payload.cardId ?? row.card_id ?? '')
+          const patch = (payload.patch ?? {}) as UpdateCardInput
+          const beforeCard = getCardRow(ctx, cardId)
+          undoSnapshot = {
+            ...(undoSnapshot ?? {}),
+            _undo: {
+              title: beforeCard.title,
+              description: beforeCard.description,
+              startAt: beforeCard.start_at,
+              dueAt: beforeCard.due_at,
+              dueComplete: Boolean(beforeCard.due_complete),
+              percentComplete: beforeCard.percent_complete,
+              isMilestone: Boolean(beforeCard.is_milestone),
+              parentCardId: beforeCard.parent_card_id,
+            },
+          }
+          updateCard(ctx, execActor, cardId, patch)
+          break
         }
-        deleteDependency(ctx, actor, row.board_id, depId)
+        case 'move_card': {
+          const cardId = String(payload.cardId ?? row.card_id ?? '')
+          const beforeCard = getCardRow(ctx, cardId)
+          const siblings = ctx.db.all<{ id: string }>(
+            'SELECT id FROM cards WHERE list_id = ? AND archived_at IS NULL ORDER BY position, id',
+            [beforeCard.list_id],
+          )
+          const currentIndex = Math.max(0, siblings.findIndex((s) => s.id === beforeCard.id))
+          undoSnapshot = {
+            ...(undoSnapshot ?? {}),
+            _undo: { listId: beforeCard.list_id, index: currentIndex },
+          }
+          moveCard(ctx, execActor, cardId, {
+            listId: String(payload.listId),
+            index: Number(payload.index ?? 0),
+          })
+          break
+        }
+        case 'archive_card': {
+          const cardId = String(payload.cardId ?? row.card_id ?? '')
+          const beforeCard = getCardRow(ctx, cardId)
+          undoSnapshot = {
+            ...(undoSnapshot ?? {}),
+            _undo: { archived: Boolean(beforeCard.archived_at) },
+          }
+          setCardArchived(ctx, execActor, cardId, Boolean(payload.archived))
+          break
+        }
+        case 'delete_card': {
+          const cardId = String(payload.cardId ?? row.card_id ?? '')
+          const beforeCard = getCardRow(ctx, cardId)
+          const cardMembers = ctx.db.all<{ member_id: string }>('SELECT member_id FROM card_members WHERE card_id = ?', [cardId])
+          const cardLabels = ctx.db.all<{ label_id: string }>('SELECT label_id FROM card_labels WHERE card_id = ?', [cardId])
+          undoSnapshot = {
+            ...(undoSnapshot ?? {}),
+            _undo: {
+              card: beforeCard,
+              memberIds: cardMembers.map((m) => m.member_id),
+              labelIds: cardLabels.map((l) => l.label_id),
+            },
+          }
+          if (!beforeCard.archived_at) setCardArchived(ctx, execActor, cardId, true)
+          await deleteCard(ctx, execActor, cardId)
+          break
+        }
+        case 'archive_list_cards': {
+          const listId = String(payload.listId ?? '')
+          const archivedIds = archiveAllCards(ctx, execActor, listId)
+          undoSnapshot = {
+            ...(undoSnapshot ?? {}),
+            _undo: { archivedCardIds: archivedIds },
+          }
+          break
+        }
+        case 'archive_list': {
+          const listId = String(payload.listId ?? '')
+          const beforeList = getListRow(ctx, listId)
+          undoSnapshot = {
+            ...(undoSnapshot ?? {}),
+            _undo: { listId, archived: Boolean(beforeList.archived_at) },
+          }
+          setListArchived(ctx, execActor, listId, Boolean(payload.archived))
+          break
+        }
+        case 'delete_list': {
+          const listId = String(payload.listId ?? '')
+          const beforeList = getListRow(ctx, listId)
+          if (!beforeList.archived_at) setListArchived(ctx, execActor, listId, true)
+          await deleteList(ctx, execActor, listId)
+          break
+        }
+        case 'archive_board': {
+          const boardId = String(payload.boardId ?? row.board_id)
+          const access = requireBoardAccess(ctx, actor.member, boardId, 'admin')
+          undoSnapshot = {
+            ...(undoSnapshot ?? {}),
+            _undo: { boardId, archived: Boolean(access.board.archived_at) },
+          }
+          setBoardArchived(ctx, execActor, boardId, Boolean(payload.archived))
+          break
+        }
+        case 'delete_board': {
+          const boardId = String(payload.boardId ?? row.board_id)
+          const access = requireBoardAccess(ctx, actor.member, boardId, 'admin')
+          if (!access.board.archived_at) setBoardArchived(ctx, execActor, boardId, true)
+          await deleteBoard(ctx, execActor, boardId)
+          boardDeleted = true
+          break
+        }
+        case 'apply_ai_plan': {
+          const boardId = String(payload.boardId ?? row.board_id)
+          const plan = payload.plan as AiPlan
+          const res = applyAiPlan(ctx, boardId, actor.member.id, plan, { bypassApprovalGates: true })
+          undoSnapshot = {
+            ...(undoSnapshot ?? {}),
+            _undo: { batchId: res.batchId },
+          }
+          break
+        }
+        case 'create_webhook': {
+          const boardId = String(payload.boardId ?? row.board_id)
+          const input = (payload.input ?? {}) as CreateWebhookInput
+          const res = createBoardWebhook(ctx, execActor, boardId, input)
+          undoSnapshot = {
+            ...(undoSnapshot ?? {}),
+            _undo: { createdWebhookId: res.webhook.id },
+          }
+          break
+        }
+        case 'update_webhook': {
+          const boardId = String(payload.boardId ?? row.board_id)
+          const webhookId = String(payload.webhookId ?? '')
+          const prev = ctx.db.get<{ name: string; url: string; preset: string; events_json: string; enabled: number }>(
+            'SELECT name, url, preset, events_json, enabled FROM board_webhooks WHERE id = ? AND board_id = ?',
+            [webhookId, boardId],
+          )
+          if (prev) {
+            undoSnapshot = {
+              ...(undoSnapshot ?? {}),
+              _undo: {
+                webhookId,
+                name: prev.name,
+                url: prev.url,
+                preset: prev.preset,
+                events: JSON.parse(prev.events_json),
+                enabled: Boolean(prev.enabled),
+              },
+            }
+          }
+          updateBoardWebhook(ctx, execActor, boardId, webhookId, (payload.patch ?? {}) as UpdateWebhookInput)
+          break
+        }
+        case 'delete_webhook': {
+          const boardId = String(payload.boardId ?? row.board_id)
+          const webhookId = String(payload.webhookId ?? '')
+          deleteBoardWebhook(ctx, execActor, boardId, webhookId)
+          break
+        }
+        case 'create_rule': {
+          const boardId = String(payload.boardId ?? row.board_id)
+          const input = (payload.input ?? {}) as any
+          const created = createBoardRule(ctx, execActor, boardId, input)
+          undoSnapshot = {
+            ...(undoSnapshot ?? {}),
+            _undo: { createdRuleId: created.id },
+          }
+          break
+        }
+        case 'update_rule': {
+          const ruleId = String(payload.ruleId ?? '')
+          const prev = ctx.db.get<BoardRuleRow>('SELECT * FROM board_rules WHERE id = ?', [ruleId])
+          if (prev) {
+            undoSnapshot = {
+              ...(undoSnapshot ?? {}),
+              _undo: {
+                ruleId,
+                name: prev.name,
+                enabled: Boolean(prev.enabled),
+                triggerType: prev.trigger_type,
+                condition: JSON.parse(prev.condition_json),
+                actionType: prev.action_type,
+                action: JSON.parse(prev.action_json),
+              },
+            }
+          }
+          updateBoardRule(ctx, execActor, ruleId, (payload.patch ?? {}) as any)
+          break
+        }
+        case 'delete_rule': {
+          const ruleId = String(payload.ruleId ?? '')
+          deleteBoardRule(ctx, execActor, ruleId)
+          break
+        }
+        case 'create_dependency': {
+          const res = createDependency(ctx, execActor, row.board_id, {
+            predecessorCardId: String(payload.predecessorCardId),
+            successorCardId: String(payload.successorCardId),
+            depType: payload.depType as DependencyType | undefined,
+            lagDays: typeof payload.lagDays === 'number' ? payload.lagDays : undefined,
+            autoSchedule: typeof payload.autoSchedule === 'boolean' ? payload.autoSchedule : undefined,
+          })
+          undoSnapshot = {
+            ...(undoSnapshot ?? {}),
+            _undo: { createdDepId: res.dependency.id },
+          }
+          break
+        }
+        case 'delete_dependency': {
+          const depId = String(payload.depId)
+          const dep = ctx.db.get<CardDependencyRow>(
+            'SELECT * FROM card_dependencies WHERE id = ? AND board_id = ?',
+            [depId, row.board_id],
+          )
+          if (dep) {
+            undoSnapshot = {
+              ...(undoSnapshot ?? {}),
+              _undo: {
+                predecessorCardId: dep.predecessor_card_id,
+                successorCardId: dep.successor_card_id,
+                depType: dep.dep_type,
+                lagDays: dep.lag_days,
+              },
+            }
+            deleteDependency(ctx, execActor, row.board_id, depId)
+          }
+          break
+        }
+        case 'replace_predecessors': {
+          const cardId = String(payload.cardId ?? row.card_id ?? '')
+          const existing = ctx.db.all<CardDependencyRow>(
+            'SELECT * FROM card_dependencies WHERE successor_card_id = ? AND board_id = ?',
+            [cardId, row.board_id],
+          )
+          undoSnapshot = {
+            ...(undoSnapshot ?? {}),
+            _undo: {
+              predecessors: existing.map((d) => ({
+                predecessorCardId: d.predecessor_card_id,
+                depType: d.dep_type,
+                lagDays: d.lag_days,
+              })),
+            },
+          }
+          replaceCardPredecessors(ctx, execActor, cardId, {
+            predecessors: Array.isArray(payload.predecessors) ? (payload.predecessors as any) : [],
+            autoSchedule: typeof payload.autoSchedule === 'boolean' ? payload.autoSchedule : undefined,
+          })
+          break
+        }
+        case 'apply_schedule': {
+          const changes = Array.isArray(payload.changes) ? (payload.changes as ScheduleRepairChange[]) : []
+          const prevDates = changes
+            .map((ch) => ctx.db.get<CardRow>('SELECT * FROM cards WHERE id = ? AND board_id = ?', [ch.cardId, row.board_id]))
+            .filter((c): c is CardRow => !!c)
+            .map((c) => ({ cardId: c.id, startAt: c.start_at, dueAt: c.due_at }))
+          undoSnapshot = { ...(undoSnapshot ?? {}), _undo: { changes: prevDates } }
+          applyScheduleChanges(ctx, execActor, row.board_id, changes)
+          break
+        }
+        case 'bulk_update': {
+          const updates = Array.isArray(payload.updates) ? (payload.updates as BulkCardUpdateItem[]) : []
+          const prevItems = updates
+            .map((u) => ctx.db.get<CardRow>('SELECT * FROM cards WHERE id = ? AND board_id = ?', [u.cardId, row.board_id]))
+            .filter((c): c is CardRow => !!c)
+            .map((c) => ({
+              cardId: c.id,
+              patch: {
+                title: c.title,
+                description: c.description,
+                startAt: c.start_at,
+                dueAt: c.due_at,
+                dueComplete: Boolean(c.due_complete),
+                percentComplete: c.percent_complete,
+              },
+              listId: c.list_id,
+              archived: Boolean(c.archived_at),
+            }))
+          undoSnapshot = { ...(undoSnapshot ?? {}), _undo: { updates: prevItems } }
+          applyBulkCardUpdates(ctx, execActor, row.board_id, updates)
+          break
+        }
+        default:
+          throw badRequest(`Unsupported proposal operation: ${String(row.operation)}`)
       }
-      break
-    }
-    case 'replace_predecessors': {
-      const cardId = String(payload.cardId ?? row.card_id ?? '')
-      const existing = ctx.db.all<CardDependencyRow>(
-        'SELECT * FROM card_dependencies WHERE successor_card_id = ? AND board_id = ?',
-        [cardId, row.board_id],
-      )
-      undoSnapshot = {
-        ...(undoSnapshot ?? {}),
-        _undo: {
-          predecessors: existing.map((d) => ({
-            predecessorCardId: d.predecessor_card_id,
-            depType: d.dep_type,
-            lagDays: d.lag_days,
-          })),
-        },
-      }
-      replaceCardPredecessors(ctx, actor, cardId, {
-        predecessors: Array.isArray(payload.predecessors) ? (payload.predecessors as any) : [],
-        autoSchedule: typeof payload.autoSchedule === 'boolean' ? payload.autoSchedule : undefined,
-      })
-      break
-    }
-    case 'apply_schedule': {
-      const changes = Array.isArray(payload.changes) ? (payload.changes as ScheduleRepairChange[]) : []
-      const prevDates = changes
-        .map((ch) => ctx.db.get<CardRow>('SELECT * FROM cards WHERE id = ? AND board_id = ?', [ch.cardId, row.board_id]))
-        .filter((c): c is CardRow => !!c)
-        .map((c) => ({ cardId: c.id, startAt: c.start_at, dueAt: c.due_at }))
-      undoSnapshot = { ...(undoSnapshot ?? {}), _undo: { changes: prevDates } }
-      applyScheduleChanges(ctx, actor, row.board_id, changes)
-      break
-    }
-    case 'bulk_update': {
-      const updates = Array.isArray(payload.updates) ? (payload.updates as BulkCardUpdateItem[]) : []
-      const prevItems = updates
-        .map((u) => ctx.db.get<CardRow>('SELECT * FROM cards WHERE id = ? AND board_id = ?', [u.cardId, row.board_id]))
-        .filter((c): c is CardRow => !!c)
-        .map((c) => ({
-          cardId: c.id,
-          patch: {
-            title: c.title,
-            description: c.description,
-            startAt: c.start_at,
-            dueAt: c.due_at,
-            dueComplete: Boolean(c.due_complete),
-            percentComplete: c.percent_complete,
-          },
-          listId: c.list_id,
-          archived: Boolean(c.archived_at),
-        }))
-      undoSnapshot = { ...(undoSnapshot ?? {}), _undo: { updates: prevItems } }
-      applyBulkCardUpdates(ctx, actor, row.board_id, updates)
-      break
-    }
-    default:
-      throw badRequest(`Unsupported proposal operation: ${String(row.operation)}`)
-  }
+    },
+  )
 
   const now = nowIso(ctx)
+  const cleanNote = note?.trim() ? note.trim().slice(0, 500) : null
+
+  if (boardDeleted) {
+    recordAudit(ctx, {
+      actorMemberId: row.agent_member_id,
+      actorType: 'agent',
+      actorName: agentName,
+      approverMemberId: actor.member.id,
+      approverName: actor.member.display_name,
+      boardId: null,
+      cardId: null,
+      proposalId: null,
+      actionType: 'proposal.approved',
+      summary: `Approved ${agentName}'s proposal: ${row.summary}`,
+      before: parseJsonObj(row.before_json),
+      after: parseJsonObj(row.after_json),
+    })
+    ctx.bus.publish({ type: 'proposals', clientId: actor.clientId })
+    return {
+      ...proposalRowToDto(row),
+      status: 'approved',
+      decidedByMemberId: actor.member.id,
+      decidedByName: actor.member.display_name,
+      decidedAt: now,
+      decisionNote: cleanNote,
+      appliedAt: now,
+    }
+  }
+
   ctx.db.run(
     `UPDATE agent_proposals
      SET status = 'approved', decided_by_member_id = ?, decided_at = ?, decision_note = ?, applied_at = ?, before_json = ?
@@ -1058,25 +1573,24 @@ export async function approveProposal(
     [
       actor.member.id,
       now,
-      note?.trim() ? note.trim().slice(0, 500) : null,
+      cleanNote,
       now,
       undoSnapshot ? JSON.stringify(undoSnapshot) : row.before_json,
       row.id,
     ],
   )
 
-  const agent = getMember(ctx, row.agent_member_id)
   recordAudit(ctx, {
     actorMemberId: row.agent_member_id,
     actorType: 'agent',
-    actorName: agent?.display_name ?? row.agent_name ?? 'AI Agent',
+    actorName: agentName,
     approverMemberId: actor.member.id,
     approverName: actor.member.display_name,
     boardId: row.board_id,
     cardId: row.card_id,
     proposalId: row.id,
     actionType: 'proposal.approved',
-    summary: `Approved ${agent?.display_name ?? 'AI Agent'}'s proposal: ${row.summary}`,
+    summary: `Approved ${agentName}'s proposal: ${row.summary}`,
     before: parseJsonObj(row.before_json),
     after: parseJsonObj(row.after_json),
   })
@@ -1099,7 +1613,7 @@ export function rejectProposal(
     [proposalId, ctx.workspaceId],
   )
   if (!row) throw notFound('Proposal')
-  requireBoardAccess(ctx, actor.member, row.board_id, 'edit')
+  requireBoardAccess(ctx, actor.member, row.board_id, row.operation === 'archive_board' || row.operation === 'delete_board' ? 'admin' : 'edit')
   if (row.status !== 'pending') {
     throw conflict(`Proposal is already ${row.status}`)
   }
@@ -1145,19 +1659,89 @@ export function undoProposal(
     [proposalId, ctx.workspaceId],
   )
   if (!row) throw notFound('Proposal')
-  requireBoardAccess(ctx, actor.member, row.board_id, 'edit')
+  requireBoardAccess(ctx, actor.member, row.board_id, row.operation === 'archive_board' || row.operation === 'delete_board' ? 'admin' : 'edit')
   if (row.status !== 'approved') {
     throw conflict('Only approved proposals can be undone')
   }
 
+  const execActor: Actor = { member: actor.member, clientId: actor.clientId, bypassApprovalGates: true }
   const payload = parseJsonObj(row.payload_json) ?? {}
   const beforeObj = parseJsonObj(row.before_json) ?? {}
   const undo = (beforeObj._undo && typeof beforeObj._undo === 'object' ? beforeObj._undo : beforeObj) as Record<string, any>
 
   switch (row.operation) {
+    case 'archive_list_cards': {
+      const ids = Array.isArray(undo.archivedCardIds) ? (undo.archivedCardIds as string[]) : []
+      for (const id of ids) {
+        if (ctx.db.get('SELECT id FROM cards WHERE id = ?', [id])) {
+          setCardArchived(ctx, execActor, id, false)
+        }
+      }
+      break
+    }
+    case 'archive_list': {
+      const listId = String(undo.listId ?? payload.listId ?? '')
+      if (listId && ctx.db.get('SELECT id FROM lists WHERE id = ?', [listId])) {
+        setListArchived(ctx, execActor, listId, Boolean(undo.archived))
+      }
+      break
+    }
+    case 'archive_board': {
+      const boardId = String(undo.boardId ?? payload.boardId ?? row.board_id)
+      if (boardId && ctx.db.get('SELECT id FROM boards WHERE id = ?', [boardId])) {
+        setBoardArchived(ctx, execActor, boardId, Boolean(undo.archived))
+      }
+      break
+    }
+    case 'apply_ai_plan': {
+      const batchId = typeof undo.batchId === 'string' ? undo.batchId : ''
+      if (batchId) undoAiPlanBatch(ctx, execActor, row.board_id, batchId)
+      break
+    }
+    case 'create_webhook': {
+      const id = typeof undo.createdWebhookId === 'string' ? undo.createdWebhookId : ''
+      if (id && ctx.db.get('SELECT id FROM board_webhooks WHERE id = ?', [id])) {
+        deleteBoardWebhook(ctx, execActor, row.board_id, id)
+      }
+      break
+    }
+    case 'update_webhook': {
+      const id = typeof undo.webhookId === 'string' ? undo.webhookId : String(payload.webhookId ?? '')
+      if (id && ctx.db.get('SELECT id FROM board_webhooks WHERE id = ?', [id])) {
+        updateBoardWebhook(ctx, execActor, row.board_id, id, {
+          name: typeof undo.name === 'string' ? undo.name : undefined,
+          url: typeof undo.url === 'string' ? undo.url : undefined,
+          preset: typeof undo.preset === 'string' ? (undo.preset as any) : undefined,
+          events: Array.isArray(undo.events) ? undo.events : undefined,
+          enabled: typeof undo.enabled === 'boolean' ? undo.enabled : undefined,
+        })
+      }
+      break
+    }
+    case 'create_rule': {
+      const id = typeof undo.createdRuleId === 'string' ? undo.createdRuleId : ''
+      if (id && ctx.db.get('SELECT id FROM board_rules WHERE id = ?', [id])) {
+        deleteBoardRule(ctx, execActor, id)
+      }
+      break
+    }
+    case 'update_rule': {
+      const id = typeof undo.ruleId === 'string' ? undo.ruleId : String(payload.ruleId ?? '')
+      if (id && ctx.db.get('SELECT id FROM board_rules WHERE id = ?', [id])) {
+        updateBoardRule(ctx, execActor, id, {
+          name: typeof undo.name === 'string' ? undo.name : undefined,
+          enabled: typeof undo.enabled === 'boolean' ? undo.enabled : undefined,
+          triggerType: undo.triggerType,
+          condition: undo.condition,
+          actionType: undo.actionType,
+          action: undo.action,
+        })
+      }
+      break
+    }
     case 'update_card': {
       const cardId = String(payload.cardId ?? row.card_id ?? '')
-      updateCard(ctx, actor, cardId, {
+      updateCard(ctx, execActor, cardId, {
         title: typeof undo.title === 'string' ? undo.title : undefined,
         description: typeof undo.description === 'string' ? undo.description : undefined,
         startAt: 'startAt' in undo ? (undo.startAt ?? null) : undefined,
@@ -1173,13 +1757,13 @@ export function undoProposal(
     case 'move_card': {
       const cardId = String(payload.cardId ?? row.card_id ?? '')
       if (typeof undo.listId === 'string') {
-        moveCard(ctx, actor, cardId, { listId: undo.listId, index: Number(undo.index ?? 0) })
+        moveCard(ctx, execActor, cardId, { listId: undo.listId, index: Number(undo.index ?? 0) })
       }
       break
     }
     case 'archive_card': {
       const cardId = String(payload.cardId ?? row.card_id ?? '')
-      setCardArchived(ctx, actor, cardId, Boolean(undo.archived))
+      setCardArchived(ctx, execActor, cardId, Boolean(undo.archived))
       break
     }
     case 'delete_card': {
@@ -1231,7 +1815,7 @@ export function undoProposal(
     case 'create_dependency': {
       if (typeof undo.createdDepId === 'string') {
         try {
-          deleteDependency(ctx, actor, row.board_id, undo.createdDepId)
+          deleteDependency(ctx, execActor, row.board_id, undo.createdDepId)
         } catch {
           /* already removed */
         }
@@ -1240,7 +1824,7 @@ export function undoProposal(
     }
     case 'delete_dependency': {
       if (typeof undo.predecessorCardId === 'string' && typeof undo.successorCardId === 'string') {
-        createDependency(ctx, actor, row.board_id, {
+        createDependency(ctx, execActor, row.board_id, {
           predecessorCardId: undo.predecessorCardId,
           successorCardId: undo.successorCardId,
           depType: undo.depType as DependencyType | undefined,
@@ -1251,19 +1835,19 @@ export function undoProposal(
     }
     case 'replace_predecessors': {
       const cardId = String(payload.cardId ?? row.card_id ?? '')
-      replaceCardPredecessors(ctx, actor, cardId, {
+      replaceCardPredecessors(ctx, execActor, cardId, {
         predecessors: Array.isArray(undo.predecessors) ? undo.predecessors : [],
       })
       break
     }
     case 'apply_schedule': {
       const prevChanges = Array.isArray(undo.changes) ? (undo.changes as ScheduleRepairChange[]) : []
-      if (prevChanges.length > 0) applyScheduleChanges(ctx, actor, row.board_id, prevChanges)
+      if (prevChanges.length > 0) applyScheduleChanges(ctx, execActor, row.board_id, prevChanges)
       break
     }
     case 'bulk_update': {
       const prevUpdates = Array.isArray(undo.updates) ? (undo.updates as BulkCardUpdateItem[]) : []
-      if (prevUpdates.length > 0) applyBulkCardUpdates(ctx, actor, row.board_id, prevUpdates)
+      if (prevUpdates.length > 0) applyBulkCardUpdates(ctx, execActor, row.board_id, prevUpdates)
       break
     }
   }

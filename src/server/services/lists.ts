@@ -5,6 +5,7 @@ import { newId } from '../util/ids'
 import { badRequest, notFound } from '../util/errors'
 import { evenPositions, positionAt } from '../util/positions'
 import { logActivity } from './activity'
+import { enforceGate, maybeGateArchiveListCards, maybeGateListArchive, maybeGateListDelete } from './approvals'
 import { listDto } from './dto'
 import { requireBoardAccess } from './permissions'
 import type { Actor, ListRow } from './rows'
@@ -154,6 +155,7 @@ export function setListArchived(ctx: Ctx, actor: Actor, listId: string, archived
   const l = getListRow(ctx, listId)
   requireBoardAccess(ctx, actor.member, l.board_id, 'edit')
   if (!!l.archived_at === archived) return listDto(l)
+  enforceGate(maybeGateListArchive(ctx, actor, listId, archived))
   const at = ctx.now().toISOString()
   ctx.db.tx(() => {
     if (archived) {
@@ -179,6 +181,7 @@ export function setListArchived(ctx: Ctx, actor: Actor, listId: string, archived
 export function archiveAllCards(ctx: Ctx, actor: Actor, listId: string): string[] {
   const l = getListRow(ctx, listId)
   requireBoardAccess(ctx, actor.member, l.board_id, 'edit')
+  enforceGate(maybeGateArchiveListCards(ctx, actor, listId))
   const ids = ctx.db
     .all<{ id: string }>('SELECT id FROM cards WHERE list_id = ? AND archived_at IS NULL ORDER BY position', [listId])
     .map((r) => r.id)
@@ -201,6 +204,7 @@ export function archiveAllCards(ctx: Ctx, actor: Actor, listId: string): string[
 export async function deleteList(ctx: Ctx, actor: Actor, listId: string): Promise<void> {
   const l = getListRow(ctx, listId)
   requireBoardAccess(ctx, actor.member, l.board_id, 'admin')
+  enforceGate(maybeGateListDelete(ctx, actor, listId))
   if (!l.archived_at) throw badRequest('Archive the list before deleting it permanently')
   const keys = ctx.db.all<{ storage_key: string | null; thumb_key: string | null }>(
     'SELECT a.storage_key, a.thumb_key FROM attachments a JOIN cards c ON c.id = a.card_id WHERE c.list_id = ?',
