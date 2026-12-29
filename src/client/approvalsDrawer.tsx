@@ -9,7 +9,7 @@ import type {
 } from '../shared/types'
 import { api } from './api'
 import { ago } from './format'
-import { diffValuesChanged, formatDiffTitle, formatDiffValue, formatFieldLabel, isDateValue } from './controlTowerFormat'
+import { diffValuesChanged, formatDiffTitle, formatDiffValue, formatFieldLabel, isDateValue, startBeforeDue } from './controlTowerFormat'
 import { Dialog, messageOf } from './ui'
 
 export const GATE_LABELS: Array<{ key: ApprovalGateKey; title: string; hint: string }> = [
@@ -40,7 +40,7 @@ export function DiffPreview({
     const set = new Set<string>()
     if (before) for (const k of Object.keys(before)) if (!k.startsWith('_')) set.add(k)
     if (after) for (const k of Object.keys(after)) if (!k.startsWith('_')) set.add(k)
-    return [...set]
+    return startBeforeDue([...set], (key) => key)
   }, [before, after])
 
   if (keys.length === 0) return null

@@ -38,6 +38,18 @@ const FIELD_LABELS: Record<string, string> = {
   id: 'ID',
 }
 
+/** Display Start before Due, keeping Due next to its related fields. */
+export function startBeforeDue<T>(items: readonly T[], keyOf: (item: T) => string): T[] {
+  const result = [...items]
+  const start = result.findIndex((item) => ['startAt', 'start_at'].includes(keyOf(item)))
+  const due = result.findIndex((item) => ['dueAt', 'due_at'].includes(keyOf(item)))
+  if (due >= 0 && start > due) {
+    const [item] = result.splice(start, 1)
+    result.splice(due, 0, item)
+  }
+  return result
+}
+
 export function formatFieldLabel(key: string): string {
   if (Object.prototype.hasOwnProperty.call(FIELD_LABELS, key)) return FIELD_LABELS[key]
   const words = key

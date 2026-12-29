@@ -549,6 +549,20 @@ function Detail({
         </div>
         <aside className="stack">
           <div className="side-block">
+            <strong>Start</strong>
+            <DatePickerField
+              field="start"
+              group={`card-${card.id}`}
+              startAt={card.startAt}
+              dueAt={card.dueAt}
+              dueComplete={card.dueComplete}
+              isMilestone={card.isMilestone}
+              cardTitle={card.title}
+              canEdit={canEdit}
+              target={{ kind: 'card', id: card.id, boardId: card.board.id }}
+            />
+          </div>
+          <div className="side-block">
             <strong>Due</strong>
             <DatePickerField
               field="due"
@@ -567,20 +581,6 @@ function Detail({
                 Complete
               </label>
             )}
-          </div>
-          <div className="side-block">
-            <strong>Start</strong>
-            <DatePickerField
-              field="start"
-              group={`card-${card.id}`}
-              startAt={card.startAt}
-              dueAt={card.dueAt}
-              dueComplete={card.dueComplete}
-              isMilestone={card.isMilestone}
-              cardTitle={card.title}
-              canEdit={canEdit}
-              target={{ kind: 'card', id: card.id, boardId: card.board.id }}
-            />
           </div>
           <CoverControls card={card} canEdit={canEdit} onPatch={patch} />
           <JiraPanel card={card} canEdit={canEdit} onRefresh={onRefresh} onError={onError} />

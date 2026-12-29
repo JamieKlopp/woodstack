@@ -6,7 +6,7 @@ import { ago } from './format'
 import { useStore } from './store'
 import { Dialog } from './ui'
 import { formatReviewDetail, homeProposalReview, sanitizeReviewText } from './homeProposalReview'
-import { formatFieldLabel } from './controlTowerFormat'
+import { formatFieldLabel, startBeforeDue } from './controlTowerFormat'
 import { canApproveProposalInline, canDecideProposal, plainProposalSummary, proposalMetadata, proposalSentence } from './homeProposalText'
 
 function available(el: HTMLElement | null | undefined): el is HTMLElement {
@@ -145,7 +145,7 @@ function readableDiff(data: Record<string, unknown> | null): Record<string, unkn
 
 function HomeReviewDetails({ proposal, members }: { proposal: AgentProposal; members: Member[] }) {
   const review = homeProposalReview(proposal, members)
-  const additional = Object.entries(review.additional)
+  const additional = startBeforeDue(Object.entries(review.additional), ([key]) => key)
   return (
     <div className="home-review-content">
       <DiffPreview before={readableDiff(review.before)} after={readableDiff(review.after)} />

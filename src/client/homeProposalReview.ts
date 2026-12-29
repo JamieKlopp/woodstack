@@ -1,4 +1,5 @@
 import type { AgentProposal, Member } from '../shared/types'
+import { startBeforeDue } from './controlTowerFormat'
 
 type Obj = Record<string, unknown>
 
@@ -228,7 +229,7 @@ export function formatReviewDetail(value: unknown): string {
   if (typeof value === 'string') return value
   if (Array.isArray(value)) return value.length ? value.map(formatReviewDetail).join(', ') : 'None'
   if (isObj(value)) {
-    return Object.entries(value).map(([key, item]) => {
+    return startBeforeDue(Object.entries(value), ([key]) => key).map(([key, item]) => {
       const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ')
       return words.charAt(0).toUpperCase() + words.slice(1) + ': ' + formatReviewDetail(item)
     }).join('; ')
