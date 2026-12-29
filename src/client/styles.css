@@ -9232,10 +9232,10 @@ tr.is-bulk-selected td {
   color: inherit;
   border-radius: 4px;
 }
-.ct-root .ct-brand-link .ct-logo {
+.ct-root .ct-logo {
   height: 28px;
   font-size: 18px;
-  gap: 6px;
+  gap: var(--ws-lockup-gap);
 }
 .ct-root .is-unified .ct-ws-label { max-width: 110px; font-size: 11px; }
 .ct-root .ct-global-left { order: 5; }
@@ -9501,7 +9501,7 @@ tr.is-bulk-selected td {
   .ct-root.ct-root .is-unified > .ct-topbar-left { gap: 4px; }
   .ct-root.ct-root .is-unified .top-nav { padding-left: 4px; gap: 0; }
   .ct-root.ct-root .is-unified .top-nav a { padding-left: 4px; padding-right: 4px; }
-  .ct-root.ct-root .is-unified .ct-brand-link .ct-logo .wp-word { font-size: 16px; }
+  .ct-root.ct-root .is-unified .ct-brand-link .ct-logo { font-size: 16px; }
 }
 
 @media (max-width: 767px) {

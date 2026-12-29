@@ -70,6 +70,7 @@ async function measure(page: Page, selector: string) {
       gap: text.left - m.right,
       verticalCenterDifference: Math.abs((m.top + m.bottom) / 2 - (w.top + w.bottom) / 2),
       display: style.display,
+      color: getComputedStyle(word).color,
       padding: style.padding,
       margin: style.margin,
       coBrandSeparation: co ? co.getBoundingClientRect().left - w.right : null,
@@ -120,7 +121,7 @@ describe('Horizontal logo lockups in Chromium', () => {
           const upload = await api(t.app, cookie, '/api/admin/branding/logo', { method: 'POST', body: form })
           expect(upload.status, upload.text).toBe(201)
         }
-        for (const width of [1440, 390]) {
+        for (const width of [1440, 900, 899, 800, 768, 767, 390]) {
           const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' })
           try {
             const [name, ...rest] = cookie.split('=')
@@ -129,13 +130,20 @@ describe('Horizontal logo lockups in Chromium', () => {
             const errors: string[] = []
             page.on('pageerror', (e) => errors.push(e.message))
             const surfaces = [
-              { name: 'header', url: '/b/' + board.data.id, selector: 'header.topbar .wp-logotype', font: width === 1440 ? 22 : 18 },
-              { name: 'control-tower', url: '/', selector: '.ct-logo', font: 22 },
+              { name: 'header', url: '/', selector: 'header.topbar .wp-logotype', font: width <= 800 ? 18 : 22 },
+              { name: 'control-tower', url: '/?view=control-tower', selector: '.ct-logo', font: width >= 768 && width <= 899 ? 16 : 18 },
               { name: 'oauth', url: '/api/oauth/authorize?' + query, selector: 'main.card > .brand', font: 16 },
             ]
             for (const surface of surfaces) {
               await page.goto(base + surface.url, { waitUntil: 'networkidle' })
               await page.locator(surface.selector).first().waitFor()
+              if (surface.name === 'header') {
+                await page.locator('.simple-home').waitFor()
+                expect(await page.locator('.ct-root').count()).toBe(0)
+              } else if (surface.name === 'control-tower') {
+                expect(new URL(page.url()).search).toBe('?view=control-tower')
+                expect(await page.locator('.simple-home').count()).toBe(0)
+              }
               if (surface.name === 'oauth') {
                 expect(await page.locator('h1').innerText()).toBe('Authorize Example Assistant')
                 expect(await page.locator(surface.selector).evaluate((el) => getComputedStyle(el).marginBottom)).toBe('18px')
@@ -149,6 +157,7 @@ describe('Horizontal logo lockups in Chromium', () => {
               expect(Math.abs(m.gap - m.markWidth * 74 / 512)).toBeLessThan(0.05)
               expect(m.verticalCenterDifference).toBeLessThan(0.6)
               expect(m.display).toBe('block')
+              if (surface.name === 'control-tower') expect(m.color).toBe('rgb(17, 19, 24)')
               expect(m.padding).toBe('0px')
               expect(m.margin).toBe('0px')
               if (coBranded && surface.name !== 'oauth') {
@@ -157,17 +166,6 @@ describe('Horizontal logo lockups in Chromium', () => {
                 expect(await co.innerText()).toContain('Acme Engineering')
                 expect(await co.locator('img').evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0)).toBe(true)
               }
-              if (out && !coBranded && surface.name === 'control-tower') {
-                await page.evaluate(() => localStorage.setItem('woodstack-ct-mode', 'dark'))
-                await page.reload({ waitUntil: 'networkidle' })
-                const dark = page.locator('.ct-root[data-ct-mode="dark"] .ct-logo')
-                if (await dark.count()) {
-                  await page.evaluate(() => document.fonts.ready)
-                  await dark.locator('xpath=ancestor::header[1]').screenshot({ path: path.join(out, 'control-tower-' + String(width) + '-dark.png') })
-                  results['control-tower-' + String(width) + '-dark'] = await measure(page, '.ct-logo')
-                }
-                await page.evaluate(() => localStorage.removeItem('woodstack-ct-mode'))
-              }
               const key = surface.name + '-' + String(width) + (coBranded && surface.name !== 'oauth' ? '-cobrand' : '')
               results[key] = m
               if (out && (!coBranded || surface.name !== 'oauth')) {
@@ -175,6 +173,39 @@ describe('Horizontal logo lockups in Chromium', () => {
                 if (surface.name === 'oauth') await page.screenshot({ path: path.join(out, key + '.png') })
                 else await page.locator(surface.selector).locator('xpath=ancestor::header[1]').screenshot({ path: path.join(out, key + '.png') })
               }
+              if (out && !coBranded && surface.name === 'control-tower') {
+                await page.evaluate(() => localStorage.setItem('woodstack-ct-mode', 'dark'))
+                await page.reload({ waitUntil: 'networkidle' })
+                const dark = page.locator('.ct-root[data-ct-mode="dark"] .ct-logo')
+                if (await dark.count()) {
+                  await page.evaluate(() => document.fonts.ready)
+                  await dark.locator('xpath=ancestor::header[1]').screenshot({ path: path.join(out, 'control-tower-' + String(width) + '-dark.png') })
+                  const darkMeasure = await measure(page, '.ct-logo')
+                  expect(darkMeasure.color).toBe('rgb(255, 255, 255)')
+                  expect(darkMeasure.font).toBeCloseTo(surface.font, 2)
+                  expect(darkMeasure.markWidth).toBeCloseTo(surface.font * 1.25, 1)
+                  expect(Math.abs(darkMeasure.gap - surface.font * 1.25 * 74 / 512)).toBeLessThan(0.05)
+                  results['control-tower-' + String(width) + '-dark'] = darkMeasure
+                }
+                await page.evaluate(() => localStorage.removeItem('woodstack-ct-mode'))
+              }
+            }
+
+            if (!coBranded && (width === 1440 || width === 800 || width === 390)) {
+              // Standalone Control Tower renders the logo without the brand link.
+              await page.goto(base + '/?view=control-tower', { waitUntil: 'networkidle' })
+              await page.locator('.ct-logo').waitFor()
+              await page.locator('.ct-logo').evaluate((el) => {
+                const link = el.closest('.ct-brand-link')
+                if (link) link.replaceWith(el)
+                el.closest('.ct-topbar')?.classList.remove('is-unified')
+              })
+              const standalone = await measure(page, '.ct-logo')
+              expect(standalone.font).toBeCloseTo(18, 2)
+              expect(standalone.markWidth).toBeCloseTo(22.5, 1)
+              expect(standalone.markHeight).toBeCloseTo(22.5, 1)
+              expect(Math.abs(standalone.gap - 22.5 * 74 / 512)).toBeLessThan(0.05)
+              results['control-tower-' + String(width) + '-standalone'] = standalone
             }
 
             const anonymous = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' })
