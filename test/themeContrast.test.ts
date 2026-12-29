@@ -276,3 +276,272 @@ describe('Chromium theme contrast', () => {
     120000,
   )
 })
+
+// Home and Control Tower also contain SVG labels and input placeholders.
+async function homeContrastFailures(page: Page, rootSelector: string): Promise<Failure[]> {
+  return page.evaluate((rootSelector) => {
+    type Color = { r: number; g: number; b: number; a: number }
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+    const cache = new Map<string, Color>()
+    function parse(c: string): Color {
+      const hit = cache.get(c)
+      if (hit) return hit
+      let out: Color
+      const m = c.match(/^rgba?\(([^)]+)\)$/)
+      if (m) {
+        const p = m[1].split(/[,\s/]+/).filter(Boolean).map(Number)
+        out = { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }
+      } else {
+        ctx.clearRect(0, 0, 1, 1)
+        ctx.fillStyle = 'rgba(0, 0, 0, 0)'
+        ctx.fillStyle = c
+        ctx.fillRect(0, 0, 1, 1)
+        const d = ctx.getImageData(0, 0, 1, 1).data
+        out = { r: d[0], g: d[1], b: d[2], a: d[3] / 255 }
+      }
+      cache.set(c, out)
+      return out
+    }
+    function mix(fg: Color, bg: Color, opacity = 1): Color {
+      const a = fg.a * opacity
+      return { r: fg.r * a + bg.r * (1 - a), g: fg.g * a + bg.g * (1 - a), b: fg.b * a + bg.b * (1 - a), a: 1 }
+    }
+    function lum(c: Color): number {
+      const f = (v: number) => {
+        v /= 255
+        return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+      }
+      return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
+    }
+    const scope = document.querySelector(rootSelector)
+    if (!scope) throw new Error('Missing contrast scope: ' + rootSelector)
+    const out: Failure[] = []
+    function check(el: Element, text: string, placeholder = false) {
+      if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return
+      // WCAG contrast requirements do not apply to inactive controls.
+      if (el.closest(':disabled, [aria-disabled="true"]')) return
+      const rect = el.getBoundingClientRect()
+      if (rect.width < 2 || rect.height < 2) return
+      const cs = getComputedStyle(el)
+      const ps = placeholder ? getComputedStyle(el, '::placeholder') : cs
+      const stack: Color[] = []
+      let opacity = placeholder ? Number(ps.opacity) : 1
+      for (let n: Element | null = el; n; n = n.parentElement) {
+        const s = getComputedStyle(n)
+        opacity *= Number(s.opacity)
+      }
+      for (let n: Element | null = el; n; n = n.parentElement) {
+        const bg = parse(getComputedStyle(n).backgroundColor)
+        if (bg.a > 0) stack.push(bg)
+        if (bg.a >= 0.99) break
+      }
+      let bg: Color = { r: 255, g: 255, b: 255, a: 1 }
+      for (let i = stack.length - 1; i >= 0; i--) bg = mix(stack[i], bg)
+      const svg = el instanceof SVGElement
+      const color = svg ? cs.fill : ps.color
+      if (svg) opacity *= Number(cs.fillOpacity)
+      const fg = mix(parse(color), bg, opacity)
+      const l1 = lum(fg)
+      const l2 = lum(bg)
+      const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+      const size = parseFloat(cs.fontSize)
+      const weight = Number(cs.fontWeight) || 400
+      const min = size >= 24 || (size >= 18.66 && weight >= 700) ? 3 : 4.5
+      if (ratio + 0.01 < min) {
+        out.push({
+          text: (placeholder ? 'placeholder: ' : '') + text.slice(0, 60),
+          ratio: Math.round(ratio * 100) / 100,
+          min,
+          color,
+          bg: 'rgb(' + [bg.r, bg.g, bg.b].map(Math.round).join(',') + ')',
+        })
+      }
+    }
+    const seen = new Set<Element>()
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT)
+    while (walker.nextNode()) {
+      const el = walker.currentNode.parentElement
+      const text = (walker.currentNode.textContent || '').trim()
+      if (!el || !text || seen.has(el)) continue
+      seen.add(el)
+      check(el, text)
+    }
+    for (const el of scope.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')) {
+      if (el instanceof HTMLInputElement && !['text', 'search', 'email', 'url', 'tel'].includes(el.type)) continue
+      if (el.value) check(el, el.value)
+      else if (el.placeholder) check(el, el.placeholder, true)
+    }
+    return out
+  }, rootSelector)
+}
+
+describe('Chromium home and Control Tower contrast', () => {
+  let t: TestApp | null = null
+  let server: ReturnType<typeof serve> | null = null
+  let browser: Browser | null = null
+  let baseUrl = ''
+  let cookieHeader = ''
+  let midnightBoard = ''
+
+  beforeAll(async () => {
+    if (!chrome || !hasClientBuild) return
+    t = makeApp({}, { publicDir })
+    cookieHeader = await asUser(t.app, t.password, 'Demo Admin', 'demo.admin')
+    const cards: string[] = []
+    for (const theme of ['default', 'midnight', 'signal-orange']) {
+      const b = await api(t.app, cookieHeader, '/api/boards', json({ title: 'Demo ' + theme, visibility: 'workspace' }))
+      expect(b.status).toBe(201)
+      const patched = await api(t.app, cookieHeader, '/api/boards/' + b.data.id, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ theme }),
+      })
+      expect(patched.status).toBe(200)
+      if (theme === 'midnight') midnightBoard = b.data.id
+      const snap = await api(t.app, cookieHeader, '/api/boards/' + b.data.id)
+      for (let i = 1; i <= 2; i++) {
+        const title = 'Demo ' + theme + ' card ' + String(i)
+        const c = await api(t.app, cookieHeader, '/api/lists/' + snap.data.lists[0].id + '/cards', json({
+          title,
+          dueAt: i === 1 ? '2020-01-01T00:00:00.000Z' : '2027-03-05T00:00:00.000Z',
+        }))
+        cards.push(c.data.cards.find((x: { title: string }) => x.title === title).id)
+      }
+    }
+    const agent = await api(t.app, cookieHeader, '/api/admin/agents', json({ name: 'Demo Agent', username: 'demo-agent', role: 'member' }))
+    expect(agent.status).toBe(201)
+    const token = await api(t.app, cookieHeader, '/api/admin/agents/' + agent.data.agent.member.id + '/tokens', json({ name: 'demo-agent', scopes: ['read', 'write'] }))
+    const pending = [cards[1], cards[3], cards[5], cards[0]]
+    for (let i = 0; i < pending.length; i++) {
+      const res = await t.app.request(
+        'http://localhost/api/cards/' + pending[i],
+        i === 3
+          ? { method: 'DELETE', headers: { authorization: 'Bearer ' + token.data.token } }
+          : {
+              method: 'PATCH',
+              headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token.data.token },
+              body: JSON.stringify({ dueAt: '2027-03-20T00:00:00.000Z' }),
+            },
+      )
+      expect(res.status).toBe(202)
+    }
+    const port = await new Promise<number>((resolve) => {
+      server = serve({ fetch: t!.app.fetch, hostname: '127.0.0.1', port: 0 }, (info) => resolve(info.port))
+    })
+    baseUrl = 'http://127.0.0.1:' + String(port)
+    browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
+  }, 60000)
+
+  afterAll(async () => {
+    await browser?.close()
+    if (server) await new Promise<void>((resolve) => server!.close(() => resolve()))
+    t?.cleanup()
+  })
+
+  async function openPage(colorScheme: 'light' | 'dark') {
+    const context = await browser!.newContext({ viewport: { width: 1440, height: 960 }, colorScheme })
+    const [name, ...rest] = cookieHeader.split('=')
+    await context.addCookies([{ name, value: rest.join('='), url: baseUrl }])
+    const page = await context.newPage()
+    return { context, page }
+  }
+
+  async function expectHomeReadable(page: Page, label: string, selector = 'body') {
+    await page.evaluate(async () => {
+      const animations = document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity)
+      await Promise.all(animations.map((a) => a.finished.catch(() => undefined)))
+    })
+    const failures = await homeContrastFailures(page, selector)
+    expect(failures, label + ' ' + JSON.stringify(failures)).toEqual([])
+  }
+
+  // Board themes apply only inside a board. Home itself has one light appearance,
+  // regardless of the operating system's color preference or Control Tower's saved mode.
+  for (const preference of ['light', 'dark'] as const) {
+    it.skipIf(!chrome || !hasClientBuild)(
+      'keeps home approvals and proposal review readable with an OS ' + preference + ' preference',
+      async () => {
+        const { context, page } = await openPage(preference)
+        try {
+          if (preference === 'dark') {
+            await page.addInitScript(() => localStorage.setItem('woodstack-ct-mode', 'dark'))
+            await page.goto(baseUrl + '/b/' + midnightBoard, { waitUntil: 'networkidle' })
+            expect(await page.locator('.app').getAttribute('data-theme')).toBe('midnight')
+            await page.locator('.topbar .top-nav a', { hasText: 'Boards' }).click()
+            await page.locator('.simple-home').waitFor()
+            expect(new URL(page.url()).pathname).toBe('/')
+          } else {
+            await page.goto(baseUrl + '/', { waitUntil: 'networkidle' })
+          }
+          const toggle = page.locator('.home-approvals-toggle')
+          await toggle.waitFor()
+          expect(await page.locator('.app').getAttribute('data-theme')).toBe('default')
+          expect(await page.locator('.app').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(250, 250, 250)')
+          expect(await toggle.getAttribute('aria-expanded')).toBe('false')
+          expect(await page.locator('.home-approval-count').textContent()).toBe('4')
+          expect(await page.locator('#home-approvals-panel').isHidden()).toBe(true)
+          await expectHomeReadable(page, preference + ' home collapsed')
+
+          await toggle.hover()
+          await expectHomeReadable(page, preference + ' home approvals hover', '.home-approvals')
+          await toggle.click()
+          await page.mouse.move(0, 0)
+          expect(await toggle.getAttribute('aria-expanded')).toBe('true')
+          expect(await page.locator('#home-approvals-panel').isVisible()).toBe(true)
+          await expectHomeReadable(page, preference + ' home expanded')
+
+          await page.locator('.home-approvals-more .home-link').click()
+          expect(await page.locator('.home-approval').count()).toBe(4)
+          await page.mouse.move(0, 0)
+          await expectHomeReadable(page, preference + ' home all approvals', '.home-approvals')
+
+          for (const text of ['wants to delete', 'wants to move the due date']) {
+            await page.locator('.home-approval-text', { hasText: text }).first().click()
+            const dialog = page.getByRole('dialog', { name: 'Review proposed change' })
+            await dialog.waitFor()
+            expect(await dialog.locator('.home-proposal-detail .proposal-diff').isVisible()).toBe(true)
+            await page.mouse.move(0, 0)
+            await expectHomeReadable(page, preference + ' review: ' + text, '[role=dialog]')
+            await dialog.locator('.home-detail-close').click()
+            await dialog.waitFor({ state: 'hidden' })
+          }
+        } finally {
+          await context.close()
+        }
+      },
+      60000,
+    )
+  }
+
+  it.skipIf(!chrome || !hasClientBuild)(
+    'keeps Control Tower readable in Daylight and Night-Ops Carbon',
+    async () => {
+      const { context, page } = await openPage('light')
+      try {
+        await page.goto(baseUrl + '/?view=control-tower', { waitUntil: 'networkidle' })
+        const ct = page.locator('.ct-root')
+        await ct.waitFor()
+        await page.locator('.ct-gate-card').first().waitFor()
+        expect(await ct.getAttribute('data-ct-mode')).toBe('light')
+        expect(await page.locator('.ct-gate-card .proposal-diff').count()).toBeGreaterThan(0)
+        await expectHomeReadable(page, 'Control Tower Daylight')
+
+        await page.getByRole('button', { name: 'Switch to Night-Ops Carbon mode' }).click()
+        await page.mouse.move(0, 0)
+        expect(await ct.getAttribute('data-ct-mode')).toBe('dark')
+        expect(await page.evaluate(() => localStorage.getItem('woodstack-ct-mode'))).toBe('dark')
+        await expectHomeReadable(page, 'Control Tower Night-Ops Carbon')
+
+        await page.reload({ waitUntil: 'networkidle' })
+        await page.locator('.ct-gate-card').first().waitFor()
+        expect(await ct.getAttribute('data-ct-mode')).toBe('dark')
+        await expectHomeReadable(page, 'Control Tower saved Night-Ops Carbon')
+      } finally {
+        await context.close()
+      }
+    },
+    60000,
+  )
+})

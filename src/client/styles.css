@@ -9929,3 +9929,9 @@ span.inactive-assignee {
   padding: 4px 10px;
   font-weight: var(--fw-medium);
 }
+
+/* The browser default placeholder is too dim on the Night-Ops communication dock. */
+.ct-root[data-ct-mode='dark'] .ct-comms-input::placeholder {
+  color: var(--ct-ink-subtle);
+  opacity: 1;
+}
