@@ -9,6 +9,7 @@ import type {
 } from '../shared/types'
 import { api } from './api'
 import { ago } from './format'
+import { diffValuesChanged, formatDiffTitle, formatDiffValue, formatFieldLabel, isDateValue } from './controlTowerFormat'
 import { Dialog, messageOf } from './ui'
 
 export const GATE_LABELS: Array<{ key: ApprovalGateKey; title: string; hint: string }> = [
@@ -26,23 +27,14 @@ const ACTION_LABEL: Record<ProposalActionType, string> = {
   agent_write: 'Agent Write',
 }
 
-function formatDiffVal(v: unknown): string {
-  if (v === null || v === undefined || v === '') return '—'
-  if (typeof v === 'boolean') return v ? 'Yes' : 'No'
-  if (typeof v === 'string' || typeof v === 'number') return String(v)
-  try {
-    return JSON.stringify(v)
-  } catch {
-    return String(v)
-  }
-}
-
 export function DiffPreview({
   before,
   after,
+  compact = false,
 }: {
   before: Record<string, unknown> | null
   after: Record<string, unknown> | null
+  compact?: boolean
 }) {
   const keys = useMemo(() => {
     const set = new Set<string>()
@@ -53,25 +45,45 @@ export function DiffPreview({
 
   if (keys.length === 0) return null
 
+  const changedKeys = keys.filter((key) => diffValuesChanged(before?.[key], after?.[key]))
+  const hideUnchanged = compact && changedKeys.length > 0 && changedKeys.length < keys.length
+  const shown = hideUnchanged ? changedKeys : keys
+
+  const row = (key: string) => {
+    const b = before?.[key]
+    const a = after?.[key]
+    const changed = diffValuesChanged(b, a)
+    const bv = isDateValue(b, key) ? (b as string) : null
+    const av = isDateValue(a, key) ? (a as string) : null
+    return (
+      <div key={key} className={`proposal-diff-row${changed ? ' is-changed' : ''}`}>
+        <span className="proposal-diff-key" title={key}>
+          {formatFieldLabel(key)}
+        </span>
+        <span className="proposal-diff-before" title={formatDiffTitle(b, key)}>
+          {bv ? <time dateTime={bv}>{formatDiffValue(b, key)}</time> : formatDiffValue(b, key)}
+        </span>
+        <span className="proposal-diff-after" title={formatDiffTitle(a, key)}>
+          {av ? <time dateTime={av}>{formatDiffValue(a, key)}</time> : formatDiffValue(a, key)}
+        </span>
+      </div>
+    )
+  }
+
   return (
-    <div className="proposal-diff" role="region" aria-label="Before and after diff">
+    <div className={"proposal-diff" + (compact ? " proposal-diff-compact" : "")} role="region" aria-label="Before and after diff">
       <div className="proposal-diff-head">
         <span>Field</span>
         <span>Before</span>
         <span>After</span>
       </div>
-      {keys.map((key) => {
-        const b = before?.[key]
-        const a = after?.[key]
-        const changed = JSON.stringify(b) !== JSON.stringify(a)
-        return (
-          <div key={key} className={`proposal-diff-row${changed ? ' is-changed' : ''}`}>
-            <span className="proposal-diff-key">{key}</span>
-            <span className="proposal-diff-before">{formatDiffVal(b)}</span>
-            <span className="proposal-diff-after">{formatDiffVal(a)}</span>
-          </div>
-        )
-      })}
+      {shown.map(row)}
+      {hideUnchanged && (
+        <details className="proposal-diff-unchanged">
+          <summary>{keys.length - changedKeys.length} unchanged {keys.length - changedKeys.length === 1 ? 'field' : 'fields'}</summary>
+          {keys.filter((key) => !changedKeys.includes(key)).map(row)}
+        </details>
+      )}
     </div>
   )
 }

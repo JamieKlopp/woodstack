@@ -1,9 +1,11 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -22,11 +24,18 @@ import type {
   ControlTowerSnapshot,
   ControlTowerWorkStrip,
   Member,
-  ProposalActionType,
-} from '../shared/types'
+  } from '../shared/types'
 import { api } from './api'
 import { DiffPreview } from './approvalsDrawer'
-import { ago } from './format'
+import { ACCENT_KEYS, ACCENTS, isAccentKey } from '../shared/accents'
+import {
+  formatFieldLabel,
+  formatFullTimestamp,
+  formatRelativeTime,
+  formatSummaryText,
+  formatSummaryTitle,
+  parseDisplayDate,
+} from './controlTowerFormat'
 import { WaypointLogotype } from './logotype'
 import { boardPath, go } from './route'
 import { memberName, useStore, type ActiveReadbackGate, type QueuedReadback } from './store'
@@ -45,14 +54,6 @@ const ZOOM_SPAN_MS: Record<AirspaceZoom, number> = {
   day: 7 * 24 * 60 * 60 * 1000, // 7 days (1d ticks)
 }
 
-const GATE_TYPE_LABELS: Record<ProposalActionType, string> = {
-  schedule_shift: 'schedule_shift',
-  move_done_blocked: 'move_done_blocked',
-  delete_card: 'delete_card',
-  bulk_update: 'bulk_update',
-  agent_write: 'agent_write',
-}
-
 function readStoredMode(): CtMode {
   if (typeof window === 'undefined') return 'light'
   try {
@@ -61,6 +62,34 @@ function readStoredMode(): CtMode {
   } catch {
     return 'light'
   }
+}
+
+const TABLET_QUERY = '(max-width: 1023px)'
+
+function subscribeTablet(cb: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {}
+  const mq = window.matchMedia(TABLET_QUERY)
+  mq.addEventListener('change', cb)
+  return () => mq.removeEventListener('change', cb)
+}
+
+function getTabletSnapshot(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(TABLET_QUERY).matches
+}
+
+/** Resolve a board's own accent for the Control Tower mode without changing the stored value. */
+function boardAccentVar(key: string | undefined, fallback: string): string {
+  const resolved = isAccentKey(key) ? key : ACCENT_KEYS.find((k) => ACCENTS[k].light.accent.toLowerCase() === (fallback || '').toLowerCase())
+  return resolved ? 'var(--ct-board-' + resolved + ')' : fallback || 'var(--ws-accent)'
+}
+
+function RelativeTime({ value, className }: { value: string; className?: string }) {
+  const valid = parseDisplayDate(value)
+  return (
+    <time className={className} dateTime={valid ? value : undefined} title={formatFullTimestamp(value)}>
+      {formatRelativeTime(value)}
+    </time>
+  )
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -139,6 +168,8 @@ export function ControlTower({ onNewBoard, templates, archived, renderTile }: Co
   const applyAgentStatus = useStore((s) => s.applyAgentStatus)
 
   const [ctMode, setCtMode] = useState<CtMode>(readStoredMode)
+  const isTablet = useSyncExternalStore(subscribeTablet, getTabletSnapshot, () => false)
+  const rootRef = useRef<HTMLDivElement>(null)
   const [zoom, setZoom] = useState<AirspaceZoom>('hour')
   const [mobileTab, setMobileTab] = useState<MobileTab>('tower')
   const [nowDate, setNowDate] = useState<Date>(() => new Date())
@@ -187,6 +218,40 @@ export function ControlTower({ onNewBoard, templates, archived, renderTile }: Co
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const interval = setInterval(() => setNowDate(new Date()), reduced ? 60_000 : 1000)
     return () => clearInterval(interval)
+  }, [])
+
+  // Reserve the actual dock height so the last panel and focused controls stay above it.
+  useLayoutEffect(() => {
+    const root = rootRef.current
+    const dock = root?.querySelector<HTMLElement>('.ct-comms-dock')
+    if (!root || !dock) return
+    const scrollers: HTMLElement[] = [document.documentElement]
+    for (let el = root.parentElement; el; el = el.parentElement) {
+      const overflow = getComputedStyle(el).overflowY
+      if (overflow === 'auto' || overflow === 'scroll') scrollers.push(el)
+    }
+    const previous = scrollers.map((el) => ({ el, value: el.style.getPropertyValue('scroll-padding-bottom') }))
+    const update = () => {
+      const h = Math.ceil(dock.getBoundingClientRect().height)
+      const bottom = parseFloat(getComputedStyle(dock).bottom) || 0
+      root.style.setProperty('--ct-dock-h', h + 'px')
+      root.style.setProperty('--ct-dock-bottom', bottom + 'px')
+      for (const el of scrollers) el.style.setProperty('scroll-padding-bottom', h + bottom + 20 + 'px')
+    }
+    update()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null
+    ro?.observe(dock)
+    window.addEventListener('resize', update)
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', update)
+      root.style.removeProperty('--ct-dock-h')
+      root.style.removeProperty('--ct-dock-bottom')
+      for (const { el, value } of previous) {
+        if (value) el.style.setProperty('scroll-padding-bottom', value)
+        else el.style.removeProperty('scroll-padding-bottom')
+      }
+    }
   }, [])
 
   // Persist Daylight / Night-Ops Carbon toggle
@@ -694,8 +759,83 @@ export function ControlTower({ onNewBoard, templates, archived, renderTile }: Co
     sectors.length === 0
   const isSoloHumanWorkspace = agentFleet.length === 0 && pendingGates.length === 0
 
+  // Tablet and mobile render in visual priority order so keyboard order matches.
+  const airspacePanel = (
+    <ActiveAirspaceGantt
+      strips={activeWork}
+      zoom={zoom}
+      onZoomChange={setZoom}
+      nowMs={nowDate.getTime()}
+      selectedIndex={selectedStripIndex}
+      onSelectStrip={(idx, strip) => {
+        setFocusArea('airspace')
+        setSelectedStripIndex(idx)
+        if (strip.actorMemberId && strip.actorType === 'agent') {
+          setCommsFrequency({ kind: 'directed', agentMemberId: strip.actorMemberId, cardId: strip.cardId })
+        } else {
+          setCommsFrequency({ kind: 'sector', boardId: strip.boardId })
+        }
+      }}
+      onQuickPeek={(cardId) => setQuickPeekCardId(cardId)}
+      commsFrequency={commsFrequency}
+      members={members}
+      meName={me?.displayName ?? 'Operator'}
+      isSoloWorkspace={isSoloHumanWorkspace}
+      onFocusCommand={() => {
+        setCmdOpen(true)
+        cmdInputRef.current?.focus()
+      }}
+    />
+  )
+  const sectorsPanel = (
+    <BoardSectorMatrix
+      sectors={sectors}
+      commsFrequency={commsFrequency}
+      onTuneBoard={(boardId) => {
+        setCommsFrequency({ kind: 'sector', boardId })
+        setCommsExpanded(true)
+      }}
+      onNewBoard={onNewBoard}
+    />
+  )
+  const fleetPanel = !isSoloHumanWorkspace ? (
+    <McpFleetStrip
+      fleet={agentFleet}
+      commsFrequency={commsFrequency}
+      isAdmin={isAdmin}
+      busyAgentId={busyAgentId}
+      onSelectAgent={(ag) => {
+        setCommsFrequency({
+          kind: 'directed',
+          agentMemberId: ag.memberId,
+          cardId: ag.activeCardId ?? undefined,
+        })
+        setCommsExpanded(true)
+      }}
+      onTogglePause={handleTogglePauseAgent}
+    />
+  ) : null
+  const decisionsPanel = (
+    <DecisionQueuePanel
+      panelRef={decisionQueueRef}
+      gates={pendingGates}
+      selectedIndex={selectedGateIndex}
+      focused={focusArea === 'gates'}
+      busyGateId={busyGateId}
+      onSelectGate={(idx) => {
+        setFocusArea('gates')
+        setSelectedGateIndex(idx)
+      }}
+      onApprove={handleApproveGate}
+      onHold={handleHoldGate}
+      onQuickPeek={(cardId) => setQuickPeekCardId(cardId)}
+    />
+  )
+  const exceptionsPanel = <ExceptionsRadar exceptions={exceptions} onQuickPeek={(cardId) => setQuickPeekCardId(cardId)} />
+  const tapePanel = <CommsAuditTape entries={auditTape} />
+
   return (
-    <div className="ct-root" data-ct-mode={ctMode}>
+    <div ref={rootRef} className="ct-root" data-ct-mode={ctMode} style={{ colorScheme: ctMode }}>
       <TelemetryTopBar
         ctMode={ctMode}
         onToggleMode={toggleCtMode}
@@ -774,85 +914,34 @@ export function ControlTower({ onNewBoard, templates, archived, renderTile }: Co
             </button>
           </nav>
 
-          <div className="ct-grid" data-mobile-tab={mobileTab}>
-            <div className="ct-col-left">
-              <ActiveAirspaceGantt
-                strips={activeWork}
-                zoom={zoom}
-                onZoomChange={setZoom}
-                nowMs={nowDate.getTime()}
-                selectedIndex={selectedStripIndex}
-                onSelectStrip={(idx, strip) => {
-                  setFocusArea('airspace')
-                  setSelectedStripIndex(idx)
-                  if (strip.actorMemberId && strip.actorType === 'agent') {
-                    setCommsFrequency({ kind: 'directed', agentMemberId: strip.actorMemberId, cardId: strip.cardId })
-                  } else {
-                    setCommsFrequency({ kind: 'sector', boardId: strip.boardId })
-                  }
-                }}
-                onQuickPeek={(cardId) => setQuickPeekCardId(cardId)}
-                commsFrequency={commsFrequency}
-                members={members}
-                meName={me?.displayName ?? 'Operator'}
-                isSoloWorkspace={isSoloHumanWorkspace}
-                onFocusCommand={() => {
-                  setCmdOpen(true)
-                  cmdInputRef.current?.focus()
-                }}
-              />
-
-              <div className="ct-zone4">
-                <BoardSectorMatrix
-                  sectors={sectors}
-                  commsFrequency={commsFrequency}
-                  onTuneBoard={(boardId) => {
-                    setCommsFrequency({ kind: 'sector', boardId })
-                    setCommsExpanded(true)
-                  }}
-                  onNewBoard={onNewBoard}
-                />
-
-                {!isSoloHumanWorkspace && (
-                  <McpFleetStrip
-                    fleet={agentFleet}
-                    commsFrequency={commsFrequency}
-                    isAdmin={isAdmin}
-                    busyAgentId={busyAgentId}
-                    onSelectAgent={(ag) => {
-                      setCommsFrequency({
-                        kind: 'directed',
-                        agentMemberId: ag.memberId,
-                        cardId: ag.activeCardId ?? undefined,
-                      })
-                      setCommsExpanded(true)
-                    }}
-                    onTogglePause={handleTogglePauseAgent}
-                  />
-                )}
-              </div>
-            </div>
-
-            <div className="ct-col-right">
-              <DecisionQueuePanel
-                panelRef={decisionQueueRef}
-                gates={pendingGates}
-                selectedIndex={selectedGateIndex}
-                focused={focusArea === 'gates'}
-                busyGateId={busyGateId}
-                onSelectGate={(idx) => {
-                  setFocusArea('gates')
-                  setSelectedGateIndex(idx)
-                }}
-                onApprove={handleApproveGate}
-                onHold={handleHoldGate}
-                onQuickPeek={(cardId) => setQuickPeekCardId(cardId)}
-              />
-
-              <ExceptionsRadar exceptions={exceptions} onQuickPeek={(cardId) => setQuickPeekCardId(cardId)} />
-
-              <CommsAuditTape entries={auditTape} />
-            </div>
+          <div className="ct-grid" data-mobile-tab={mobileTab} data-pending={pendingGates.length > 0 ? 'true' : 'false'}>
+            {isTablet ? (
+              <>
+                {pendingGates.length > 0 && decisionsPanel}
+                {pendingGates.length > 0 && exceptionsPanel}
+                {airspacePanel}
+                {pendingGates.length === 0 && decisionsPanel}
+                {pendingGates.length === 0 && exceptionsPanel}
+                {sectorsPanel}
+                {fleetPanel}
+                {tapePanel}
+              </>
+            ) : (
+              <>
+                <div className="ct-col-left">
+                  {airspacePanel}
+                  <div className="ct-zone4">
+                    {sectorsPanel}
+                    {fleetPanel}
+                  </div>
+                </div>
+                <div className="ct-col-right">
+                  {decisionsPanel}
+                  {exceptionsPanel}
+                  {tapePanel}
+                </div>
+              </>
+            )}
           </div>
         </>
       )}
@@ -1016,13 +1105,14 @@ function TelemetryTopBar({
     }
   }
 
+  const isNarrowCommand = useSyncExternalStore(subscribeTablet, getTabletSnapshot, () => false)
   const telemetry = snapshot?.telemetry
   const pendingCount = telemetry?.pendingGatesCount ?? 0
 
   return (
     <header className="ct-topbar" aria-label="Control Tower telemetry and command bar">
       <div className="ct-topbar-left">
-        <WaypointLogotype tone={ctMode === 'dark' ? 'dark' : 'light'} className="ct-logo" />
+        <WaypointLogotype tone={ctMode === 'dark' ? 'light' : 'dark'} className="ct-logo" />
         <span className="ct-context-pill">Control Tower</span>
         <span className="ct-ws-label" title={workspaceName}>
           {workspaceName}
@@ -1046,7 +1136,7 @@ function TelemetryTopBar({
               onCmdOpenChange(true)
             }}
             onKeyDown={handleCmdKeyDown}
-            placeholder="Jump to board, card, or dispatch @agent…"
+            placeholder={isNarrowCommand ? 'Jump or dispatch @agent…' : 'Jump to board, card, or dispatch @agent…'}
             aria-label="Command and agent dispatch bar"
           />
         </div>
@@ -1088,7 +1178,7 @@ function TelemetryTopBar({
                       go(boardPath(s.id))
                     }}
                   >
-                    <span className="ct-dot" style={{ background: s.accent }} />
+                    <span className="ct-dot" style={{ background: boardAccentVar(s.accentKey, s.accent) }} />
                     <span>{s.title}</span>
                     <span className="ct-cmd-meta">{s.wip} WIP</span>
                   </button>
@@ -1267,7 +1357,16 @@ function ActiveAirspaceGantt({
             <div className="ct-gantt-label-col ct-mono">SECTOR / FLIGHT</div>
             <div className="ct-gantt-track-col">
               {ticks.map((t, i) => (
-                <span key={i} className="ct-gantt-tick ct-mono" style={{ left: `${t.pct}%` }}>
+                <span
+                  key={i}
+                  className={
+                    'ct-gantt-tick ct-mono' +
+                    (i === 0 ? ' is-first' : i === ticks.length - 1 ? ' is-last' : '') +
+                    (Math.abs(t.pct - nowPct) < 6 ? ' is-near-now' : '')
+                  }
+                  style={{ left: String(t.pct) + '%' }}
+                  aria-hidden={Math.abs(t.pct - nowPct) < 6 ? true : undefined}
+                >
                   {t.label}
                 </span>
               ))}
@@ -1303,7 +1402,7 @@ function ActiveAirspaceGantt({
                 >
                   <div className="ct-gantt-label-col">
                     <div className="ct-strip-top">
-                      <span className="ct-dot" style={{ background: strip.boardAccentHex }} />
+                      <span className="ct-dot" style={{ background: boardAccentVar(strip.boardAccentKey, strip.boardAccentHex) }} />
                       <span className="ct-strip-key ct-mono">{strip.cardKey}</span>
                       <span className="ct-strip-title" title={strip.cardTitle}>
                         {strip.cardTitle}
@@ -1323,25 +1422,25 @@ function ActiveAirspaceGantt({
                       style={{
                         left: `${leftPct}%`,
                         width: `${widthPct}%`,
-                        ['--ct-bar-accent' as string]: strip.boardAccentHex,
+                        ['--ct-bar-accent' as string]: boardAccentVar(strip.boardAccentKey, strip.boardAccentHex),
                       }}
                       onClick={(e) => {
                         e.stopPropagation()
                         onSelectStrip(idx, strip)
                         onQuickPeek(strip.cardId)
                       }}
-                      title={`${strip.cardKey}: ${strip.actionText}`}
+                      title={`${strip.cardKey}: ${formatSummaryTitle(strip.actionText)}`}
                     >
                       {actorMember && <Avatar person={actorMember} size={18} />}
                       {strip.actorType === 'agent' && <span className="ct-ai-badge">✦ AI</span>}
-                      {!isNarrow && <span className="ct-bar-text">{strip.actionText}</span>}
+                      {!isNarrow && <span className="ct-bar-text">{formatSummaryText(strip.actionText)}</span>}
                     </button>
                     {isNarrow && (
                       <span
                         className="ct-bar-trailing"
                         style={{ left: `${Math.min(82, leftPct + widthPct + 1.2)}%` }}
                       >
-                        {strip.actionText}
+                        {formatSummaryText(strip.actionText)}
                       </span>
                     )}
                   </div>
@@ -1408,10 +1507,10 @@ function DecisionQueuePanel({
               >
                 <div className="ct-gate-head">
                   <span className="ct-ai-badge">✦ {gate.agentName}</span>
-                  <span className="ct-gate-type ct-mono">{GATE_TYPE_LABELS[gate.actionType] ?? gate.actionType}</span>
-                  <span className="ct-gate-time ct-mono">{ago(gate.createdAt)}</span>
+                  <span className="ct-gate-type" title={gate.actionType}>{formatFieldLabel(gate.actionType)}</span>
+                  <RelativeTime value={gate.createdAt} className="ct-gate-time ct-mono" />
                 </div>
-                <div className="ct-gate-summary">{gate.summary}</div>
+                <div className="ct-gate-summary" title={formatSummaryTitle(gate.summary)}>{formatSummaryText(gate.summary)}</div>
                 {(gate.boardTitle || gate.cardTitle) && (
                   <div className="ct-gate-meta">
                     <span>{gate.boardTitle ?? 'Board'}</span>
@@ -1429,7 +1528,7 @@ function DecisionQueuePanel({
                     )}
                   </div>
                 )}
-                <DiffPreview before={gate.before} after={gate.after} />
+                <DiffPreview before={gate.before} after={gate.after} compact />
                 <div className="ct-gate-actions">
                   <button
                     type="button"
@@ -1512,7 +1611,15 @@ function ExceptionsRadar({
                   <span className="ct-exc-title">{exc.title}</span>
                 )}
                 <span className="ct-exc-detail">
-                  {exc.boardTitle} · {exc.detail}
+                  {exc.boardTitle} ·{' '}
+                  {(exc.kind === 'overdue' || exc.kind === 'due_soon') && parseDisplayDate(exc.timestampIso) ? (
+                    <>
+                      {exc.kind === 'overdue' ? 'Overdue since ' : 'Due '}
+                      <RelativeTime value={exc.timestampIso} />
+                    </>
+                  ) : (
+                    <span title={formatSummaryTitle(exc.detail)}>{formatSummaryText(exc.detail)}</span>
+                  )}
                 </span>
               </div>
             </li>
@@ -1543,13 +1650,13 @@ function CommsAuditTape({ entries }: { entries: AuditLogEntry[] }) {
         <ul className="ct-tape-list">
           {entries.slice(0, 14).map((e) => (
             <li key={e.id} className="ct-tape-row">
-              <span className="ct-tape-time ct-mono">{ago(e.createdAt)}</span>
+              <RelativeTime value={e.createdAt} className="ct-tape-time ct-mono" />
               <span className={`ct-tape-actor${e.actorType === 'agent' ? ' is-agent' : ''}`}>
                 {e.actorType === 'agent' ? '✦ ' : ''}
                 {e.actorName}
               </span>
-              <span className="ct-tape-summary" title={e.summary}>
-                {e.summary}
+              <span className="ct-tape-summary" title={formatSummaryTitle(e.summary)}>
+                {formatSummaryText(e.summary)}
               </span>
             </li>
           ))}
@@ -1611,7 +1718,7 @@ function BoardSectorMatrix({
                 >
                   <td>
                     <span className="ct-sector-name">
-                      <span className="ct-dot" style={{ background: s.accent }} />
+                      <span className="ct-dot" style={{ background: boardAccentVar(s.accentKey, s.accent) }} />
                       {s.starred ? '★ ' : ''}
                       {s.title}
                     </span>
@@ -1625,12 +1732,14 @@ function BoardSectorMatrix({
                   <td>
                     <div className="ct-prog">
                       <div className="ct-prog-track">
-                        <div className="ct-prog-fill" style={{ width: `${s.progressPct}%`, background: s.accent }} />
+                        <div className="ct-prog-fill" style={{ width: `${s.progressPct}%`, background: 'var(--ct-ink-muted)' }} />
                       </div>
                       <span className="ct-mono">{s.progressPct}%</span>
                     </div>
                   </td>
-                  <td className="num ct-mono">{formatShortTime(s.nextTarget)}</td>
+                  <td className="num ct-mono" title={s.nextTarget ? formatFullTimestamp(s.nextTarget) : undefined}>
+                    {formatShortTime(s.nextTarget)}
+                  </td>
                   <td className="num">
                     <button
                       type="button"
@@ -1717,10 +1826,10 @@ function McpFleetStrip({
                 <span className="ct-mono">@{ag.username}</span>
                 <span>· {ag.roleLabel}</span>
               </div>
-              <div className="ct-agent-work" title={ag.activeActionText ?? undefined}>
+              <div className="ct-agent-work" title={ag.activeActionText ? formatSummaryTitle(ag.activeActionText) : undefined}>
                 {ag.activeCardKey ? (
                   <>
-                    <strong className="ct-mono">{ag.activeCardKey}</strong> {ag.activeActionText ?? ag.activeCardTitle}
+                    <strong className="ct-mono">{ag.activeCardKey}</strong> {ag.activeActionText ? formatSummaryText(ag.activeActionText) : ag.activeCardTitle}
                   </>
                 ) : (
                   <span className="ct-muted">Standing by on MCP</span>
@@ -1860,7 +1969,7 @@ function LiveCommsDock({
 
   return (
     <section
-      className={`ct-comms-dock${expanded ? ' is-expanded' : ''}${pttActive ? ' is-tx' : ''}`}
+      className={`ct-comms-dock${expanded ? ' is-expanded' : ''}${readbackGate ? ' has-readback' : ''}${pttActive ? ' is-tx' : ''}`}
       aria-label="Live Comms ATC Frequency Dock"
       onKeyDown={handleDockKeyDown}
     >
@@ -1905,6 +2014,50 @@ function LiveCommsDock({
               </button>
             )
           })}
+          <select
+            className="ct-freq-select"
+            aria-label="Active frequency"
+            title={freqLabel}
+            value={
+              frequency.kind === 'directed'
+                ? 'agent:' + frequency.agentMemberId
+                : frequency.kind === 'sector'
+                  ? 'board:' + frequency.boardId
+                  : 'all'
+            }
+            onChange={(e) => {
+              const value = e.target.value
+              if (value.startsWith('agent:')) {
+                const ag = agentFleet.find((a) => a.memberId === value.slice(6))
+                if (ag) onSelectFrequency({ kind: 'directed', agentMemberId: ag.memberId, cardId: ag.activeCardId ?? undefined })
+              } else if (value.startsWith('board:')) {
+                onSelectFrequency({ kind: 'sector', boardId: value.slice(6) })
+              } else {
+                onSelectFrequency({ kind: 'all' })
+              }
+            }}
+          >
+            <option value="all">ALL · Tower Broadcast</option>
+            {agentFleet.length > 0 && (
+              <optgroup label="Agents">
+                {agentFleet.map((ag) => (
+                  <option key={ag.memberId} value={'agent:' + ag.memberId}>
+                    @{ag.username}
+                    {ag.activeCardKey ? ' · ' + ag.activeCardKey : ''}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {sectors.length > 0 && (
+              <optgroup label="Boards">
+                {sectors.map((sec) => (
+                  <option key={sec.id} value={'board:' + sec.id}>
+                    #{sec.title}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
           <button
             type="button"
             className={`ct-freq-pill ct-freq-all${frequency.kind === 'all' ? ' is-active' : ''}`}
@@ -1992,7 +2145,7 @@ function LiveCommsDock({
                   <span className="ct-tx-tag ct-mono">
                     {tx.direction === 'tx' ? `${meInitials} · YOU · TX` : `✦ ${tx.senderName.toUpperCase()} · READBACK`}
                   </span>
-                  <span className="ct-tx-text">{tx.transcript}</span>
+                  <span className="ct-tx-text" title={formatSummaryTitle(tx.transcript)}>{formatSummaryText(tx.transcript)}</span>
                 </div>
               ))}
               {pttActive && (
@@ -2039,12 +2192,14 @@ function LiveCommsDock({
             <aside className="ct-readback-gate" aria-live="assertive" aria-label="Readback Gate Confirm Intent">
               <div className="ct-readback-head">
                 <span className="ct-readback-title">READBACK GATE · CONFIRM INTENT</span>
-                <span className="ct-gate-type ct-mono">{readbackGate.intent}</span>
+                <span className="ct-gate-type" title={readbackGate.intent}>{formatFieldLabel(readbackGate.intent)}</span>
               </div>
-              <div className="ct-readback-summary">
-                <strong>✦ {readbackGate.agentName}:</strong> {readbackGate.proposal.summary}
+              <div className="ct-readback-content" tabIndex={0} role="region" aria-label="Readback details">
+                <div className="ct-readback-summary" title={formatSummaryTitle(readbackGate.proposal.summary)}>
+                  <strong>✦ {readbackGate.agentName}:</strong> {formatSummaryText(readbackGate.proposal.summary)}
+                </div>
+                <DiffPreview before={readbackGate.proposal.before} after={readbackGate.proposal.after} compact />
               </div>
-              <DiffPreview before={readbackGate.proposal.before} after={readbackGate.proposal.after} />
               <div className="ct-readback-foot">
                 <div className="ct-gate-actions">
                   <button
@@ -2111,7 +2266,11 @@ function QuickPeekDrawer({ cardId, onClose }: { cardId: string; onClose: () => v
           <div className="ct-qp-meta">
             <span>{detail.board.title}</span>
             <span>· {detail.list.title}</span>
-            {detail.dueAt && <span className="ct-mono">· Due {detail.dueAt.slice(0, 10)}</span>}
+            {detail.dueAt && (
+              <span>
+                · Due <RelativeTime value={detail.dueAt} />
+              </span>
+            )}
           </div>
           {detail.description && <p className="ct-qp-desc">{detail.description}</p>}
           {detail.comments.length > 0 && (

@@ -6231,6 +6231,13 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
   /* Brand Kit v2 adaptive mark contract: signal beam fill is var(--ws-accent, #F43F5E). */
   --ws-accent: var(--brand-signal, #F43F5E);
   --accent-mark: #F43F5E;
+  /* Control Tower accent adapter */
+  --ws-accent-dark: #F43F5E;
+  --ws-accent-text: #BE123C; --ws-accent-text-dark: #FDA4AF;
+  --ws-accent-button-light: #E11D48; --ws-accent-button-hover-light: #BE123C;
+  --ws-accent-button-ink-light: #FFFFFF; --ws-accent-button-hover-ink-light: #FFFFFF;
+  --ws-accent-button-dark: #E11D48; --ws-accent-button-hover-dark: #BE123C;
+  --ws-accent-button-ink-dark: #FFFFFF;
 }
 
 :root[data-accent="signal-orange"] {
@@ -7182,6 +7189,64 @@ body, .app, .board-page, .modal {
  * Control Tower Home Screen + Live Comms (Daylight Light + Night-Ops Carbon)
  * ============================================================================ */
 
+/* Control Tower accent adapter: follows the active accent and the Control Tower mode. */
+:root[data-accent="signal-orange"] {
+  --ws-accent-dark: #EA580C;
+  --ws-accent-text: #C2410C; --ws-accent-text-dark: #FDBA74;
+  --ws-accent-button-light: #EA580C; --ws-accent-button-hover-light: #C2410C;
+  --ws-accent-button-ink-light: #111318; --ws-accent-button-hover-ink-light: #FFFFFF;
+  --ws-accent-button-dark: #EA580C; --ws-accent-button-hover-dark: #FB923C;
+  --ws-accent-button-ink-dark: #111318;
+}
+:root[data-accent="ochre-amber"] {
+  --ws-accent-dark: #F59E0B;
+  --ws-accent-text: #92400E; --ws-accent-text-dark: #F59E0B;
+  --ws-accent-button-light: #B45309; --ws-accent-button-hover-light: #92400E;
+  --ws-accent-button-ink-light: #FFFFFF; --ws-accent-button-hover-ink-light: #FFFFFF;
+  --ws-accent-button-dark: #F59E0B; --ws-accent-button-hover-dark: #FBBF24;
+  --ws-accent-button-ink-dark: #111318;
+}
+:root[data-accent="timber-pine"] {
+  --ws-accent-dark: #4ADE80;
+  --ws-accent-text: #1C471C; --ws-accent-text-dark: #4ADE80;
+  --ws-accent-button-light: #2B6B2A; --ws-accent-button-hover-light: #235723;
+  --ws-accent-button-ink-light: #FFFFFF; --ws-accent-button-hover-ink-light: #FFFFFF;
+  --ws-accent-button-dark: #4ADE80; --ws-accent-button-hover-dark: #6EE79A;
+  --ws-accent-button-ink-dark: #111318;
+}
+:root[data-accent="lagoon-teal"] {
+  --ws-accent-dark: #2DD4BF;
+  --ws-accent-text: #115E59; --ws-accent-text-dark: #2DD4BF;
+  --ws-accent-button-light: #0F766E; --ws-accent-button-hover-light: #115E59;
+  --ws-accent-button-ink-light: #FFFFFF; --ws-accent-button-hover-ink-light: #FFFFFF;
+  --ws-accent-button-dark: #2DD4BF; --ws-accent-button-hover-dark: #5EEAD4;
+  --ws-accent-button-ink-dark: #111318;
+}
+:root[data-accent="blueprint-cobalt"] {
+  --ws-accent-dark: #74B0F5;
+  --ws-accent-text: #093F78; --ws-accent-text-dark: #74B0F5;
+  --ws-accent-button-light: #0E5CAD; --ws-accent-button-hover-light: #0B4C8F;
+  --ws-accent-button-ink-light: #FFFFFF; --ws-accent-button-hover-ink-light: #FFFFFF;
+  --ws-accent-button-dark: #74B0F5; --ws-accent-button-hover-dark: #8CBDF8;
+  --ws-accent-button-ink-dark: #111318;
+}
+:root[data-accent="plum-iris"] {
+  --ws-accent-dark: #D48FD9;
+  --ws-accent-text: #612061; --ws-accent-text-dark: #D48FD9;
+  --ws-accent-button-light: #8B2D8A; --ws-accent-button-hover-light: #742574;
+  --ws-accent-button-ink-light: #FFFFFF; --ws-accent-button-hover-ink-light: #FFFFFF;
+  --ws-accent-button-dark: #D48FD9; --ws-accent-button-hover-dark: #DDA6E3;
+  --ws-accent-button-ink-dark: #111318;
+}
+:root[data-accent="carbon-mono"] {
+  --ws-accent-dark: #E2E8F0;
+  --ws-accent-text: #111318; --ws-accent-text-dark: #E2E8F0;
+  --ws-accent-button-light: #111318; --ws-accent-button-hover-light: #334155;
+  --ws-accent-button-ink-light: #FFFFFF; --ws-accent-button-hover-ink-light: #FFFFFF;
+  --ws-accent-button-dark: #E2E8F0; --ws-accent-button-hover-dark: #FFFFFF;
+  --ws-accent-button-ink-dark: #111318;
+}
+
 .ct-root {
   --ct-bg: #f8f9fb;
   --ct-surface: #ffffff;
@@ -7192,11 +7257,29 @@ body, .app, .board-page, .modal {
   --ct-ink: #0f172a;
   --ct-ink-muted: #475569;
   --ct-ink-subtle: #64748b;
-  --ct-accent: var(--ws-accent, #f43f5e);
-  --ct-accent-cta: #e11d48;
-  --ct-accent-cta-hover: #be123c;
-  --ct-accent-soft: #fff1f2;
-  --ct-accent-text: #be123c;
+  --ws-accent: var(--accent-base);
+  --ws-accent-button: var(--ws-accent-button-light);
+  --ws-accent-button-hover: var(--ws-accent-button-hover-light);
+  --ws-accent-button-ink: var(--ws-accent-button-ink-light);
+  --ws-accent-button-hover-ink: var(--ws-accent-button-hover-ink-light);
+  --ws-accent-soft: var(--accent-tint);
+  --ct-accent: var(--ws-accent);
+  --ct-accent-cta: var(--ws-accent-button);
+  --ct-accent-cta-hover: var(--ws-accent-button-hover);
+  --ct-accent-cta-ink: var(--ws-accent-button-ink);
+  --ct-accent-soft: var(--ws-accent-soft);
+  --ct-accent-text: var(--ws-accent-text);
+  --ct-focus: var(--ws-accent);
+  --ct-control-border: #64748b;
+  --ct-strip-sub: var(--ct-ink-subtle);
+  --ct-board-coral-rose: #F43F5E;
+  --ct-board-signal-orange: #EA580C;
+  --ct-board-ochre-amber: #B45309;
+  --ct-board-timber-pine: #2B6B2A;
+  --ct-board-lagoon-teal: #0F766E;
+  --ct-board-blueprint-cobalt: #0E5CAD;
+  --ct-board-plum-iris: #8B2D8A;
+  --ct-board-carbon-mono: #111318;
   --ct-danger: #991b1b;
   --ct-danger-bg: #fef2f2;
   --ct-danger-border: #fecaca;
@@ -7212,7 +7295,7 @@ body, .app, .board-page, .modal {
   min-height: calc(100vh - 52px);
   background: var(--ct-bg);
   color: var(--ct-ink);
-  padding: 10px 14px 60px;
+  padding: 10px 14px calc(var(--ct-dock-h, 40px) + var(--ct-dock-bottom, 10px) + 20px);
   gap: 10px;
   box-sizing: border-box;
 }
@@ -7227,11 +7310,28 @@ body, .app, .board-page, .modal {
   --ct-ink: #f8fafc;
   --ct-ink-muted: #cbd5e1;
   --ct-ink-subtle: #94a3b8;
-  --ct-accent: var(--ws-accent, #f43f5e);
-  --ct-accent-cta: #e11d48;
-  --ct-accent-cta-hover: #fb7185;
-  --ct-accent-soft: rgba(244, 63, 94, 0.14);
-  --ct-accent-text: #fda4af;
+  --ws-accent: var(--ws-accent-dark);
+  --ws-accent-button: var(--ws-accent-button-dark);
+  --ws-accent-button-hover: var(--ws-accent-button-hover-dark);
+  --ws-accent-button-ink: var(--ws-accent-button-ink-dark);
+  --ws-accent-button-hover-ink: var(--ws-accent-button-ink-dark);
+  --ws-accent-soft: color-mix(in srgb, var(--ws-accent-dark) 10%, transparent);
+  --ct-accent: var(--ws-accent);
+  --ct-accent-cta: var(--ws-accent-button);
+  --ct-accent-cta-hover: var(--ws-accent-button-hover);
+  --ct-accent-cta-ink: var(--ws-accent-button-ink);
+  --ct-accent-soft: var(--ws-accent-soft);
+  --ct-accent-text: var(--ws-accent-text-dark);
+  --ct-focus: var(--ws-accent-dark);
+  --ct-control-border: #8490a5;
+  --ct-board-coral-rose: #F43F5E;
+  --ct-board-signal-orange: #EA580C;
+  --ct-board-ochre-amber: #F59E0B;
+  --ct-board-timber-pine: #4ADE80;
+  --ct-board-lagoon-teal: #2DD4BF;
+  --ct-board-blueprint-cobalt: #74B0F5;
+  --ct-board-plum-iris: #D48FD9;
+  --ct-board-carbon-mono: #E2E8F0;
   --ct-danger: #fca5a5;
   --ct-danger-bg: rgba(220, 38, 38, 0.16);
   --ct-danger-border: rgba(220, 38, 38, 0.4);
@@ -7277,7 +7377,7 @@ body, .app, .board-page, .modal {
 /* Buttons */
 .ct-btn-accent {
   background: var(--ct-accent-cta);
-  color: #ffffff;
+  color: var(--ct-accent-cta-ink);
   border: 1px solid transparent;
   border-radius: 6px;
   padding: 6px 12px;
@@ -7349,8 +7449,9 @@ body, .app, .board-page, .modal {
   min-width: 0;
 }
 
-.ct-logo {
-  --wp-mark-size: 22px;
+.ct-logo .wp-mark {
+  width: 22px;
+  height: 22px;
 }
 
 .ct-context-pill {
@@ -7699,7 +7800,7 @@ body, .app, .board-page, .modal {
   top: 3px;
   transform: translateX(-50%);
   background: var(--ct-accent-cta);
-  color: #ffffff;
+  color: var(--ct-accent-cta-ink);
   font-size: 9px;
   font-weight: 700;
   padding: 1px 5px;
@@ -7794,7 +7895,7 @@ body, .app, .board-page, .modal {
 }
 
 .ct-bar-working {
-  background: color-mix(in srgb, var(--ct-bar-accent, #f43f5e) 14%, var(--ct-surface));
+  background: color-mix(in srgb, var(--ct-bar-accent, var(--ws-accent)) 14%, var(--ct-surface));
 }
 .ct-bar-waiting_gate {
   border-style: dashed;
@@ -7824,11 +7925,11 @@ body, .app, .board-page, .modal {
   background-image: linear-gradient(
     110deg,
     transparent 30%,
-    rgba(244, 63, 94, 0.14) 50%,
+    color-mix(in srgb, var(--ws-accent) 8%, transparent) 50%,
     transparent 70%
   );
   background-size: 200% 100%;
-  animation: ct-calm-shimmer 3.6s ease-in-out infinite;
+  animation: ct-calm-shimmer 8s ease-in-out infinite;
 }
 
 .ct-bar-text {
@@ -8156,7 +8257,7 @@ body, .app, .board-page, .modal {
   padding: 1px 5px;
   border-radius: 4px;
   background: var(--ct-accent-cta);
-  color: #ffffff;
+  color: var(--ct-accent-cta-ink);
 }
 .ct-agent-state {
   font-size: 10px;
@@ -8254,7 +8355,7 @@ body, .app, .board-page, .modal {
 }
 .ct-tx-lamp.is-tx {
   background: var(--ct-accent-cta);
-  color: #ffffff;
+  color: var(--ct-accent-cta-ink);
 }
 
 .ct-freq-bar {
@@ -8333,7 +8434,7 @@ body, .app, .board-page, .modal {
 }
 .ct-ptt-btn.is-tx {
   background: var(--ct-accent-cta);
-  color: #ffffff;
+  color: var(--ct-accent-cta-ink);
   border-color: var(--ct-accent-cta);
 }
 
@@ -8562,7 +8663,7 @@ body, .app, .board-page, .modal {
 
 @media (max-width: 767px) {
   .ct-root {
-    padding: 8px 8px 74px;
+    padding: 8px 8px calc(var(--ct-dock-h, 56px) + var(--ct-dock-bottom, 8px) + 20px);
   }
   .ct-mobile-tabs {
     display: grid;
@@ -8667,4 +8768,421 @@ tr.is-bulk-selected td {
 }
 .bulk-action-count {
   font-weight: 600;
+}
+/* Control Tower audit fixes: contrast, focus, readable diffs, compact dock, responsive order */
+.ct-root .ct-btn-accent,
+.ct-root .ct-now-badge,
+.ct-root .ct-on-freq-pill,
+.ct-root .ct-tx-lamp.is-tx,
+.ct-root .ct-ptt-btn.is-tx {
+  background: var(--ws-accent-button);
+  color: var(--ws-accent-button-ink);
+}
+.ct-root .ct-btn-accent:hover:not(:disabled) {
+  background: var(--ws-accent-button-hover);
+  color: var(--ws-accent-button-hover-ink);
+}
+.ct-root .ct-btn-accent,
+.ct-root .ct-ptt-btn.is-tx {
+  border-color: var(--ws-accent-button);
+}
+.ct-root :is(
+  .ct-context-pill,
+  .ct-all-call-tag,
+  .ct-zoom-seg button.is-active,
+  .ct-voice-seg button.is-active,
+  .ct-ai-badge,
+  .ct-freq-pill.is-active,
+  .ct-freq-mini.is-active,
+  .ct-state-waiting_gate,
+  .ct-mobile-tabs button.is-active
+) {
+  background: var(--ws-accent-soft);
+  color: var(--ct-accent-text);
+}
+.ct-root .ct-gantt-row.is-selected,
+.ct-root .ct-sector-table tbody tr.is-on-freq {
+  background: var(--ws-accent-soft);
+}
+.ct-root .ct-gantt-row.is-selected .ct-strip-sub,
+.ct-root .ct-gantt-row:hover .ct-strip-sub,
+.ct-root .ct-gantt-row.is-on-freq .ct-strip-sub {
+  color: var(--ct-ink-muted);
+}
+.ct-root :is(
+  .ct-cmd-box,
+  .ct-comms-input,
+  .ct-freq-pill,
+  .ct-freq-mini,
+  .ct-freq-select,
+  .ct-btn-ghost,
+  .ct-mode-btn,
+  .ct-ptt-btn:not(.is-tx),
+  .ct-zoom-seg,
+  .ct-voice-seg,
+  .ct-pill-btn
+) {
+  border-color: var(--ct-control-border);
+}
+.ct-root :is(.ct-freq-pill.is-active, .ct-freq-mini.is-active, .ct-pill-gate) {
+  border-color: var(--ws-accent);
+}
+
+.ct-root :is(button, a, [tabindex], input, textarea, select, summary):focus-visible {
+  outline: 2px solid var(--ct-focus);
+  outline-offset: 2px;
+}
+.ct-root .ct-comms-input:focus {
+  outline: 2px solid var(--ct-focus);
+  outline-offset: 2px;
+  border-color: var(--ct-focus);
+}
+.ct-root .ct-cmd-box:focus-within {
+  outline: 2px solid var(--ct-focus);
+  outline-offset: 2px;
+  border-color: var(--ct-focus);
+  box-shadow: none;
+}
+.ct-root .ct-cmd-input:focus-visible {
+  outline: none;
+}
+.ct-root :is(.ct-zoom-seg, .ct-voice-seg, .ct-cmd-menu) button:focus-visible {
+  outline-offset: -4px;
+  position: relative;
+  z-index: 1;
+}
+.ct-root .ct-bar:focus-visible {
+  outline: 2px solid var(--ct-focus);
+  outline-offset: 2px;
+  z-index: 5;
+}
+
+/* Approval diffs follow Control Tower's own Daylight / Night-Ops mode. */
+.ct-root .proposal-diff {
+  background: var(--ct-surface-alt);
+  border: 1px solid var(--ct-border);
+  color: var(--ct-ink);
+  font-size: 11px;
+  line-height: 16px;
+}
+.ct-root .proposal-diff-head,
+.ct-root .proposal-diff-row {
+  grid-template-columns: minmax(72px, 120px) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--ct-border);
+}
+.ct-root .proposal-diff-head {
+  background: var(--ct-surface);
+  color: var(--ct-ink-muted);
+}
+.ct-root .proposal-diff-row.is-changed {
+  background: var(--ct-surface);
+}
+.ct-root .proposal-diff-key {
+  font-family: var(--sans);
+  color: var(--ct-ink-muted);
+}
+.ct-root .proposal-diff-before {
+  color: var(--ct-ink-muted);
+}
+.ct-root .proposal-diff-after {
+  color: var(--ct-ink);
+}
+.proposal-diff-unchanged > summary {
+  padding: 3px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.ct-root .proposal-diff-unchanged > summary {
+  color: var(--ct-ink-muted);
+}
+.ct-root .proposal-diff-unchanged:focus-within > summary {
+  outline: 2px solid var(--ct-focus);
+  outline-offset: -2px;
+}
+.ct-root .proposal-diff-unchanged > summary:focus-visible {
+  outline: 2px solid var(--ct-focus);
+  outline-offset: -2px;
+}
+
+.ct-gantt-tick.is-first { transform: translate(0, -50%); padding-left: 4px; }
+.ct-gantt-tick.is-last { transform: translate(-100%, -50%); padding-right: 4px; }
+.ct-gantt-tick.is-near-now { visibility: hidden; }
+.ct-tape-row {
+  grid-template-columns: 68px auto minmax(0, 1fr);
+}
+
+/* Live Comms: ~132px expanded, at most 240px with a readback gate. */
+.ct-root .ct-comms-dock {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+.ct-root .ct-comms-dock.is-expanded {
+  max-height: 132px;
+}
+.ct-root .ct-comms-dock.has-readback {
+  max-height: 240px;
+}
+.ct-root .ct-comms-head {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 4px 10px;
+  gap: 8px;
+}
+.ct-root .ct-comms-toggle,
+.ct-root .ct-comms-controls {
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.ct-root .ct-freq-bar {
+  flex-wrap: nowrap;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.ct-root .ct-freq-pill {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.ct-freq-select {
+  display: none;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 auto;
+  height: 28px;
+  padding: 2px 6px;
+  border: 1px solid var(--ct-control-border);
+  border-radius: 6px;
+  background: var(--ct-surface);
+  color: var(--ct-ink);
+  font-size: 11px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.ct-root .ct-comms-body {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 6px 12px 8px;
+  gap: 12px;
+  box-sizing: border-box;
+}
+.ct-root .ct-comms-left {
+  min-height: 0;
+  min-width: 0;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.ct-root .ct-transcript {
+  min-height: 0;
+  flex: 0 1 auto;
+  max-height: 40px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  line-height: 16px;
+}
+.ct-root .ct-comms-dock.has-readback .ct-transcript {
+  max-height: 120px;
+}
+.ct-root .ct-transcript:empty {
+  display: none;
+}
+.ct-root .ct-tx-line {
+  flex-shrink: 0;
+}
+.ct-root .ct-tx-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ct-root .ct-comms-input-row {
+  flex-shrink: 0;
+  padding: 1px;
+}
+.ct-root .ct-comms-freq-inline {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ct-root .ct-comms-input {
+  line-height: 18px;
+  padding: 4px 9px;
+}
+.ct-root .ct-readback-gate {
+  width: 58%;
+  flex: 0 0 58%;
+  box-sizing: border-box;
+  min-height: 0;
+  max-height: 190px;
+  overflow: hidden;
+  padding: 6px 8px;
+  gap: 4px;
+}
+.ct-root .ct-readback-head,
+.ct-root .ct-readback-foot {
+  flex-shrink: 0;
+}
+.ct-root .ct-readback-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px;
+}
+.ct-root .ct-readback-content > * {
+  flex-shrink: 0;
+}
+.ct-root .ct-readback-summary {
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+.ct-root .ct-readback-foot {
+  flex-wrap: nowrap;
+}
+.ct-root .ct-readback-foot .ct-gate-actions {
+  margin-top: 0;
+  flex-shrink: 0;
+}
+.ct-root .ct-readback-foot button {
+  padding: 2px 8px;
+}
+.ct-root .ct-readback-gate .proposal-diff-head {
+  display: none;
+}
+.ct-root .ct-readback-gate .proposal-diff-row {
+  padding: 2px 6px;
+}
+.ct-root .ct-readback-content:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (max-width: 1439px) {
+  .ct-root .ct-freq-bar .ct-freq-pill {
+    display: none;
+  }
+  .ct-root .ct-freq-select {
+    display: block;
+  }
+}
+@media (min-width: 1024px) and (max-width: 1439px) {
+  .app:has(.ct-root) > .topbar .top-nav a {
+    white-space: nowrap;
+  }
+  .app:has(.ct-root) > .topbar .top-search input {
+    width: 150px;
+  }
+  .ct-root .ct-cmd-wrap {
+    flex: 1 1 240px;
+    max-width: 320px;
+  }
+}
+@media (min-width: 1440px) {
+  .ct-root .ct-gantt-axis,
+  .ct-root .ct-gantt-row {
+    grid-template-columns: 284px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1023px) {
+  .ct-root .ct-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ct-root .ct-grid > .ct-panel {
+    min-width: 0;
+  }
+  .ct-root .ct-comms-head {
+    padding: 4px 6px;
+    gap: 5px;
+  }
+  .ct-root .ct-meter,
+  .ct-root .ct-freq-caption {
+    display: none;
+  }
+  .ct-root .ct-comms-controls {
+    gap: 4px;
+  }
+  .ct-root .ct-comms-body {
+    padding: 6px 8px 8px;
+    gap: 8px;
+  }
+  .ct-root .ct-comms-freq-inline {
+    display: none;
+  }
+  .app:has(.ct-root) > .topbar {
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .app:has(.ct-root) > .topbar .top-nav {
+    margin-left: 0;
+    gap: 0;
+  }
+  .app:has(.ct-root) > .topbar .top-nav a {
+    white-space: nowrap;
+    padding: 6px 6px;
+  }
+  .ct-root .ct-topbar {
+    min-height: 0;
+    padding: 4px 10px;
+    gap: 6px;
+  }
+}
+
+@media (max-width: 767px) {
+  .ct-root .ct-grid[data-mobile-tab='sectors'] :is(.ct-decisions, .ct-exceptions, .ct-tape),
+  .ct-root .ct-grid[data-mobile-tab='tape'] :is(.ct-airspace, .ct-sectors, .ct-fleet) {
+    display: none;
+  }
+  .ct-root .ct-comms-head {
+    flex-wrap: wrap;
+  }
+  .ct-root .ct-comms-left {
+    flex-basis: 40%;
+  }
+  .ct-root .ct-comms-input-row {
+    flex-wrap: wrap;
+  }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .ct-root .ct-bar.is-live-shimmer {
+    animation: none;
+    background-image: none;
+    border-width: 1.5px;
+    border-style: solid;
+  }
+  .ct-root .ct-bar.is-live-shimmer.ct-bar-waiting_gate {
+    border-style: dashed;
+  }
+  .ct-root .ct-comms-dock,
+  .ct-root .ct-comms-dock * {
+    transition: none;
+    animation: none;
+    scroll-behavior: auto;
+  }
+}
+
+/* Keep nested badges readable where several accent tints overlap. */
+.ct-root.ct-root .ct-bar .ct-ai-badge {
+  background: color-mix(in srgb, var(--ws-accent) 10%, var(--ct-surface));
+  color: var(--ct-accent-text);
+}
+
+/* Keep the existing wrapping navigation below tablet width. */
+@media (max-width: 767px) {
+  .app:has(.ct-root) > .topbar {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 14px 16px;
+  }
 }
