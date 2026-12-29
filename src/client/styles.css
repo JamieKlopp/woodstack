@@ -9885,3 +9885,19 @@ tr.is-bulk-selected td {
 .ct-root .ct-list-frame[data-fade='true'] > .ct-list-fade {
   display: block;
 }
+
+/* Keep the fade below all visible rows, including during intermediate scrolling. */
+.ct-root .ct-list-frame > :is(.ct-gate-list, .ct-exc-list, .ct-tape-list, .ct-gantt-rows) {
+  padding-bottom: 24px;
+  scroll-padding-bottom: 24px;
+}
+.ct-root .ct-list-frame[data-fade='true'] > :is(.ct-gate-list, .ct-exc-list, .ct-tape-list, .ct-gantt-rows) {
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% 100%,
+    calc(100% - var(--ct-list-scrollbar, 0px)) 100%,
+    calc(100% - var(--ct-list-scrollbar, 0px)) calc(100% - 24px),
+    0 calc(100% - 24px)
+  );
+}

@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   axisTickBounds,
   formatShortDayTick,
   thinAxisTicks,
+  CONTROL_TOWER_FADE_HEIGHT,
   wholeRowsMaxHeight,
 } from '../src/client/controlTowerLayout'
 
@@ -72,5 +74,25 @@ describe('Control Tower whole-row lists', () => {
     const large = rows([420, 200])
     expect(wholeRowsMaxHeight(large, 360, 10)).toBe(large[0].bottom)
     expect(wholeRowsMaxHeight([], 190, 10)).toBeUndefined()
+  })
+})
+
+describe('Control Tower list fade spacing', () => {
+  it('keeps the fade within the bottom padding of every fading scroll container', () => {
+    const css = readFileSync(new URL('../src/client/styles.css', import.meta.url), 'utf8')
+    const listRule = css.match(
+      /\.ct-root \.ct-list-frame > :is\(([^)]+)\)\s*\{([^}]*)\}/,
+    )
+    const fadeRule = css.match(/\.ct-root \.ct-list-fade\s*\{([^}]*)\}/)
+    expect(listRule).not.toBeNull()
+    expect(fadeRule).not.toBeNull()
+    for (const name of ['.ct-gate-list', '.ct-exc-list', '.ct-tape-list', '.ct-gantt-rows']) {
+      expect(listRule![1]).toContain(name)
+    }
+    const padding = Number(listRule![2].match(/(?:^|[;\s])padding-bottom:\s*([0-9.]+)px/)?.[1])
+    const fade = Number(fadeRule![1].match(/(?:^|[;\s])height:\s*([0-9.]+)px/)?.[1])
+    expect(padding).toBe(24)
+    expect(fade).toBe(CONTROL_TOWER_FADE_HEIGHT)
+    expect(fade).toBeLessThanOrEqual(padding)
   })
 })

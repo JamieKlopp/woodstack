@@ -1,3 +1,5 @@
+export const CONTROL_TOWER_FADE_HEIGHT = 24
+
 export type AxisInterval = { left: number; right: number }
 export type ListRowBounds = { top: number; bottom: number }
 

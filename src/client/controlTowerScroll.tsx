@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
-import { wholeRowsMaxHeight } from './controlTowerLayout'
+import { CONTROL_TOWER_FADE_HEIGHT, wholeRowsMaxHeight } from './controlTowerLayout'
 
 export function ControlTowerList({
   kind,
@@ -40,7 +40,11 @@ export function ControlTowerList({
         }
       })
       const padding = parseFloat(getComputedStyle(el).paddingBottom) || 0
-      const height = wholeRowsMaxHeight(rows, limit, padding)
+      let height = wholeRowsMaxHeight(rows, limit, padding)
+      // Reserve a separate area below the complete rows for the scroll fade.
+      if (height !== undefined && rows.length > 0 && rows[rows.length - 1].bottom > limit + 0.5) {
+        height += CONTROL_TOWER_FADE_HEIGHT
+      }
       const value = height === undefined ? '' : String(height) + 'px'
       if (el.style.maxHeight !== value) el.style.maxHeight = value
       updateFade()

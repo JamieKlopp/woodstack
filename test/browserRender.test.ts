@@ -585,18 +585,28 @@ describe('Signed-in Chromium render regression (Control Tower, Kanban, Card Deta
               const lists = [...document.querySelectorAll<HTMLElement>('.ct-gate-list, .ct-exc-list, .ct-tape-list')]
               const listResults = lists.map((list) => {
                 const rect = list.getBoundingClientRect()
+                const visibleBottom = getComputedStyle(list).clipPath !== 'none'
+                  ? rect.bottom - parseFloat(getComputedStyle(list).paddingBottom)
+                  : rect.bottom
                 const clipped = [...list.children].filter((row) => {
                   const box = row.getBoundingClientRect()
-                  return box.top < rect.bottom - 0.75 && box.bottom > rect.bottom + 0.75
+                  return box.top < visibleBottom - 0.75 && box.bottom > visibleBottom + 0.75
                 }).length
                 const fade = list.parentElement!.querySelector<HTMLElement>('.ct-list-fade')!
                 const style = getComputedStyle(fade)
+                const fadeTop = fade.getBoundingClientRect().top
                 return {
                   clipped,
                   overflow: list.scrollHeight > list.clientHeight + 1,
                   fade: style.display !== 'none',
                   fadeHeight: fade.getBoundingClientRect().height,
+                  bottomPadding: parseFloat(getComputedStyle(list).paddingBottom),
+                  clipPath: getComputedStyle(list).clipPath,
                   background: style.backgroundImage,
+                  textUnderFade: [...list.children].filter((row) => {
+                    const box = row.getBoundingClientRect()
+                    return box.top < visibleBottom - 0.75 && box.bottom > fadeTop + 0.75
+                  }).length,
                 }
               })
 
@@ -618,6 +628,10 @@ describe('Signed-in Chromium render regression (Control Tower, Kanban, Card Deta
               expect(list.overflow).toBe(true)
               expect(list.fade).toBe(true)
               expect(list.fadeHeight).toBe(24)
+              expect(list.bottomPadding).toBe(24)
+              expect(list.fadeHeight).toBeLessThanOrEqual(list.bottomPadding)
+              expect(list.clipPath).not.toBe('none')
+              expect(list.textUnderFade).toBe(0)
               expect(list.background).toContain(mode === 'dark' ? 'rgb(24, 28, 38)' : 'rgb(255, 255, 255)')
             }
             expect(result.dates.length).toBeGreaterThan(0)
