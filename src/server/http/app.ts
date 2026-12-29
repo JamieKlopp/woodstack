@@ -343,13 +343,17 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
   app.use('*', async (c, next) => {
     const rel = relativePath(c.req.path, ctx.config.basePath)
     const method = c.req.method.toUpperCase()
+    const limitsOff = !ctx.config.rateLimits.enabled
+    const bulkMutation = method === 'POST' && /^\/api\/boards\/[^/]+\/cards\/bulk-(move|copy)$/.test(rel)
+    // With limits off, only bulk move/copy needs this middleware: those calls keep the bulk card cap.
+    if (limitsOff && !bulkMutation) return next()
     const limitedPath = rel.startsWith('/api/') || rel.startsWith('/files/') || rel.startsWith('/embed/api/')
     const exempt = rel === '/api/openapi.json' || method === 'OPTIONS'
     const principal = limitedPath && !exempt ? principalForAuth(ctx, c.get('auth')) : null
     if (!principal) return next()
     const write = !(method === 'GET' || method === 'HEAD')
     let writeCost = 1
-    const bulk = write && method === 'POST' && /^\/api\/boards\/[^/]+\/cards\/bulk-(move|copy)$/.test(rel)
+    const bulk = bulkMutation
     if (bulk) {
       try {
         const body = (await c.req.raw.clone().json()) as { cardIds?: unknown }

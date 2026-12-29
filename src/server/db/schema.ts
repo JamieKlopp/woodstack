@@ -969,6 +969,76 @@ const MIGRATIONS: string[] = [
   -- OAuth access tokens remember their refresh-token family so a refreshed token keeps the same rate-limit bucket.
   ALTER TABLE oauth_tokens ADD COLUMN family_id TEXT;
   CREATE INDEX oauth_tokens_family ON oauth_tokens(family_id);
+
+  -- Backfill: refresh tokens already record their family. If one is missing, follow its rotation chain.
+  -- Every statement below only fills empty values, so running the backfill again changes nothing.
+  WITH RECURSIVE chain(start_id, next_id, depth) AS (
+    SELECT r.id, r.replaced_by_id, 0 FROM oauth_refresh_tokens r
+    WHERE r.family_id IS NULL OR r.family_id = ''
+    UNION
+    SELECT r.id, prev.id, 0 FROM oauth_refresh_tokens r
+    JOIN oauth_refresh_tokens prev ON prev.replaced_by_id = r.id AND prev.workspace_id = r.workspace_id
+    WHERE r.family_id IS NULL OR r.family_id = ''
+    UNION
+    SELECT c.start_id, r.replaced_by_id, c.depth + 1 FROM chain c
+    JOIN oauth_refresh_tokens r ON r.id = c.next_id
+    WHERE c.depth < 1000 AND r.replaced_by_id IS NOT NULL
+    UNION
+    SELECT c.start_id, prev.id, c.depth + 1 FROM chain c
+    JOIN oauth_refresh_tokens prev ON prev.replaced_by_id = c.next_id
+    WHERE c.depth < 1000
+  )
+  UPDATE oauth_refresh_tokens
+  SET family_id = COALESCE(
+    (SELECT MIN(r.family_id) FROM chain c JOIN oauth_refresh_tokens r ON r.id = c.next_id
+     WHERE c.start_id = oauth_refresh_tokens.id AND r.workspace_id = oauth_refresh_tokens.workspace_id
+       AND r.family_id IS NOT NULL AND r.family_id <> ''),
+    (SELECT 'of_' || MIN(r.id) FROM oauth_refresh_tokens r
+     WHERE r.workspace_id = oauth_refresh_tokens.workspace_id
+       AND (r.id = oauth_refresh_tokens.id OR r.id IN (SELECT c.next_id FROM chain c WHERE c.start_id = oauth_refresh_tokens.id))),
+    'of_' || id
+  )
+  WHERE family_id IS NULL OR family_id = '';
+
+  -- Before Migration 29, issueTokenPair inserted each access token and its refresh token back to back with the same
+  -- issuance metadata. Pair them on that metadata; insertion order separates pairs issued in the same millisecond.
+  -- All rows take part in the pairing so a repeated backfill produces the same matches.
+  WITH access_pairs AS (
+    SELECT id, family_id AS existing,
+      ROW_NUMBER() OVER (
+        PARTITION BY workspace_id, client_id, member_id, scopes_json, resource, created_at, allowed_board_ids, workspace_scope
+        ORDER BY rowid
+      ) AS n
+    FROM oauth_tokens
+  ),
+  refresh_pairs AS (
+    SELECT workspace_id, client_id, member_id, scopes_json, resource, created_at, allowed_board_ids, workspace_scope, family_id,
+      ROW_NUMBER() OVER (
+        PARTITION BY workspace_id, client_id, member_id, scopes_json, resource, created_at, allowed_board_ids, workspace_scope
+        ORDER BY rowid
+      ) AS n
+    FROM oauth_refresh_tokens
+  ),
+  derived AS (
+    SELECT a.id AS id, COALESCE(MIN(r.family_id), 'of_' || a.id) AS family_id
+    FROM access_pairs a
+    JOIN oauth_tokens o ON o.id = a.id
+    LEFT JOIN refresh_pairs r ON
+      r.n = a.n
+      AND r.workspace_id IS o.workspace_id
+      AND r.client_id IS o.client_id
+      AND r.member_id IS o.member_id
+      AND r.scopes_json IS o.scopes_json
+      AND r.resource IS o.resource
+      AND r.created_at IS o.created_at
+      AND r.allowed_board_ids IS o.allowed_board_ids
+      AND r.workspace_scope IS o.workspace_scope
+    WHERE a.existing IS NULL OR a.existing = ''
+    GROUP BY a.id
+  )
+  UPDATE oauth_tokens
+  SET family_id = (SELECT d.family_id FROM derived d WHERE d.id = oauth_tokens.id)
+  WHERE family_id IS NULL OR family_id = '';
   `,
 ]
 

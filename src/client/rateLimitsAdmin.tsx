@@ -39,6 +39,18 @@ const FIELDS: { key: keyof Omit<RateLimitConfigView, 'enabled'>; label: string }
   { key: 'webhooksPerBoard', label: 'Webhooks: max per board' },
 ]
 
+const RATE_FIELDS = new Set<string>([
+  'tokenPerMinute',
+  'tokenWritesPerMinute',
+  'sessionPerMinute',
+  'workspacePerMinute',
+  'workspaceWritesPerMinute',
+])
+
+function formatDefault(key: keyof Omit<RateLimitConfigView, 'enabled'>, value: number): string {
+  return String(value) + (RATE_FIELDS.has(key) ? '/min' : '')
+}
+
 /** Admin Console section for per-workspace API/MCP rate limit overrides. */
 export function RateLimitsPanel() {
   const [settings, setSettings] = useState<RateLimitSettings | null>(null)
@@ -96,12 +108,36 @@ export function RateLimitsPanel() {
     }
   }
 
+  const resetField = async (key: keyof Omit<RateLimitConfigView, 'enabled'>, label: string) => {
+    setError('')
+    setNotice('')
+    if (typeof settings?.overrides[key] !== 'number') {
+      setDraft((d) => ({ ...d, [key]: '' }))
+      return
+    }
+    setBusy(true)
+    try {
+      const s = await api<RateLimitSettings>('api/admin/rate-limits', {
+        method: 'PUT',
+        body: JSON.stringify({ overrides: { [key]: null } }),
+      })
+      // Keep any unsaved edits in the other fields.
+      setSettings(s)
+      setDraft((d) => ({ ...d, [key]: '' }))
+      setNotice(label + ' reset to the server default.')
+    } catch (err) {
+      setError(messageOf(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <section className="adm-section adm-rate-limits">
       <h2>API &amp; Agent Rate Limits</h2>
       <p className="muted">
         Throughput limits for the REST API and MCP server. The number of AI agents is unlimited; only how fast they can call is limited.
-        Leave a field blank to use the server default. Changes apply without a restart.
+        Enter a value only for the limits you want to override. An empty input uses the server default. Changes apply without a restart.
       </p>
       {settings && !settings.enabled && <p className="banner">Rate limits are turned off on this server (WOODSTACK_RATE_LIMITS=off).</p>}
       {error && <p className="banner bad">{error}</p>}
@@ -123,24 +159,44 @@ export function RateLimitsPanel() {
                 </tr>
               </thead>
               <tbody>
-                {FIELDS.map((f) => (
-                  <tr key={f.key}>
-                    <td>{f.label}</td>
-                    <td>{settings.defaults[f.key]}</td>
-                    <td>
-                      <input
-                        type="number"
-                        min={1}
-                        aria-label={f.label}
-                        placeholder={String(settings.defaults[f.key])}
-                        value={draft[f.key] ?? ''}
-                        disabled={busy}
-                        onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))}
-                      />
-                    </td>
-                    <td>{settings.effective[f.key]}</td>
-                  </tr>
-                ))}
+                {FIELDS.map((f) => {
+                  const value = draft[f.key] ?? ''
+                  const saved = settings.overrides[f.key]
+                  const savedValue = typeof saved === 'number' ? String(saved) : ''
+                  const overridden = value.trim() !== ''
+                  const unsaved = value.trim() !== savedValue
+                  const hintId = 'rate-limit-default-' + f.key
+                  return (
+                    <tr key={f.key}>
+                      <td>{f.label}</td>
+                      <td>{formatDefault(f.key, settings.defaults[f.key])}</td>
+                      <td>
+                        <input
+                          type="number"
+                          min={1}
+                          aria-label={f.label}
+                          aria-describedby={hintId}
+                          value={value}
+                          disabled={busy}
+                          onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))}
+                        />
+                        <div id={hintId} className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                          Default: {formatDefault(f.key, settings.defaults[f.key])}
+                        </div>
+                        <div className="row" style={{ gap: 8, marginTop: 4, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <span className="adm-badge">{overridden ? 'Overridden' : 'Using default'}</span>
+                          {unsaved && <span className="muted" style={{ fontSize: 12 }}>Unsaved change</span>}
+                          {(overridden || savedValue !== '') && (
+                            <button type="button" disabled={busy} aria-label={'Reset to default: ' + f.label} onClick={() => void resetField(f.key, f.label)}>
+                              Reset to default
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                      <td>{settings.effective[f.key]}</td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

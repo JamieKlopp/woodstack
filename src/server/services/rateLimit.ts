@@ -393,6 +393,7 @@ function maybePrune(ctx: Ctx, state: LimiterState, now: number) {
 
 export function checkRateLimit(ctx: Ctx, input: CheckInput): RateLimitDecision {
   const { principal } = input
+  if (!ctx.config.rateLimits.enabled) return { allowed: true, limited: false, scope: principal.kind, retryAfterSec: 0, headers: {}, message: '' }
   const limits = effectiveLimits(ctx, principal.workspaceId)
   if (!limits.enabled) return { allowed: true, limited: false, scope: principal.kind, retryAfterSec: 0, headers: {}, message: '' }
   const state = limiterState(ctx)
@@ -457,7 +458,7 @@ function auditThrottled(ctx: Ctx, principal: RateLimitPrincipal, scope: RateLimi
 export type SseAcquire = { ok: true; release: () => void } | { ok: false; scope: RateLimitScope; cap: number; retryAfterSec: number; headers: Record<string, string>; message: string }
 
 export function acquireSseSlot(ctx: Ctx, principal: RateLimitPrincipal | null, route: string): SseAcquire {
-  if (!principal) return { ok: true, release: () => {} }
+  if (!principal || !ctx.config.rateLimits.enabled) return { ok: true, release: () => {} }
   const limits = effectiveLimits(ctx, principal.workspaceId)
   if (!limits.enabled) return { ok: true, release: () => {} }
   // Every credential (agent token or human session) gets the per-credential cap; the workspace cap covers all streams.
@@ -486,6 +487,7 @@ export function bulkMaxCards(ctx: Ctx, workspaceId?: string): number {
 }
 
 export function webhooksPerBoard(ctx: Ctx, workspaceId?: string): number | null {
+  if (!ctx.config.rateLimits.enabled) return null
   const limits = effectiveLimits(ctx, workspaceId ?? ctx.workspaceId)
   return limits.enabled ? limits.webhooksPerBoard : null
 }
