@@ -6,7 +6,9 @@ import { chromium, type Browser } from 'playwright-core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { AgentProposal } from '../src/shared/types'
 import { resolveHomeView } from '../src/client/homeView'
-import { proposalSentence } from '../src/client/homeProposalText'
+import { proposalMetadata, proposalSentence } from '../src/client/homeProposalText'
+import { ACCENT_THEME_KEYS } from '../src/shared/accents'
+import { BOARD_THEMES } from '../src/shared/palette'
 import { api, asUser, json, makeApp, type TestApp } from './helpers'
 
 describe('Home view resolution', () => {
@@ -32,6 +34,67 @@ describe('Home view resolution', () => {
     expect(text).toContain('Dec 30')
     expect(text).not.toContain('cd_abc123')
     expect(text).not.toContain('2026-12-30')
+  })
+})
+
+describe('Home proposal schedule changes', () => {
+  const schedule = (before: unknown, after: unknown, field = 'dueAt') => proposalMetadata({
+    actionType: 'schedule_shift',
+    operation: 'agent_change',
+    boardTitle: 'Board',
+    payload: {},
+    before: { [field]: before },
+    after: { [field]: after },
+  } as unknown as AgentProposal, 'now').replace(/\s/g, ' ')
+
+  const day = (d: Date) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  const time = (d: Date, seconds = false) => d.toLocaleTimeString(undefined, {
+    hour: 'numeric', minute: '2-digit', ...(seconds ? { second: '2-digit' as const } : {}),
+  })
+  const clean = (value: string) => value.replace(/\s/g, ' ')
+
+  it('shows local times for same-day changes and keeps dates for changes across days', () => {
+    const a = new Date(2026, 11, 30, 9, 0)
+    const b = new Date(2026, 11, 30, 14, 0)
+    expect(schedule(a.toISOString(), b.toISOString())).toBe(clean('Board · ' + day(a) + ', ' + time(a) + ' → ' + time(b) + ' · now'))
+    expect(schedule(a.toISOString(), b.toISOString(), 'startAt')).toBe(clean('Board · ' + day(a) + ', ' + time(a) + ' → ' + time(b) + ' · now'))
+
+    const c = new Date(2026, 11, 30, 9, 0, 15)
+    expect(schedule(a.toISOString(), c.toISOString())).toBe(clean('Board · ' + day(a) + ', ' + time(a, true) + ' → ' + time(c, true) + ' · now'))
+
+    const next = new Date(2026, 11, 31, 14, 0)
+    expect(schedule(a.toISOString(), next.toISOString())).toBe('Board · Dec 30 → Dec 31 · now')
+    expect(schedule('2026-12-30', '2026-12-31')).toBe('Board · Dec 30 → Dec 31 · now')
+    expect(schedule('2026-12-30', '2027-12-30')).toBe('Board · Dec 30 → Dec 30 · now')
+  })
+
+  it('does not invent times for date-only values and handles missing dates', () => {
+    const d = new Date(2026, 11, 30)
+    const b = new Date(2026, 11, 30, 14, 0)
+    expect(schedule('2026-12-30', '2026-12-30')).toBe(clean('Board · ' + day(d) + ' · now'))
+    expect(schedule('2026-12-30', b.toISOString())).toBe(clean('Board · ' + day(d) + ' → ' + day(d) + ', ' + time(b) + ' · now'))
+    expect(schedule(b.toISOString(), '2026-12-30')).toBe(clean('Board · ' + day(d) + ', ' + time(b) + ' → ' + day(d) + ' · now'))
+    expect(schedule(null, '2026-12-30')).toBe('Board · No date → Dec 30 · now')
+    expect(schedule('2026-12-30', null)).toBe('Board · Dec 30 → No date · now')
+    expect(schedule(null, null)).toBe('Board · No date → No date · now')
+  })
+
+  it('determines same-day changes in the viewer timezone', () => {
+    const original = process.env.TZ
+    try {
+      const before = '2026-12-30T23:00:00.000Z'
+      const after = '2026-12-31T01:00:00.000Z'
+      process.env.TZ = 'America/Los_Angeles'
+      expect(schedule(before, after)).toBe(clean('Board · ' + day(new Date(before)) + ', ' + time(new Date(before)) + ' → ' + time(new Date(after)) + ' · now'))
+      expect(schedule(before, '2026-12-31')).toBe('Board · Dec 30 → Dec 31 · now')
+      process.env.TZ = 'UTC'
+      expect(schedule(before, after)).toBe('Board · Dec 30 → Dec 31 · now')
+      process.env.TZ = 'Asia/Tokyo'
+      expect(schedule('2026-12-30', '2026-12-30')).toBe(clean('Board · ' + day(new Date(2026, 11, 30)) + ' · now'))
+    } finally {
+      if (original === undefined) delete process.env.TZ
+      else process.env.TZ = original
+    }
   })
 })
 
@@ -306,4 +369,222 @@ describe('Simple Home in Chromium', () => {
       await context.close()
     }
   }, 60000)
+  it.skipIf(skip)('fills v2 accent tile strips and preserves legacy themes and branding overrides', async () => {
+    const { context, page, errors } = await open()
+    try {
+      let theme = 'lagoon-teal'
+      let override = false
+      await page.route((url) => url.pathname === '/api/boards', async (route) => {
+        const response = await route.fetch()
+        const data = await response.json()
+        data.boards = data.boards.map((b: Record<string, unknown>) => ({ ...b, theme }))
+        await route.fulfill({ response, json: data })
+      })
+      await page.route('**/api/branding', async (route) => {
+        const response = await route.fetch()
+        const data = await response.json()
+        if (override) {
+          data.themes = [{
+            key: 'custom-brand',
+            name: 'Custom brand',
+            mood: '',
+            canvas: null,
+            preview: { bg: '#112233', list: '#223344', card: '#ffffff', accent: '#334455' },
+            tileBar: '#123456',
+          }]
+        }
+        await route.fulfill({ response, json: data })
+      })
+
+      const rgb = (hex: string) => {
+        const n = parseInt(hex.slice(1), 16)
+        return 'rgb(' + [(n >> 16) & 255, (n >> 8) & 255, n & 255].join(', ') + ')'
+      }
+      const bars = async () => {
+        await page.goto('about:blank')
+        await page.goto(base + '/?view=boards', { waitUntil: 'networkidle' })
+        await page.locator('.simple-home .board-tile').first().waitFor()
+        return page.locator('.simple-home .board-tile .tile-bar').evaluateAll((els) => els.map((el) => {
+          const style = getComputedStyle(el)
+          const bar = el.getBoundingClientRect()
+          const parent = el.parentElement!
+          return {
+            color: style.backgroundColor,
+            image: style.backgroundImage,
+            width: bar.width,
+            expected: parent.clientWidth,
+          }
+        }))
+      }
+
+      for (const key of ACCENT_THEME_KEYS) {
+        theme = key
+        const values = await bars()
+        expect(values.length).toBeGreaterThanOrEqual(2)
+        for (const value of values) {
+          expect(value.image).toBe('none')
+          expect(value.color).toBe(rgb(BOARD_THEMES[key].preview.accent))
+          expect(Math.abs(value.width - value.expected)).toBeLessThanOrEqual(1)
+        }
+      }
+
+      theme = 'cobalt'
+      for (const value of await bars()) expect(value.image).toContain('linear-gradient')
+
+      theme = 'custom-brand'
+      override = true
+      for (const value of await bars()) {
+        expect(value.image).toBe('none')
+        expect(value.color).toBe('rgb(18, 52, 86)')
+      }
+      expect(errors).toEqual([])
+    } finally {
+      await context.close()
+    }
+  }, 60000)
+
+  it.skipIf(skip)('formats same-day proposal changes using the browser locale and timezone', async () => {
+    const initial = await open()
+    let sample: AgentProposal
+    try {
+      let list = await pending()
+      if (!list.length) {
+        await propose(0)
+        list = await pending()
+      }
+      sample = list[0]
+    } finally {
+      await initial.context.close()
+    }
+    const [name, ...rest] = cookie.split('=')
+    for (const [locale, timezoneId, expected] of [
+      ['en-US', 'America/Los_Angeles', ['Dec 30, 9:00 AM → 2:00 PM', 'Dec 30 → Dec 31']],
+      ['de-DE', 'Europe/Berlin', ['30. Dez., 18:00 → 23:00', '30.']],
+    ] as const) {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale, timezoneId })
+      try {
+        await context.addCookies([{ name, value: rest.join('='), url: base }])
+        const page = await context.newPage()
+        const fixtures = [
+          { ...sample, id: 'same-day', actionType: 'schedule_shift', operation: 'agent_change', createdAt: new Date().toISOString(), before: { dueAt: '2026-12-30T09:00:00-08:00' }, after: { dueAt: '2026-12-30T14:00:00-08:00' } },
+        ]
+        if (locale === 'en-US') {
+          fixtures.push({ ...fixtures[0], id: 'cross-day', createdAt: new Date(Date.now() - 1000).toISOString(), after: { dueAt: '2026-12-31T14:00:00-08:00' } })
+        }
+        await page.route('**/api/proposals?status=pending**', (route) => route.fulfill({ json: { proposals: fixtures, pendingCount: fixtures.length } }))
+        await page.goto(base + '/?view=boards', { waitUntil: 'networkidle' })
+        await page.locator('.home-approval').first().waitFor()
+        const text = await page.locator('.home-approvals').innerText()
+        const normalized = text.replace(/\s/g, ' ')
+        if (locale === 'en-US') {
+          expect(normalized).toContain(expected[0])
+          expect(normalized).toContain(expected[1])
+        } else {
+          expect(normalized).toContain('18:00 → 23:00')
+          expect(normalized).toMatch(/30\.\s*Dez/)
+        }
+      } finally {
+        await context.close()
+      }
+    }
+  }, 60000)
+
+  it.skipIf(skip)('keeps keyboard focus in the proposal dialog and restores it when closed', async () => {
+    const { context, page, errors } = await open()
+    try {
+      let list = await pending()
+      if (!list.length) {
+        await propose(0)
+        list = await pending()
+      }
+      const sample = list[0]
+      let fixtures: AgentProposal[] = [1, 2].map((i) => ({
+        ...sample,
+        id: 'focus-' + String(i),
+        status: 'pending',
+        actionType: i === 1 ? 'delete_card' : 'schedule_shift',
+        operation: i === 1 ? 'delete_card' : 'agent_change',
+        cardTitle: 'Focus card ' + String(i),
+        createdAt: new Date(Date.now() - i * 1000).toISOString(),
+        before: i === 1 ? { title: 'Focus card 1' } : { dueAt: '2026-12-30T09:00:00-08:00' },
+        after: i === 1 ? {} : { dueAt: '2026-12-30T14:00:00-08:00' },
+      }))
+      let fail = false
+      await page.route('**/api/proposals?status=pending**', (route) => route.fulfill({ json: { proposals: fixtures, pendingCount: fixtures.length } }))
+      await page.route('**/api/proposals/focus-*/**', async (route) => {
+        if (fail) {
+          await route.fulfill({ status: 500, json: { error: 'failed' } })
+          return
+        }
+        const id = new URL(route.request().url()).pathname.split('/')[3]
+        fixtures = fixtures.filter((item) => item.id !== id)
+        await route.fulfill({ json: { ok: true } })
+      })
+
+      await page.goto(base + '/?view=boards', { waitUntil: 'networkidle' })
+      const dialog = page.getByRole('dialog', { name: 'Review proposed change' })
+      const review = page.locator('[data-proposal-id="focus-1"]').getByRole('button', { name: 'Review' })
+      const second = page.locator('[data-proposal-id="focus-2"] .home-approval-text')
+      await review.waitFor()
+
+      const inside = () => dialog.evaluate((el) => el.contains(document.activeElement))
+      const focused = (locator: typeof review) => locator.evaluate((el) => el === document.activeElement)
+
+      await review.focus()
+      await page.keyboard.press('Enter')
+      await dialog.waitFor()
+      await page.waitForFunction(() => !!document.activeElement?.closest('[role="dialog"]'))
+      expect(await focused(dialog.locator('.home-detail-close'))).toBe(true)
+
+      for (const key of ['Tab', 'Shift+Tab']) {
+        for (let i = 0; i < 12; i++) {
+          await page.keyboard.press(key)
+          expect(await inside()).toBe(true)
+        }
+      }
+      await second.evaluate((el) => (el as HTMLElement).focus())
+      expect(await inside()).toBe(true)
+
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden' })
+      expect(await focused(review)).toBe(true)
+
+      await second.click()
+      await dialog.waitFor()
+      await dialog.locator('.home-detail-close').click()
+      await dialog.waitFor({ state: 'hidden' })
+      expect(await focused(second)).toBe(true)
+
+      await review.click()
+      await dialog.locator('.dialog-head').getByRole('button', { name: 'Close' }).click()
+      await dialog.waitFor({ state: 'hidden' })
+      expect(await focused(review)).toBe(true)
+
+      fail = true
+      await review.click()
+      await dialog.getByRole('button', { name: 'Approve', exact: true }).click()
+      await dialog.getByRole('alert').waitFor()
+      await page.keyboard.press('Tab')
+      expect(await inside()).toBe(true)
+      fail = false
+
+      await dialog.getByRole('button', { name: 'Approve', exact: true }).click()
+      await dialog.waitFor({ state: 'hidden' })
+      await page.locator('[data-proposal-id="focus-1"]').waitFor({ state: 'hidden' })
+      expect(await focused(second)).toBe(true)
+
+      await second.click()
+      await dialog.waitFor()
+      fixtures = []
+      await page.evaluate(() => window.dispatchEvent(new Event('waypoint-proposals')))
+      await second.waitFor({ state: 'hidden' })
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden' })
+      expect(await focused(page.locator('#home-boards-title'))).toBe(true)
+      expect(errors).toEqual([])
+    } finally {
+      await context.close()
+    }
+  }, 60000)
+
 })

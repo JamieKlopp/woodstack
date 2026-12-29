@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { AgentProposal } from '../shared/types'
 import { api } from './api'
 import { DiffPreview } from './approvalsDrawer'
@@ -6,6 +6,114 @@ import { ago } from './format'
 import { useStore } from './store'
 import { Dialog } from './ui'
 import { canDecideProposal, isDestructiveProposal, plainProposalSummary, proposalMetadata, proposalSentence } from './homeProposalText'
+
+function available(el: HTMLElement | null | undefined): el is HTMLElement {
+  return !!el && el.isConnected && !el.matches(':disabled') && el.getClientRects().length > 0
+}
+
+function dialogFocusable(dialog: HTMLElement): HTMLElement[] {
+  return Array.from(dialog.querySelectorAll<HTMLElement>(
+    'a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex], [contenteditable="true"]',
+  )).filter((el) => {
+    if (!available(el) || el.tabIndex < 0) return false
+    const style = getComputedStyle(el)
+    return style.visibility !== 'hidden' && style.visibility !== 'collapse'
+  })
+}
+
+function HomeProposalDialog({
+  proposalId,
+  opener,
+  resolved,
+  onClose,
+  children,
+}: {
+  proposalId: string
+  opener: RefObject<HTMLElement | null>
+  resolved: RefObject<boolean>
+  onClose: () => void
+  children: ReactNode
+}) {
+  const content = useRef<HTMLDivElement>(null)
+  const close = useRef(onClose)
+  close.current = onClose
+
+  useLayoutEffect(() => {
+    const dialog = content.current?.closest<HTMLElement>('[role="dialog"]')
+    if (!dialog) return
+    const source = opener.current
+    dialog.setAttribute('tabindex', '-1')
+
+    const initial = content.current?.querySelector<HTMLElement>('.home-detail-close') ?? dialogFocusable(dialog)[0] ?? dialog
+    initial.focus()
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        close.current()
+        return
+      }
+      if (event.key !== 'Tab') return
+      const items = dialogFocusable(dialog)
+      event.stopPropagation()
+      if (items.length === 0) {
+        event.preventDefault()
+        dialog.focus()
+        return
+      }
+      const first = items[0]
+      const last = items[items.length - 1]
+      const current = document.activeElement
+      if (!dialog.contains(current)) {
+        event.preventDefault()
+        ;(event.shiftKey ? last : first).focus()
+      } else if (event.shiftKey && (current === first || current === dialog)) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && (current === last || current === dialog)) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    const onFocus = (event: FocusEvent) => {
+      if (event.target instanceof Node && !dialog.contains(event.target)) {
+        ;(dialogFocusable(dialog)[0] ?? dialog).focus()
+      }
+    }
+    document.addEventListener('keydown', onKey, true)
+    document.addEventListener('focusin', onFocus)
+
+    return () => {
+      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('focusin', onFocus)
+      const sourceRow = source?.closest<HTMLElement>('.home-approval')
+      if (!resolved.current && available(source) && !sourceRow?.classList.contains('is-removing')) {
+        source.focus()
+        return
+      }
+      const rows = Array.from(document.querySelectorAll<HTMLElement>('.simple-home .home-approval'))
+      const index = rows.findIndex((row) => row.dataset.proposalId === proposalId)
+      const ordered = index >= 0 ? [...rows.slice(index + 1), ...rows.slice(0, index)] : rows
+      for (const row of ordered) {
+        if (row.dataset.proposalId === proposalId || row.classList.contains('is-removing')) continue
+        const next = row.querySelector<HTMLElement>('.home-approval-text')
+        if (available(next)) {
+          next.focus()
+          return
+        }
+      }
+      const boards = document.getElementById('home-boards-title')
+      if (available(boards)) boards.focus()
+    }
+  }, [proposalId, opener, resolved])
+
+  return (
+    <Dialog title="Review proposed change" onClose={onClose} wide>
+      <div className="home-proposal-detail" ref={content}>{children}</div>
+    </Dialog>
+  )
+}
 
 function endpoint(p: AgentProposal, action: 'approve' | 'reject' | 'undo') {
   return 'api/proposals/' + encodeURIComponent(p.id) + '/' + action
@@ -23,12 +131,21 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [removing, setRemoving] = useState<Record<string, boolean>>({})
   const [detail, setDetail] = useState<AgentProposal | null>(null)
+  const detailState = useRef<AgentProposal | null>(null)
+  detailState.current = detail
   const sequence = useRef(0)
   const inFlight = useRef(new Set<string>())
   const finished = useRef(new Set<string>())
   const timers = useRef(new Set<number>())
   const mounted = useRef(true)
   const heading = useRef<HTMLHeadingElement>(null)
+  const detailOpener = useRef<HTMLElement | null>(null)
+  const detailResolved = useRef(false)
+  const openDetail = (p: AgentProposal, element: HTMLElement) => {
+    detailOpener.current = element
+    detailResolved.current = false
+    setDetail(p)
+  }
 
   const denied = !me || me.memberType === 'agent' || me.role === 'viewer' || me.role === 'observer'
 
@@ -96,6 +213,7 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
 
     finished.current.add(p.id)
     sequence.current++
+    if (detailState.current?.id === p.id) detailResolved.current = true
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     const wasFocused = !!document.activeElement?.closest('.home-approval')
     if (mounted.current) {
@@ -145,7 +263,7 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
     const disabled = !!busy[p.id]
     if (isDestructiveProposal(p) && !fullDetail) {
       return (
-        <button type="button" className="home-btn home-secondary" disabled={disabled} onClick={() => setDetail(p)}>
+        <button type="button" className="home-btn home-secondary" disabled={disabled} onClick={(event) => openDetail(p, event.currentTarget)}>
           Review
         </button>
       )
@@ -182,12 +300,12 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
               const person = session?.members.find((m) => m.id === p.agentMemberId)
               const initials = person?.initials || p.agentName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
               return (
-                <li key={p.id} className={'home-approval' + (removing[p.id] ? ' is-removing' : '')}>
+                <li key={p.id} data-proposal-id={p.id} className={'home-approval' + (removing[p.id] ? ' is-removing' : '')}>
                   <span className="home-agent" aria-hidden="true">
                     {initials}
                     <span className="home-agent-ai">AI</span>
                   </span>
-                  <button type="button" className="home-approval-text" onClick={() => setDetail(p)}>
+                  <button type="button" className="home-approval-text" onClick={(event) => openDetail(p, event.currentTarget)}>
                     <span className="home-approval-sentence">{proposalSentence(p)}</span>
                     <span className="home-approval-meta">{proposalMetadata(p, ago(p.createdAt))}</span>
                     {errors[p.id] && <span className="home-approval-error" role="alert">{errors[p.id]}</span>}
@@ -200,8 +318,7 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
         </section>
       )}
       {detail && (
-        <Dialog title="Review proposed change" onClose={closeDetail} wide>
-          <div className="home-proposal-detail">
+        <HomeProposalDialog proposalId={detail.id} opener={detailOpener} resolved={detailResolved} onClose={closeDetail}>
             <p><strong>{proposalSentence(detail)}</strong></p>
             <p className="home-approval-meta">{plainProposalSummary(detail.summary)}</p>
             <p className="home-approval-meta">{proposalMetadata(detail, ago(detail.createdAt))}</p>
@@ -209,10 +326,9 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
             {errors[detail.id] && <p className="home-approval-error" role="alert">{errors[detail.id]}</p>}
             <div className="home-detail-actions">
               {actions(detail, true)}
-              <button type="button" className="home-btn home-secondary" onClick={closeDetail}>Close</button>
+              <button type="button" className="home-btn home-secondary home-detail-close" onClick={closeDetail}>Close</button>
             </div>
-          </div>
-        </Dialog>
+        </HomeProposalDialog>
       )}
     </>
   )

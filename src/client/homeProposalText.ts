@@ -29,6 +29,44 @@ export function proposalDate(value: unknown): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
+function proposalSchedule(beforeValue: unknown, afterValue: unknown): string {
+  const before = proposalDate(beforeValue)
+  const after = proposalDate(afterValue)
+  const start = parseDisplayDate(beforeValue)
+  const end = parseDisplayDate(afterValue)
+  if (
+    start && end &&
+    start.getFullYear() === end.getFullYear() &&
+    start.getMonth() === end.getMonth() &&
+    start.getDate() === end.getDate()
+  ) {
+    const dateOnly = /^\d{4}-\d{2}-\d{2}$/
+    const startDateOnly = typeof beforeValue === 'string' && dateOnly.test(beforeValue)
+    const endDateOnly = typeof afterValue === 'string' && dateOnly.test(afterValue)
+    const day = start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    if (startDateOnly && endDateOnly) return day
+
+    const options: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' }
+    let from = start.toLocaleTimeString(undefined, options)
+    let to = end.toLocaleTimeString(undefined, options)
+    if (!startDateOnly && !endDateOnly && from === to && start.getTime() !== end.getTime()) {
+      options.second = '2-digit'
+      from = start.toLocaleTimeString(undefined, options)
+      to = end.toLocaleTimeString(undefined, options)
+      if (from === to) {
+        // During the daylight-saving fallback, different instants can share the same clock time.
+        options.timeZoneName = 'short'
+        from = start.toLocaleTimeString(undefined, options)
+        to = end.toLocaleTimeString(undefined, options)
+      }
+    }
+    if (startDateOnly) return day + ' → ' + day + ', ' + to
+    if (endDateOnly) return day + ', ' + from + ' → ' + day
+    return day + ', ' + from + ' → ' + to
+  }
+  return before || after ? (before || 'No date') + ' → ' + (after || 'No date') : ''
+}
+
 export function plainProposalSummary(value: string): string {
   return value
     .replace(/\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?\b/g, (match) => {
@@ -100,9 +138,7 @@ export function proposalMetadata(p: AgentProposal, time: string): string {
     const field = p.before && !('dueAt' in p.before) && ('startAt' in p.before) || (p.after && !('dueAt' in p.after) && 'startAt' in p.after)
       ? 'startAt'
       : 'dueAt'
-    const before = proposalDate(p.before?.[field])
-    const after = proposalDate(p.after?.[field])
-    if (before || after) detail = (before || 'No date') + ' → ' + (after || 'No date')
+    detail = proposalSchedule(p.before?.[field], p.after?.[field])
   } else if (p.operation === 'delete_card') {
     detail = 'Delete card'
   } else if (p.operation === 'delete_list') {

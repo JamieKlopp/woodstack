@@ -1,4 +1,5 @@
 import { themeTileBar } from '../shared/branding'
+import { ACCENT_THEME_KEYS } from '../shared/accents'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { BOARD_COLOR_KEYS, BOARD_COLORS, BOARD_THEMES, boardHex } from '../shared/palette'
@@ -150,7 +151,7 @@ function SimpleHome() {
       <HomeApprovals onChanged={onApprovalChanged} />
 
       <section className="home-section" aria-labelledby="home-boards-title">
-        <h2 id="home-boards-title" className="section-title">
+        <h2 id="home-boards-title" className="section-title" tabIndex={-1}>
           Boards {!loading && <span className="home-section-count">{programs.length}</span>}
         </h2>
         {loading && boards.length === 0 ? (
@@ -300,6 +301,8 @@ function Tile({ board, members, simple = false }: { board: BoardSummary; members
         style={
           themeTileBar(board.theme)
             ? { background: themeTileBar(board.theme)! }
+            : simple && board.theme && (ACCENT_THEME_KEYS as string[]).includes(board.theme)
+            ? { background: BOARD_THEMES[board.theme].preview.accent }
             : board.theme && board.theme !== 'default' && tilePreview(board.theme, customThemes, board.thumbnailThemeTokens, board.backgroundThemeTokens)
             ? {
                 background: `linear-gradient(90deg, ${tilePreview(board.theme, customThemes, board.thumbnailThemeTokens, board.backgroundThemeTokens)!.bg} 0 40%, ${tilePreview(board.theme, customThemes, board.thumbnailThemeTokens, board.backgroundThemeTokens)!.list} 40% 70%, ${tilePreview(board.theme, customThemes, board.thumbnailThemeTokens, board.backgroundThemeTokens)!.accent} 70% 100%)`,
