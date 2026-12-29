@@ -1,3 +1,4 @@
+import { requireAssignableMember } from './assignments'
 import { evaluateBoardRules, evaluateDependencyUnblockedRules } from './rules'
 import { dispatchBoardWebhookEvent } from './webhooks'
 import type { Ctx } from '../context'
@@ -621,6 +622,14 @@ function dropMembersWithoutAccess(ctx: Ctx, cardId: string, board: BoardRow) {
       ctx.db.run('DELETE FROM card_members WHERE card_id = ? AND member_id = ?', [cardId, r.member_id])
     }
   }
+  const items = ctx.db.all<{ id: string; assignee_id: string }>(
+    'SELECT ci.id, ci.assignee_id FROM check_items ci JOIN checklists cl ON cl.id = ci.checklist_id WHERE cl.card_id = ? AND ci.assignee_id IS NOT NULL',
+    [cardId],
+  )
+  for (const item of items) {
+    const m = getMember(ctx, item.assignee_id)
+    if (!m || !accessFor(ctx, m, board).canView) ctx.db.run('UPDATE check_items SET assignee_id = NULL WHERE id = ?', [item.id])
+  }
 }
 
 export interface CopyCardInput {
@@ -815,20 +824,7 @@ export async function deleteCard(ctx: Ctx, actor: Actor, cardId: string): Promis
 }
 
 function addMemberInTx(ctx: Ctx, actor: Actor, card: CardRow, access: BoardAccess, memberId: string): boolean {
-  const m = getMember(ctx, memberId)
-  if (!m || m.deactivated_at) throw badRequest('Unknown or deactivated member')
-  const onBoard = ctx.db.get('SELECT 1 AS x FROM board_members WHERE board_id = ? AND member_id = ?', [card.board_id, memberId])
-  if (!onBoard) {
-    if (access.board.visibility === 'private' && m.role !== 'admin') {
-      throw badRequest(`${m.display_name} is not a member of this private board. Add them to the board first.`)
-    }
-    ctx.db.run('INSERT OR IGNORE INTO board_members (board_id, member_id, role, added_at) VALUES (?, ?, ?, ?)', [
-      card.board_id,
-      memberId,
-      'member',
-      ctx.now().toISOString(),
-    ])
-  }
+  const m = requireAssignableMember(ctx, card.board_id, memberId)
   const r = ctx.db.run('INSERT OR IGNORE INTO card_members (card_id, member_id, added_at) VALUES (?, ?, ?)', [
     card.id,
     memberId,

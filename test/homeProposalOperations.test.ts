@@ -329,6 +329,13 @@ describe('Home proposal operations in Chromium', () => {
       deletion.before = { cardTitle: 'Delete candidate', listId: 'ls_internal123', listTitle: 'Requirements' }
       deletion.after = { cardTitle: 'Delete candidate', deleted: true }
 
+      const session = (await api(t.app, cookie, '/api/session')).data
+      const namedAssignment = fixtures.find((p) => p.operation === 'agent_change' && p.payload.kind === 'add_card_member')!
+      namedAssignment.cardTitle = 'Assignment card'
+      namedAssignment.payload = { kind: 'add_card_member', memberId: session.me.id }
+      const namedCreation = fixtures.find((p) => p.operation === 'create_card')!
+      namedCreation.payload = { input: { title: 'New assigned card', memberIds: [session.me.id] } }
+
       await page.route('**/api/proposals?status=pending**', (route) => route.fulfill({ json: { proposals: fixtures, pendingCount: fixtures.length } }))
       await page.goto(base + '/?view=boards', { waitUntil: 'networkidle' })
       await page.locator('.home-approvals-toggle').click()
@@ -345,8 +352,10 @@ describe('Home proposal operations in Chromium', () => {
         const index = fixtures.indexOf(fixture)
         const inline = index < all.length ? all[index].expected[1] : false
         expect(row.buttons, fixture.operation + ':' + String(fixture.payload.kind ?? '')).toEqual(inline ? ['Approve', 'Reject'] : ['Review'])
-        expect(row.sentence).toBe(proposalSentence(fixture))
+        expect(row.sentence).toBe(proposalSentence(fixture, session.members))
       }
+      expect(rows.find((r) => r.id === namedAssignment.id)!.sentence).toBe('Atlas Agent wants to assign Review Admin to “Assignment card”')
+      expect(rows.find((r) => r.id === namedCreation.id)!.sentence).toContain('assigned to Review Admin')
 
       const dialog = page.getByRole('dialog', { name: 'Review proposed change' })
       await page.locator('[data-proposal-id="' + webhook.id + '"]').getByRole('button', { name: 'Review' }).click()

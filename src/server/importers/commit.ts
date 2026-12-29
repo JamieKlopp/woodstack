@@ -1,3 +1,4 @@
+import { canAssignMember } from '../services/assignments'
 import { assertTokenWorkspaceWideAllowed } from '../services/tokenScope'
 import path from 'node:path'
 import type { Ctx } from '../context'
@@ -330,17 +331,14 @@ export function commitBundleSync(
         startedAt,
       ])
 
-      for (const m of bundle.members) {
-        const resolved = memberMap.get(m.sourceId)
-        if (resolved) {
-          const role = m.isBoardAdmin ? 'admin' : 'member'
-          ctx.db.run('INSERT OR IGNORE INTO board_members (board_id, member_id, role, added_at) VALUES (?, ?, ?, ?)', [
-            id,
-            resolved,
-            role,
-            startedAt,
-          ])
-        }
+      // Importing people or their assignments never grants access to the new board.
+      let skippedAssignments = 0
+      const importAssignee = (sourceId: string): string | null => {
+        const mapped = memberMap.get(sourceId)
+        if (!mapped) return null
+        if (canAssignMember(ctx, id, mapped)) return mapped
+        skippedAssignments++
+        return null
       }
 
       const listMap = new Map<string, string>()
@@ -431,7 +429,7 @@ export function commitBundleSync(
         counts.cards++
 
         for (const mid of c.memberSourceIds) {
-          const mapped = memberMap.get(mid)
+          const mapped = importAssignee(mid)
           if (mapped) ctx.db.run('INSERT OR IGNORE INTO card_members (card_id, member_id, added_at) VALUES (?, ?, ?)', [cardId, mapped, created])
         }
         for (const lid of c.labelSourceIds) {
@@ -522,7 +520,7 @@ export function commitBundleSync(
         ])
         counts.checklists++
         for (const item of cl.items) {
-          const assigneeId = item.assigneeSourceId ? memberMap.get(item.assigneeSourceId) ?? null : null
+          const assigneeId = item.assigneeSourceId ? importAssignee(item.assigneeSourceId) : null
           ctx.db.run(
             'INSERT INTO check_items (id, checklist_id, text, checked, position, source_id, created_at, assignee_id, due_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [newId('ci'), checklistId, item.name, item.checked ? 1 : 0, item.pos, item.sourceId, startedAt, assigneeId, item.due ?? null],
@@ -553,6 +551,12 @@ export function commitBundleSync(
         }
       }
 
+      if (skippedAssignments > 0) {
+        warnings.push(
+          'Skipped ' + skippedAssignments + ' assignment' + (skippedAssignments === 1 ? '' : 's') + ' on "' + title +
+          '" because the assigned people do not have access to this board. Add them to the board first, then assign them to cards.',
+        )
+      }
       logActivity(ctx, {
         boardId: id,
         memberId: actor.member.id,

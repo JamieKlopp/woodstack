@@ -1,3 +1,4 @@
+import { canKeepAssignment } from './assignments'
 import type { Ctx } from '../context'
 import type { BoardJiraSettings, BoardSnapshot, BoardSummary, CardSummary, List, Role, Visibility } from '../../shared/types'
 import { themeFallbackCanvas } from '../../shared/branding'
@@ -399,6 +400,26 @@ export function updateBoard(ctx: Ctx, actor: Actor, boardId: string, patch: Upda
        WHERE id = ?`,
       [next.title, next.description, next.visibility, next.color, next.miro_url, next.is_template, next.default_view ?? null, next.view_preset ?? null, at, boardId],
     )
+    if (changes.visibility && next.visibility === 'private') {
+      const assigned = ctx.db.all<{ card_id: string; member_id: string }>(
+        'SELECT cm.card_id, cm.member_id FROM card_members cm JOIN cards c ON c.id = cm.card_id WHERE c.board_id = ?',
+        [boardId],
+      )
+      for (const row of assigned) {
+        if (!canKeepAssignment(ctx, boardId, row.member_id)) {
+          ctx.db.run('DELETE FROM card_members WHERE card_id = ? AND member_id = ?', [row.card_id, row.member_id])
+        }
+      }
+      const items = ctx.db.all<{ id: string; assignee_id: string }>(
+        'SELECT ci.id, ci.assignee_id FROM check_items ci JOIN checklists cl ON cl.id = ci.checklist_id JOIN cards c ON c.id = cl.card_id WHERE c.board_id = ? AND ci.assignee_id IS NOT NULL',
+        [boardId],
+      )
+      for (const item of items) {
+        if (!canKeepAssignment(ctx, boardId, item.assignee_id)) {
+          ctx.db.run('UPDATE check_items SET assignee_id = NULL WHERE id = ?', [item.id])
+        }
+      }
+    }
     if (Object.keys(changes).length) {
       logActivity(ctx, { boardId, memberId: actor.member.id, type: 'board_updated', data: changes })
     }
@@ -640,6 +661,19 @@ export function copyBoard(ctx: Ctx, actor: Actor, sourceId: string, opts: CopyBo
     const allowed = new Set(
       ctx.db.all<{ member_id: string }>('SELECT member_id FROM board_members WHERE board_id = ?', [b.id]).map((r) => r.member_id),
     )
+    if (opts.keepMembers) {
+      const assigned = ctx.db.all<{ member_id: string }>(
+        `SELECT cm.member_id FROM card_members cm JOIN cards c ON c.id = cm.card_id WHERE c.board_id = ?
+         UNION
+         SELECT ci.assignee_id AS member_id FROM check_items ci
+           JOIN checklists cl ON cl.id = ci.checklist_id JOIN cards c ON c.id = cl.card_id
+          WHERE c.board_id = ? AND ci.assignee_id IS NOT NULL`,
+        [src.id, src.id],
+      )
+      for (const person of assigned) {
+        if (canKeepAssignment(ctx, b.id, person.member_id)) allowed.add(person.member_id)
+      }
+    }
     const labelMap = new Map<string, string>()
     for (const l of ctx.db.all<{ id: string; name: string; color: string }>(
       'SELECT id, name, color FROM labels WHERE board_id = ? ORDER BY created_at',
@@ -760,7 +794,7 @@ export function copyCardRows(ctx: Ctx, actor: Actor, c: CardRow, o: CopyCardRows
   )
   if (o.allowedMembers) {
     for (const m of ctx.db.all<{ member_id: string }>('SELECT member_id FROM card_members WHERE card_id = ?', [c.id])) {
-      if (o.allowedMembers.has(m.member_id) || o.allowedMembers.has('*')) {
+      if (o.allowedMembers.has(m.member_id) && canKeepAssignment(ctx, o.boardId, m.member_id)) {
         ctx.db.run('INSERT OR IGNORE INTO card_members (card_id, member_id, added_at) VALUES (?, ?, ?)', [id, m.member_id, o.at])
       }
     }
@@ -782,7 +816,7 @@ export function copyCardRows(ctx: Ctx, actor: Actor, c: CardRow, o: CopyCardRows
         o.at,
       ])
       for (const it of ctx.db.all<CheckItemRow>('SELECT * FROM check_items WHERE checklist_id = ? ORDER BY position', [cl.id])) {
-        const assignee = it.assignee_id && o.allowedMembers?.has(it.assignee_id) ? it.assignee_id : null
+        const assignee = it.assignee_id && o.allowedMembers?.has(it.assignee_id) && canKeepAssignment(ctx, o.boardId, it.assignee_id) ? it.assignee_id : null
         ctx.db.run(
           `INSERT INTO check_items (id, checklist_id, text, checked, position, checked_at, checked_by, assignee_id, start_at, due_at, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

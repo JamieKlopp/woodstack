@@ -98,6 +98,8 @@ Woodstack is designed for strong enterprise security in both self-hosted and iso
 - **Scoped, expiring API & MCP tokens:** Connectors authenticate with revocable, least-privilege tokens (`read` / `write` scopes and optional expiration) that cannot modify passwords, sessions, or admin AI settings.
 - **Auditability & hardened endpoints:** Activity feeds record workspace changes (with tamper-evident immutable audit logging on the enterprise roadmap), and internal webhook callbacks accept only direct loopback requests with HMAC-SHA256 signatures.
 
+Card assignments never grant or raise board access. See [card assignments and board access](docs/CARD-ASSIGNMENTS.md) for details and for reviewing memberships created by earlier versions.
+
 See [SECURITY.md](SECURITY.md) for deployment hardening and vulnerability reporting.
 
 ## Instance branding and theme packs

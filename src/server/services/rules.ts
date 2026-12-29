@@ -1,3 +1,4 @@
+import { canAssignMember } from './assignments'
 import type { Ctx } from '../context'
 import { rejectCredentialFields } from '../db/proposalSecrets'
 import type {
@@ -540,7 +541,7 @@ export function evaluateBoardRules(
                AND (lower(username) = lower(?) OR lower(display_name) = lower(?))`,
               [ctx.workspaceId, who, who],
             )
-            if (member) {
+            if (member && canAssignMember(ctx, boardId, member.id)) {
               ctx.db.run('INSERT OR IGNORE INTO card_members (card_id, member_id, added_at) VALUES (?, ?, ?)', [cardId, member.id, now])
               didRun = true
             }

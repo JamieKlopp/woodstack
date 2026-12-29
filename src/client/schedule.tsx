@@ -305,8 +305,9 @@ export function ScheduleView({
 
   const boardMembers = useMemo(() => {
     const allowed = new Set(snapshot.members.map((m) => m.memberId))
-    return members.filter((m) => !m.deactivated && (allowed.size === 0 || allowed.has(m.id)))
-  }, [members, snapshot.members])
+    const workspaceVisible = snapshot.board.visibility === 'workspace'
+    return members.filter((m) => !m.deactivated && (workspaceVisible || m.role === 'admin' || allowed.size === 0 || allowed.has(m.id)))
+  }, [members, snapshot.members, snapshot.board.visibility])
 
   if (mode === 'timeline') {
     return (

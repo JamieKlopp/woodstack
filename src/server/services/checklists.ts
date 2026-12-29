@@ -1,3 +1,4 @@
+import { canKeepAssignment } from './assignments'
 import type { Ctx } from '../context'
 import type { CheckItem, Checklist } from '../../shared/types'
 import { newId } from '../util/ids'
@@ -214,6 +215,10 @@ function itemSnapshot(i: CheckItemRow): CheckItemSnapshot {
 }
 
 function insertItemSnapshot(ctx: Ctx, checklistId: string, s: CheckItemSnapshot) {
+  const checklistBoard = ctx.db.get<{ board_id: string }>(
+    'SELECT c.board_id FROM checklists cl JOIN cards c ON c.id = cl.card_id WHERE cl.id = ?',
+    [checklistId],
+  )
   ctx.db.run(
     `INSERT INTO check_items (id, checklist_id, text, checked, position, checked_at, checked_by, source_id, created_at, assignee_id, start_at, due_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -227,7 +232,7 @@ function insertItemSnapshot(ctx: Ctx, checklistId: string, s: CheckItemSnapshot)
       memberExists(ctx, s.checkedBy) ? s.checkedBy : null,
       s.sourceId,
       s.createdAt,
-      memberExists(ctx, s.assigneeId) ? s.assigneeId : null,
+      s.assigneeId && checklistBoard && canKeepAssignment(ctx, checklistBoard.board_id, s.assigneeId) ? s.assigneeId : null,
       s.startAt,
       s.dueAt,
     ],

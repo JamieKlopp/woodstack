@@ -1,3 +1,4 @@
+import { requireAssignableMember } from './assignments'
 import type { Ctx } from '../context'
 import type { CardDependency, CardSummary, DependencyType } from '../../shared/types'
 import { addDays, localDay } from '../../shared/schedule'
@@ -322,13 +323,8 @@ export function createTimelineTask(
 
     if (input.memberIds?.length) {
       for (const mid of input.memberIds) {
-        const m = ctx.db.get<{ id: string }>('SELECT id FROM members WHERE id = ? AND workspace_id = ?', [
-          mid,
-          access.board.workspace_id,
-        ])
-        if (m) {
-          ctx.db.run('INSERT OR IGNORE INTO card_members (card_id, member_id, added_at) VALUES (?, ?, ?)', [id, mid, at])
-        }
+        requireAssignableMember(ctx, access.board.id, mid)
+        ctx.db.run('INSERT OR IGNORE INTO card_members (card_id, member_id, added_at) VALUES (?, ?, ?)', [id, mid, at])
       }
     }
 

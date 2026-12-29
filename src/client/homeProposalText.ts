@@ -138,7 +138,24 @@ const named = (noun: string, ...names: unknown[]) => {
 }
 const plural = (n: number | null, noun: string) => n === null ? noun + 's' : String(n) + ' ' + noun + (n === 1 ? '' : 's')
 
-function genericAction(p: AgentProposal): string | null {
+type NameResolver = (id: unknown) => string
+
+function nameResolver(members?: Member[]): NameResolver | undefined {
+  if (!members) return undefined
+  return (id: unknown) => {
+    const member = typeof id === 'string' ? members.find((m) => m.id === id) : undefined
+    if (!member || !member.displayName.trim()) return 'an unknown member'
+    const duplicate = members.some((m) => m.id !== member.id && m.displayName.trim() === member.displayName.trim())
+    return member.displayName.trim() + (duplicate && member.username ? ' (@' + member.username + ')' : '')
+  }
+}
+
+function assignedSuffix(ids: unknown, resolve?: NameResolver): string {
+  if (!resolve || !Array.isArray(ids) || ids.length === 0) return ''
+  return ', assigned to ' + [...new Set(ids)].map(resolve).join(', ')
+}
+
+function genericAction(p: AgentProposal, resolve?: NameResolver): string | null {
   const b = obj(p.before), a = obj(p.after), payload = obj(p.payload)
   const input = obj(payload.input ?? payload.patch)
   const card = str(p.cardTitle, b.cardTitle, a.cardTitle)
@@ -148,9 +165,14 @@ function genericAction(p: AgentProposal): string | null {
   const n = (noun: string) => named(noun, b.name, b.title, b.checklist, b.text, a.name, a.title, a.checklist, a.text, input.name, input.title, input.text)
   const created = (noun: string) => named(noun, a.name, a.title, a.checklist, a.text, input.name, input.title, input.text, payload.name, payload.text)
   const kind = typeof payload.kind === 'string' ? payload.kind : ''
+  const checklistInput = obj(payload.input ?? payload)
+  const checklistSuffix = () => {
+    if (!resolve || !Object.prototype.hasOwnProperty.call(checklistInput, 'assigneeId')) return ''
+    return checklistInput.assigneeId ? ', assigned to ' + resolve(checklistInput.assigneeId) : ', removing the assignee'
+  }
   const actions: Record<string, () => string> = {
-    add_card_member: () => 'assign a member' + toCard,
-    remove_card_member: () => 'remove an assignee' + fromCard,
+    add_card_member: () => 'assign ' + (resolve ? resolve(payload.memberId) : 'a member') + toCard,
+    remove_card_member: () => 'remove ' + (resolve ? resolve(payload.memberId) : 'an assignee') + fromCard,
     set_card_label: () => (payload.on === false ? 'remove a label' + fromCard : 'add a label' + toCard),
     create_checklist: () => 'add ' + created('a checklist') + toCard,
     update_checklist: () => 'update ' + n('the checklist') + (card ? onCard : ''),
@@ -159,7 +181,7 @@ function genericAction(p: AgentProposal): string | null {
     restore_check_item: () => 'restore a checklist item' + onCard,
     add_checklist_item_new: () => 'add ' + created('a checklist item') + toCard,
     create_check_item: () => 'add ' + created('a checklist item') + toCard,
-    update_check_item: () => 'update ' + n('the checklist item') + (card ? onCard : ''),
+    update_check_item: () => 'update ' + n('the checklist item') + (card ? onCard : '') + checklistSuffix(),
     delete_check_item: () => 'delete ' + n('the checklist item') + (card ? onCard : ''),
     create_list: () => 'create ' + created('a list'),
     update_list: () => 'update ' + n('the list'),
@@ -176,7 +198,7 @@ function genericAction(p: AgentProposal): string | null {
     create_baseline: () => 'create ' + created('a baseline'),
     delete_baseline: () => 'delete a baseline',
     create_board: () => 'create ' + created('a board'),
-    create_timeline_task: () => 'create ' + created('a timeline task'),
+    create_timeline_task: () => 'create ' + created('a timeline task') + assignedSuffix(input.memberIds, resolve),
     remove_board_member: () => 'remove a member from ' + named('the board', p.boardTitle),
     save_card_template: () => 'save ' + (card ? '“' + plainProposalSummary(card) + '”' : 'a card') + ' as a template',
     update_board: () => 'update settings for ' + named('the board', b.title, p.boardTitle),
@@ -198,7 +220,8 @@ function genericAction(p: AgentProposal): string | null {
   return Object.prototype.hasOwnProperty.call(actions, kind) ? actions[kind]() : null
 }
 
-export function proposalAction(p: AgentProposal): string | null {
+export function proposalAction(p: AgentProposal, members?: Member[]): string | null {
+  const resolve = nameResolver(members)
   const b = obj(p.before), a = obj(p.after), payload = obj(p.payload)
   const safe = { ...p, before: b, after: a, payload, summary: p.summary || '' } as AgentProposal
   const card = str(p.cardTitle, b.cardTitle, a.cardTitle, b.title)
@@ -276,7 +299,7 @@ export function proposalAction(p: AgentProposal): string | null {
     case 'bulk_update':
       return 'update ' + plural(countCards(safe), 'card')
     case 'create_card':
-      return 'create ' + named('a card', a.title, obj(payload.input).title) + (a.listTitle ? ' in ' + quote(String(a.listTitle)) : '')
+      return 'create ' + named('a card', a.title, obj(payload.input).title) + (a.listTitle ? ' in ' + quote(String(a.listTitle)) : '') + assignedSuffix(obj(payload.input).memberIds, resolve)
     case 'copy_card':
       return 'copy ' + cardText + targetText
     case 'bulk_move_cards':
@@ -284,7 +307,7 @@ export function proposalAction(p: AgentProposal): string | null {
     case 'bulk_copy_cards':
       return 'copy ' + plural(countCards(safe), 'card') + targetText
     case 'agent_change':
-      return genericAction(p)
+      return genericAction(p, resolve)
     default:
       return null
   }
@@ -300,9 +323,9 @@ function payloadDateChange(p: AgentProposal, field: 'startAt' | 'dueAt'): boolea
   return false
 }
 
-export function proposalSentence(p: AgentProposal): string {
+export function proposalSentence(p: AgentProposal, members?: Member[]): string {
   const agent = p.agentName || 'An agent'
-  const action = proposalAction(p)
+  const action = proposalAction(p, members)
   return action ? agent + ' wants to ' + action : agent + ' wants to perform an unrecognized action'
 }
 

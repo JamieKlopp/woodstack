@@ -1,3 +1,4 @@
+import { canAssignMember } from './assignments'
 import { enforceGate, maybeGateAgentWrite } from './approvals'
 import type { Ctx } from '../context'
 import type { CardSummary, CardTemplateSummary } from '../../shared/types'
@@ -114,8 +115,7 @@ export function createCardFromTemplate(
     }
   }
   for (const memberId of payload.memberIds ?? []) {
-    const onBoard = ctx.db.get('SELECT 1 AS x FROM board_members WHERE board_id = ? AND member_id = ?', [full.board_id, memberId])
-    if (onBoard) addCardMember(ctx, actor, card.id, memberId)
+    if (canAssignMember(ctx, full.board_id, memberId)) addCardMember(ctx, actor, card.id, memberId)
   }
   for (const list of payload.checklists ?? []) {
     const checklist = createChecklist(ctx, actor, card.id, { title: list.title })

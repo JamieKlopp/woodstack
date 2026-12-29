@@ -161,8 +161,9 @@ describe('board export import', () => {
         ['Closed-door clearance', true],
         ['Spring size', false],
       ])
-      const rileyMember = snap.data.members.find((m: { role: string }) => m.role === 'member')
-      expect(card.memberIds).toContain(rileyMember.memberId)
+      const rileyMember = t.ctx.db.get<{ id: string }>("SELECT id FROM members WHERE username = 'riley'")!
+      expect(card.memberIds).toContain(rileyMember.id)
+      expect(snap.data.members.some((m: { memberId: string }) => m.memberId === rileyMember.id)).toBe(false)
 
       const archived = await api(t.app, cookie, `/api/boards/${imported.data.boardId}/archive-items`)
       expect(archived.data.cards.map((row: { card: { title: string } }) => row.card.title)).toContain('Parked idea')

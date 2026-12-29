@@ -392,7 +392,7 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
               </svg>
               <span id="home-approvals-title" className="home-approvals-label">Needs your approval</span>
               <span className="home-approval-count">{count}</span>
-              <span className="home-approvals-preview">{proposalSentence(decidable.find((p) => !removing[p.id]) ?? decidable[0])}</span>
+              <span className="home-approvals-preview">{proposalSentence(decidable.find((p) => !removing[p.id]) ?? decidable[0], session?.members ?? [])}</span>
               <span className="home-approvals-action">
                 <span className="home-approvals-action-text">{open ? 'Hide' : 'Show'}</span>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
@@ -413,7 +413,7 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
                         <span className="home-agent-ai">AI</span>
                       </span>
                       <button type="button" className="home-approval-text" onClick={(event) => openDetail(p, event.currentTarget)}>
-                        <span className="home-approval-sentence">{proposalSentence(p)}</span>
+                        <span className="home-approval-sentence">{proposalSentence(p, session?.members ?? [])}</span>
                         <span className="home-approval-meta">{proposalMetadata(p, ago(p.createdAt))}</span>
                         {errors[p.id] && <span className="home-approval-error" role="alert">{errors[p.id]}</span>}
                       </button>
@@ -434,7 +434,7 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
       )}
       {detail && (
         <HomeProposalDialog proposalId={detail.id} opener={detailOpener} resolved={detailResolved} onClose={closeDetail}>
-            <p><strong>{proposalSentence(detail)}</strong></p>
+            <p><strong>{proposalSentence(detail, session?.members ?? [])}</strong></p>
             <p className="home-approval-meta">{reviewSummary(detail.summary || '')}</p>
             <p className="home-approval-meta">{proposalMetadata(detail, ago(detail.createdAt))}</p>
             <HomeReviewDetails proposal={detail} members={session?.members ?? []} />

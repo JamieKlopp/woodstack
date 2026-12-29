@@ -257,7 +257,7 @@ export const MCP_TOOLS: McpToolDef[] = [
         progress: int('Optional percent complete, 0 to 100.'),
         isMilestone: bool('Mark the card as a milestone.'),
         labels: { type: 'array', items: { type: 'string' }, description: 'Label ids or label names on the board.' },
-        assignees: { type: 'array', items: { type: 'string' }, description: 'Member ids to assign.' },
+        assignees: { type: 'array', items: { type: 'string' }, description: 'Member ids to assign. Each person must already have access to the board; assigning does not change board access.' },
         index: int('Optional zero-based position in the list.'),
       },
       ['listId', 'title'],
@@ -796,7 +796,7 @@ export const MCP_TOOLS: McpToolDef[] = [
   {
     name: 'assign_agent_to_card',
     title: 'Assign member or AI agent to card',
-    description: 'Assign an AI agent member (or human member) to a card with proper actor attribution.',
+    description: 'Assign an AI agent member (or human member) who already has access to the board. Assigning never grants or changes board access.',
     scope: 'write',
     inputSchema: schema(
       {
