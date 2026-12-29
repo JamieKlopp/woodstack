@@ -39,6 +39,7 @@ if (kit) {
   copy(path.join(kit, 'svg', 'favicon.svg'), path.join(pub, 'favicon.svg'))
   for (const f of ['favicon.ico', 'favicon-32x32.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png']) copy(path.join(icons, f), path.join(pub, f))
   copy(path.join(icons, 'icon-512-maskable.png'), path.join(pub, 'icons', 'icon-maskable-512.png'))
+  // Supply the same Open Graph image used by the Woodstack website.
   copy(path.join(icons, 'social', 'og-image.png'), path.join(pub, 'icons', 'og-image.png'))
   const tokens = path.join(kit, 'tokens')
   if (fs.existsSync(tokens)) for (const f of fs.readdirSync(tokens)) copy(path.join(tokens, f), path.join(root, 'brand', 'tokens', f))

@@ -79,7 +79,7 @@ production-kit/
 │   │   ├── splash.png             # 2732x2732 light splash (#FAFAFA)
 │   │   └── splash-dark.png        # 2732x2732 dark splash (#111318)
 │   └── social/
-│       └── og-image.png           # 1200x630 Open Graph preview card
+│       └── og-image.png           # 1200x630 Open Graph preview card shared by the app and website
 ├── tokens/
 │   ├── tokens.css                 # CSS custom properties (light & dark themes)
 │   ├── tailwind.theme.css         # Tailwind CSS v4 @theme tokens
@@ -113,6 +113,10 @@ The app's runtime theme uses the matching `--wp-*` custom properties in `src/cli
 - **Monospace (IDs, dates, Gantt ticks, code):** `JetBrains Mono` (400, 500, 600)
 
 All fonts are self-hosted from `src/client/fonts/`. No CDN.
+
+## Open Graph image
+
+`src/client/public/icons/og-image.png` is the 1200×630 image shared by the Woodstack app and website ("Conduct your agent orchestra."). When importing a brand kit with `npm run mobile:brand -- /path/to/brand-kit`, make sure its `icons/social/og-image.png` contains this same image, because the import copies it over the app's version. If the app and website image changes, update the checksum in `test/lockupSpacing.test.ts`.
 
 ## HTML `<head>` Favicon & Manifest Snippet
 

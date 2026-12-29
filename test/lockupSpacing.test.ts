@@ -39,6 +39,11 @@ describe('Brand kit lockup assets', () => {
     const png = fs.readFileSync(path.join(root, 'src/client/public/icons/og-image.png'))
     expect(png.readUInt32BE(16)).toBe(1200)
     expect(png.readUInt32BE(20)).toBe(630)
+    // The app and website share this approved 1200x630 Open Graph image.
+    expect(createHash('sha256').update(png).digest('hex')).toBe('e4f4a4d459f75f182f38d7cd23d137ffa058b52d66d5510180bbe1a51e4b0cae')
+    if (fs.existsSync(path.join(publicDir, 'index.html'))) {
+      expect(fs.readFileSync(path.join(publicDir, 'icons/og-image.png')).equals(png)).toBe(true)
+    }
   })
 })
 
