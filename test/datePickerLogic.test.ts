@@ -1,3 +1,6 @@
+import { execFileSync } from 'node:child_process'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
   addDays,
@@ -116,5 +119,53 @@ describe('date picker logic', () => {
     const text = formatFieldValue(due, new Date(2026, 11, 29))
     expect(text).toContain('Dec')
     expect(text).toContain('31')
+  })
+})
+
+describe('date picker logic across time zones', () => {
+  function run(tz: string) {
+    const url = pathToFileURL(path.resolve('src/client/datePickerLogic.ts')).href
+    const script = `
+      import * as d from ${JSON.stringify(url)};
+      const c = (hour, minute = 0, second = 0) => ({ hour, minute, second, ms: 0 });
+      const iso = (r) => r.ok ? r.iso : r.reason;
+      console.log(JSON.stringify({
+        stored: d.readStored('2026-12-31T20:15:07.000Z'),
+        bare: d.readStored('2026-12-31').day,
+        skipped: iso(d.buildLocal('2026-03-08', c(2, 30))),
+        repeated: iso(d.buildLocal('2026-11-01', c(1, 30))),
+        halfSkipped: iso(d.buildLocal('2026-10-04', c(2, 15))),
+        day: d.addDays('2026-03-08', 1),
+        diff: d.dayDiff('2026-10-31', '2026-11-02'),
+        preserved: iso(d.buildLocal('2026-03-09', c(17, 5, 12))),
+      }));
+    `
+    const out = execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', script], {
+      env: { ...process.env, TZ: tz },
+      encoding: 'utf8',
+    })
+    return JSON.parse(out)
+  }
+
+  it.each([
+    ['America/Los_Angeles', '2026-12-31', '2027'],
+    ['Asia/Tokyo', '2027-01-01', '2027'],
+    ['Europe/Berlin', '2026-12-31', '2027'],
+  ])('displays and builds dates in %s', (tz, expectedDay) => {
+    const result = run(tz)
+    expect(result.stored.day).toBe(expectedDay)
+    expect(result.stored.clock.second).toBe(7)
+    expect(result.bare).toBe('2026-12-31')
+    expect(result.day).toBe('2026-03-09')
+    expect(result.diff).toBe(2)
+  })
+
+  it('rejects skipped DST times and chooses the earlier repeated time', () => {
+    const la = run('America/Los_Angeles')
+    expect(la.skipped).toBe('nonexistent')
+    expect(la.repeated).toBe('2026-11-01T08:30:00.000Z')
+    expect(la.preserved).toBe('2026-03-10T00:05:12.000Z')
+    const tokyo = run('Asia/Tokyo')
+    expect(tokyo.skipped).toBe('2026-03-07T17:30:00.000Z')
   })
 })

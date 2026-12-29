@@ -13,7 +13,7 @@ import { boardPath, go } from './route'
 import { EMPTY_ACTIVE_WORK, EMPTY_MEMBERS, memberName, useStore } from './store'
 import { AgentBadge, Avatar, memberById, MentionField, messageOf } from './ui'
 import { AttachmentViewer, attachmentForHref } from './attachmentViewer'
-import { DatePickerField, reloadCardDates, type DatePatch } from './datePicker'
+import { DatePickerField } from './datePicker'
 import { toggleCheckItem } from './checkToggle'
 
 export function CardSheet({ cardId, boardId, onClose }: { cardId: string; boardId: string; onClose: () => void }) {
@@ -48,6 +48,7 @@ export function CardSheet({ cardId, boardId, onClose }: { cardId: string; boardI
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || (event.target as HTMLElement | null)?.closest('.mention-pop')) return
+      if (document.querySelector('.date-picker')) return
       if (viewerRef.current) {
         setViewerId(null)
         return
@@ -558,11 +559,7 @@ function Detail({
               isMilestone={card.isMilestone}
               cardTitle={card.title}
               canEdit={canEdit}
-              save={async (body: DatePatch) => {
-                await api(`api/cards/${card.id}`, { method: 'PATCH', body: JSON.stringify(body) })
-                await onRefresh()
-              }}
-              reload={() => reloadCardDates(card.id)}
+              target={{ kind: 'card', id: card.id, boardId: card.board.id }}
             />
             {card.dueAt && (
               <label className="check">
@@ -582,11 +579,7 @@ function Detail({
               isMilestone={card.isMilestone}
               cardTitle={card.title}
               canEdit={canEdit}
-              save={async (body: DatePatch) => {
-                await api(`api/cards/${card.id}`, { method: 'PATCH', body: JSON.stringify(body) })
-                await onRefresh()
-              }}
-              reload={() => reloadCardDates(card.id)}
+              target={{ kind: 'card', id: card.id, boardId: card.board.id }}
             />
           </div>
           <CoverControls card={card} canEdit={canEdit} onPatch={patch} />

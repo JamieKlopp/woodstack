@@ -37,6 +37,9 @@ export const EMPTY_CUSTOM_THEMES: CustomTheme[] = []
 export interface Toast {
   text: string
   undo?: () => Promise<void>
+  retry?: () => Promise<void>
+  persistent?: boolean
+  pauseOnInteraction?: boolean
 }
 
 export interface QueuedReadback {

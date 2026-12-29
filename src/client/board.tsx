@@ -472,6 +472,7 @@ export function BoardPage({ boardId, view, cardId }: { boardId: string; view: Bo
   const flatVisible = current.lists.flatMap((list) => openCards(list.id).filter(visibleCard))
 
   onKeyRef.current = (event: KeyboardEvent) => {
+    if (document.querySelector('.date-picker')) return
     if (view !== 'board') return
     {
       const target = event.target as HTMLElement | null

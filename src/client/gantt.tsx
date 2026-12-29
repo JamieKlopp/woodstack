@@ -18,7 +18,7 @@ import {
   type ScheduleZoom,
 } from '../shared/schedule'
 import { Avatar } from './ui'
-import { DatePickerField, type DatePatch } from './datePicker'
+import { DatePickerField } from './datePicker'
 import { ganttLabelLayout } from './ganttLabels'
 import { AssigneeCell, ColumnHeader, useColumnLayout, type ColumnLayoutApi } from './columnControls'
 import { GANTT_COLUMNS, gridTemplate, totalColumnsWidth } from './columnLayout'
@@ -483,6 +483,7 @@ export function GanttBoard(props: {
   onMove: (entry: ScheduleEntry, day: string) => void
   onResize: (entry: ScheduleEntry, edge: 'start' | 'due', day: string) => void
   onSetDates: (entry: ScheduleEntry, next: ScheduleRange) => void
+  canEditDates?: (entry: ScheduleEntry) => boolean
   onToggleComplete: (entry: ScheduleEntry) => void
   onDropUnscheduled: (day: string, payload: string) => void
 }) {
@@ -557,25 +558,6 @@ export function GanttBoard(props: {
     return result
   }, [props.cards, props.unscheduledCards, props.showUnscheduled, props.showTasks, checksByCard, collapsed])
 
-  function handleDateInput(entry: ScheduleEntry, field: 'start' | 'due', value: string) {
-    if (!props.canEdit) return
-    if (field === 'start') {
-      const startAt = value ? atLocalHour(value, 9) : null
-      let dueAt = entry.range.dueAt
-      if (startAt && dueAt && Date.parse(dueAt) < Date.parse(startAt)) {
-        dueAt = atLocalHour(value, 17)
-      }
-      props.onSetDates(entry, { startAt, dueAt })
-    } else {
-      const dueAt = value ? atLocalHour(value, 17) : null
-      let startAt = entry.range.startAt
-      if (startAt && dueAt && Date.parse(startAt) > Date.parse(dueAt)) {
-        startAt = atLocalHour(value, 9)
-      }
-      props.onSetDates(entry, { startAt, dueAt })
-    }
-  }
-
   return (
     <div className="gantt-wrap gantt-mode" role="region" aria-label="Gantt chart view">
       <div className="gantt-scroll" ref={ganttScrollRef}>
@@ -595,8 +577,6 @@ export function GanttBoard(props: {
           <AxisHeader axis={axis} today={today} zoom={props.zoom} />
         </div>
         {rows.map(({ entry, isChild, childCount }) => {
-          const startDay = localDay(entry.range.startAt)
-          const dueDay = localDay(entry.range.dueAt)
           const dur = durationDays(entry.range)
           const owners = entry.memberIds.map((id) => props.people.get(id)).filter((m): m is Member => !!m)
           const isCollapsed = !!collapsed[entry.cardId]
@@ -655,43 +635,37 @@ export function GanttBoard(props: {
                   )}
                 </div>
                 <div className={columns.isCollapsed('start') ? 'gcol-date col-collapsed-cell' : 'gcol-date'} data-col="start">
-                                    <DatePickerField
+                  <DatePickerField
                     field="start"
                     group={`gantt-${entry.key}`}
                     startAt={entry.range.startAt}
                     dueAt={entry.range.dueAt}
                     isMilestone={entry.card?.isMilestone}
                     cardTitle={entry.title}
-                    canEdit={props.canEdit && !entry.card?.archivedAt}
+                    canEdit={props.canEdit && !entry.card?.archivedAt && (props.canEditDates ? props.canEditDates(entry) : true)}
                     compact
                     showTime={false}
                     includeTitle
-                    save={async (body: DatePatch) => {
-                      props.onSetDates(entry, {
-                        startAt: body.startAt !== undefined ? body.startAt : entry.range.startAt,
-                        dueAt: body.dueAt !== undefined ? body.dueAt : entry.range.dueAt,
-                      })
-                    }}
+                    target={entry.kind === 'card'
+                      ? { kind: 'card', id: entry.id, boardId: props.boardId }
+                      : { kind: 'check', id: entry.id, boardId: props.boardId, cardId: entry.cardId }}
                   />
                 </div>
                 <div className={columns.isCollapsed('due') ? 'gcol-date col-collapsed-cell' : 'gcol-date'} data-col="due">
-                                    <DatePickerField
+                  <DatePickerField
                     field="due"
                     group={`gantt-${entry.key}`}
                     startAt={entry.range.startAt}
                     dueAt={entry.range.dueAt}
                     isMilestone={entry.card?.isMilestone}
                     cardTitle={entry.title}
-                    canEdit={props.canEdit && !entry.card?.archivedAt}
+                    canEdit={props.canEdit && !entry.card?.archivedAt && (props.canEditDates ? props.canEditDates(entry) : true)}
                     compact
                     showTime={false}
                     includeTitle
-                    save={async (body: DatePatch) => {
-                      props.onSetDates(entry, {
-                        startAt: body.startAt !== undefined ? body.startAt : entry.range.startAt,
-                        dueAt: body.dueAt !== undefined ? body.dueAt : entry.range.dueAt,
-                      })
-                    }}
+                    target={entry.kind === 'card'
+                      ? { kind: 'card', id: entry.id, boardId: props.boardId }
+                      : { kind: 'check', id: entry.id, boardId: props.boardId, cardId: entry.cardId }}
                   />
                 </div>
                 <div className={columns.isCollapsed('dur') ? 'gcol-dur col-collapsed-cell' : 'gcol-dur'} data-col="dur">

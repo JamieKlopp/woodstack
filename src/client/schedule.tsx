@@ -21,7 +21,7 @@ import {
 } from '../shared/schedule'
 import { api } from './api'
 import { DatePickerField, type DatePatch } from './datePicker'
-import { buildLocal, defaultClock, readStored } from './datePickerLogic'
+import { buildLocal, defaultClock } from './datePickerLogic'
 import { Avatar, messageOf } from './ui'
 import { EMPTY_MEMBERS, useStore } from './store'
 import { ScheduleTimeline } from './timeline'
@@ -480,6 +480,10 @@ export function ScheduleView({
           onMove={(entry, day) => void saveEntryRange(entry, moveSchedule(entry.range, day), 'Move card dates')}
           onResize={(entry, edge, day) => void saveEntryRange(entry, resizeSchedule(entry.range, edge, day), 'Resize card')}
           onSetDates={(entry, next) => void saveEntryRange(entry, next, 'Edit card dates')}
+          canEditDates={(entry) => {
+            const parent = entry.card ?? snapshot.cards.find((card) => card.id === entry.cardId)
+            return !parent?.archivedAt && !listsById.get(entry.listId)?.archivedAt
+          }}
           onToggleComplete={(entry) => void toggleComplete(entry)}
           onDropUnscheduled={dropOnDay}
         />
@@ -934,8 +938,8 @@ function QuickAddDialog(props: {
             </select>
           </label>
           <div className="cal-quick-dates">
-            <label>
-              Start date
+            <div className="cal-quick-date">
+              <span>Start date</span>
               <DatePickerField
                 field="start"
                 group="calendar-create"
@@ -949,9 +953,9 @@ function QuickAddDialog(props: {
                   if (body.dueAt !== undefined) setDueDay(body.dueAt)
                 }}
               />
-            </label>
-            <label>
-              Due date
+            </div>
+            <div className="cal-quick-date">
+              <span>Due date</span>
               <DatePickerField
                 field="due"
                 group="calendar-create"
@@ -965,7 +969,7 @@ function QuickAddDialog(props: {
                   if (body.dueAt !== undefined) setDueDay(body.dueAt)
                 }}
               />
-            </label>
+            </div>
           </div>
           {props.members.length > 0 && (
             <label>

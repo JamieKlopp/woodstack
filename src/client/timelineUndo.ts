@@ -113,6 +113,38 @@ export class TimelineUndoManager {
     this.emit(state)
   }
 
+  peek(boardId: string): UndoEntry | null {
+    const stack = this.boards.get(boardId)?.undoStack
+    return stack && stack.length ? stack[stack.length - 1] : null
+  }
+
+  /** Undo a specific entry, for example from its toast, without leaving a duplicate in the stack. */
+  async undoEntry(boardId: string, entry: UndoEntry): Promise<void> {
+    const state = this.ensureBoard(boardId)
+    if (state.busy || state.replaying) throw new Error('Another undo is still in progress.')
+    if (state.undoStack[state.undoStack.length - 1] === entry) {
+      await this.undo(boardId)
+      return
+    }
+    const index = state.undoStack.indexOf(entry)
+    if (index < 0) return
+    state.undoStack.splice(index, 1)
+    state.busy = true
+    state.replaying = true
+    this.emit(state)
+    try {
+      await entry.undo()
+      state.redoStack.push(entry)
+    } catch (err) {
+      state.undoStack.splice(Math.min(index, state.undoStack.length), 0, entry)
+      throw err
+    } finally {
+      state.busy = false
+      state.replaying = false
+      this.emit(state)
+    }
+  }
+
   async undo(boardId: string): Promise<UndoEntry | null> {
     const state = this.boards.get(boardId)
     if (!state || state.busy || state.replaying || state.undoStack.length === 0) return null
@@ -381,6 +413,7 @@ export function useTimelineUndo(boardId: string, opts: UseTimelineUndoOptions) {
   useEffect(() => {
     if (!enabled) return
     const onKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('.date-picker')) return
       if (!(e.metaKey || e.ctrlKey) || e.altKey) return
       if (isEditableTarget(e.target)) return
       const key = e.key.toLowerCase()

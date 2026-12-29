@@ -25,7 +25,7 @@ import { JiraPage } from './jira'
 import { AdminPage } from './admin'
 import { ChangePasswordDialog, InviteAcceptPage, PeopleInvitesDialog } from './invites'
 import { PublicIntakeFormPage } from './intakeForm'
-import { EMPTY_MEMBERS, useStore } from './store'
+import { EMPTY_MEMBERS, useStore, type Toast } from './store'
 import { Avatar, Menu, MenuItem, messageOf } from './ui'
 import { WaypointLogotype } from './logotype'
 import { boardTheme } from '../shared/palette'
@@ -376,11 +376,13 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
       route.name === 'board' && snapshot?.board.id === route.boardId ? `${brandTitle(branding)} · ${snapshot.board.title}` : brandTitle(branding)
     document.title = title
   }, [route, snapshot, branding])
+  const [pausedToast, setPausedToast] = useState<Toast | null>(null)
   useEffect(() => {
-    if (!toast) return
+    if (!toast || toast.persistent) return
+    if (toast.pauseOnInteraction && pausedToast === toast) return
     const timer = window.setTimeout(() => showToast(null), toast.undo ? 8000 : 4200)
     return () => window.clearTimeout(timer)
-  }, [toast, showToast])
+  }, [toast, showToast, pausedToast])
 
   const me = session?.me
   // Board themes also restyle the top bar, which sits outside the board page.
@@ -569,7 +571,18 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
       )}
       {feedbackOpen && me && <FeedbackDialog isAdmin={me.role === 'admin'} onClose={() => setFeedbackOpen(false)} />}
       {toast && (
-        <div className="toast" role="status">
+        <div
+          className={'toast' + (toast.pauseOnInteraction ? ' toast-date-picker' : '')}
+          role="status"
+          onMouseEnter={() => { if (toast.pauseOnInteraction) setPausedToast(toast) }}
+          onMouseLeave={(event) => {
+            if (!event.currentTarget.contains(document.activeElement)) setPausedToast(null)
+          }}
+          onFocus={() => { if (toast.pauseOnInteraction) setPausedToast(toast) }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null) && !event.currentTarget.matches(':hover')) setPausedToast(null)
+          }}
+        >
           <span>{toast.text}</span>
           {toast.undo && (
             <button
@@ -582,6 +595,21 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
             >
               Undo
             </button>
+          )}
+          {toast.retry && (
+            <button
+              type="button"
+              onClick={() => {
+                const retry = toast.retry
+                showToast(null)
+                void retry?.().catch((err) => showToast({ text: messageOf(err) }))
+              }}
+            >
+              Retry
+            </button>
+          )}
+          {toast.persistent && (
+            <button type="button" aria-label="Dismiss notification" onClick={() => showToast(null)}>×</button>
           )}
         </div>
       )}

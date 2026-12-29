@@ -13,7 +13,7 @@ import {
   type TimelineRow,
 } from '../shared/cpm'
 import { api } from './api'
-import { DatePickerField, reloadCardDates, type DatePatch } from './datePicker'
+import { DatePickerField } from './datePicker'
 import { Avatar, messageOf } from './ui'
 import { useStore } from './store'
 import { AiPmBuilderButton, AiPmBuilderWindow } from './aiPmPanel'
@@ -227,6 +227,7 @@ export function ScheduleTimeline({
   // Keyboard shortcuts for zoom (1-5) and Jump to Now (T)
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
+      if (document.querySelector('.date-picker')) return
       const target = ev.target as HTMLElement | null
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
         return
@@ -669,27 +670,6 @@ export function ScheduleTimeline({
     }
   }
 
-
-  const savePickerDates = async (cardId: string, body: DatePatch) => {
-    if (!canEdit) return
-    const beforeMap = captureCardSchedules(snapshot.cards)
-    setBannerError('')
-    const payload: Record<string, unknown> = { ...body, autoSchedule }
-    await api('api/cards/' + cardId, { method: 'PATCH', body: JSON.stringify(payload) })
-    await onRefresh()
-    const afterCards = useStore.getState().snapshot?.cards ?? []
-    const diff = diffCardSchedules(beforeMap, afterCards)
-    if (diff.beforeChanged.length > 0) {
-      undo.push(
-        createMultiCardScheduleUndoEntry({
-          label: 'Edit task dates',
-          beforeChanged: diff.beforeChanged,
-          afterChanged: diff.afterChanged,
-          applySchedule: applyCardScheduleSnapshot,
-        }),
-      )
-    }
-  }
 
   const updateCardDates = async (
     cardId: string,
@@ -1927,11 +1907,10 @@ export function ScheduleTimeline({
                           compact
                           showTime={isSubDayZoom}
                           includeTitle
-                          autoSchedule={autoSchedule}
                           suggestedDay={!card.startAt && info.startDay ? info.startDay : null}
+                          otherSuggestedDay={!card.dueAt && info.endDay ? info.endDay : null}
                           testId={isSubDayZoom ? 'tl-start-subday' : undefined}
-                          save={(body: DatePatch) => savePickerDates(card.id, body)}
-                          reload={() => reloadCardDates(card.id)}
+                          target={{ kind: 'card', id: card.id, boardId: snapshot.board.id, autoSchedule, refresh: onRefresh }}
                         />
                       )}
                     </div>
@@ -1953,11 +1932,10 @@ export function ScheduleTimeline({
                           compact
                           showTime={isSubDayZoom}
                           includeTitle
-                          autoSchedule={autoSchedule}
                           suggestedDay={!card.dueAt && info.endDay ? info.endDay : null}
+                          otherSuggestedDay={!card.startAt && info.startDay ? info.startDay : null}
                           testId={isSubDayZoom ? 'tl-end-subday' : undefined}
-                          save={(body: DatePatch) => savePickerDates(card.id, body)}
-                          reload={() => reloadCardDates(card.id)}
+                          target={{ kind: 'card', id: card.id, boardId: snapshot.board.id, autoSchedule, refresh: onRefresh }}
                         />
                       )}
                     </div>

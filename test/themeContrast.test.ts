@@ -1,3 +1,4 @@
+import { ACCENT_KEYS } from '../src/shared/accents'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
@@ -269,7 +270,8 @@ describe('Chromium theme contrast', () => {
           await page.waitForTimeout(300)
           await expectReadable(page, theme + ' card detail', 'body')
           const dueTrigger = page.locator('.date-picker-trigger').first()
-          if (await dueTrigger.count()) {
+          {
+            expect(await dueTrigger.count()).toBe(1)
             await dueTrigger.click()
             await page.locator('.date-picker').waitFor()
             await expectReadable(page, theme + ' date picker', '.date-picker')
@@ -284,6 +286,64 @@ describe('Chromium theme contrast', () => {
     },
     120000,
   )
+
+  it.skipIf(!chrome || !hasClientBuild)(
+    'keeps the card date picker at WCAG AA for every accent in light and dark mode and in custom themes',
+    async () => {
+      const { context, page } = await signedInPage()
+      try {
+        const customKey = Object.keys(boards).find((key) => key.startsWith('custom:'))!
+        for (const theme of ['default', 'midnight', 'forest', customKey]) {
+          const snap = (await api(t!.app, cookieHeader, '/api/boards/' + boards[theme])).data
+          const card = snap.cards[0]
+          const updated = await api(t!.app, cookieHeader, '/api/cards/' + card.id, {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              startAt: new Date(2026, 11, 21, 9).toISOString(),
+              dueAt: new Date(2026, 11, 30, 17).toISOString(),
+            }),
+          })
+          expect(updated.status).toBe(200)
+
+          for (const accent of ACCENT_KEYS) {
+            await page.goto(baseUrl + '/b/' + boards[theme] + '/c/' + card.id, { waitUntil: 'networkidle' })
+            await page.emulateMedia({ reducedMotion: 'reduce' })
+            const trigger = page.locator('.sheet .date-picker-trigger').first()
+            await trigger.waitFor()
+            await page.evaluate((accent) => {
+              document.documentElement.setAttribute('data-accent', accent)
+              document.documentElement.setAttribute('data-accent-ui', 'on')
+            }, accent)
+            // Keep the selected accent stable if the app rewrites the root attributes.
+            await page.evaluate((accent) => {
+              const root = document.documentElement
+              new MutationObserver(() => {
+                if (root.getAttribute('data-accent') !== accent) root.setAttribute('data-accent', accent)
+                if (root.getAttribute('data-accent-ui') !== 'on') root.setAttribute('data-accent-ui', 'on')
+              }).observe(root, { attributes: true, attributeFilter: ['data-accent', 'data-accent-ui'] })
+            }, accent)
+            await trigger.click()
+            await page.locator('.date-picker').waitFor()
+            await expectReadable(page, theme + ' ' + accent + ' date picker', '.date-picker')
+            await page.locator('.date-picker').getByRole('button', { name: 'Change time' }).click()
+            await expectReadable(page, theme + ' ' + accent + ' date picker time', '.date-picker')
+
+            const outline = await page.locator('.date-picker-day.is-other').evaluate((el) => {
+              const layer = getComputedStyle(el.closest('.date-picker')!)
+              return { outline: layer.getPropertyValue('--dp-accent-text').trim(), surface: layer.getPropertyValue('--dp-surface').trim() }
+            })
+            expect(outline.outline).not.toBe('')
+            expect(outline.outline).not.toBe(outline.surface)
+          }
+        }
+      } finally {
+        await context.close()
+      }
+    },
+    180000,
+  )
+
 })
 
 // Home and Control Tower also contain SVG labels and input placeholders.
