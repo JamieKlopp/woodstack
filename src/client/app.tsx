@@ -18,6 +18,7 @@ import { ImportPage } from './import'
 import { PeoplePage } from './people'
 import { ProfilePage } from './profile'
 import { boardPath, go, useRoute } from './route'
+import { useHomePreference, useHomeView } from './homeView'
 import { SearchPage } from './search'
 import { MyWorkPage } from './myWork'
 import { JiraPage } from './jira'
@@ -360,6 +361,10 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
   const loadSession = useStore((s) => s.loadSession)
   const [query, setQuery] = useState('')
   const headerSlots = useControlTowerHeaderSlots()
+  const homeView = useHomeView()
+  const homePreference = useHomePreference()
+  const showingControlTower = route.name === 'home' && homeView === 'control-tower'
+  const boardsPath = showingControlTower && homePreference === 'control-tower' ? '?view=boards' : ''
   const searchRef = useRef<HTMLInputElement>(null)
   const [switching, setSwitching] = useState(false)
   const [changingPassword, setChangingPassword] = useState(false)
@@ -391,7 +396,7 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
     <>
     <WorkspaceSwitcherButton onOpen={onSwitchServer} />
     <nav className="top-nav">
-      <a href="/" aria-current={route.name === 'home' ? 'page' : undefined} onClick={(event) => { event.preventDefault(); go('') }}>
+      <a href={showingControlTower ? href(boardsPath) : '/'} aria-current={route.name === 'home' && !showingControlTower ? 'page' : undefined} onClick={(event) => { event.preventDefault(); go(boardsPath) }}>
         Boards
       </a>
       <a href="/my-work" aria-current={route.name === 'my-work' ? 'page' : undefined} onClick={(event) => { event.preventDefault(); go('my-work') }}>
@@ -508,7 +513,7 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
       data-theme-kind={customThemeKind(shellCustom)}
       style={customThemeStyle(shellCustom) as CSSProperties}
     >
-      {route.name === 'home' ? (
+      {showingControlTower ? (
         <>
           {headerSlots.left && createPortal(globalHeaderLeft, headerSlots.left)}
           {headerSlots.right && createPortal(globalHeaderRight, headerSlots.right)}
@@ -524,7 +529,7 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
       )}
       <main className="main">
         {route.name === 'home' && (
-          <ControlTowerHeaderProvider value={headerSlots}>
+          <ControlTowerHeaderProvider value={showingControlTower ? headerSlots : null}>
             <HomePage />
           </ControlTowerHeaderProvider>
         )}

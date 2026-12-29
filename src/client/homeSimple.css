@@ -1,0 +1,431 @@
+/* Simple default home. Scoped so Control Tower tiles keep their existing appearance. */
+.app:has(> .main > .simple-home) {
+  background: #FAFAFA;
+}
+.app .main:has(> .simple-home) {
+  width: 100%;
+  min-width: 0;
+}
+.app .home.simple-home {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 28px 20px 48px;
+  font-family: Geist, var(--sans, sans-serif);
+  color: #111318;
+  overflow-wrap: anywhere;
+}
+.app .simple-home .home-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0;
+}
+.app .simple-home .home-head > div:first-child { min-width: 0; }
+.app .simple-home .home-head h1 {
+  margin: 0;
+  font-family: inherit;
+  font-size: 28px;
+  line-height: 32px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.app .simple-home .home-head p {
+  margin: 6px 0 0;
+  color: #52525B;
+  font-size: 14px;
+}
+.app .simple-home .home-head-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+.app .home-btn,
+.app .simple-home .home-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-family: Geist, var(--sans, sans-serif);
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 20px;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: none;
+}
+.app .simple-home .home-btn.home-primary {
+  background: var(--btn-accent, #E11D48);
+  color: var(--btn-accent-ink, #FFFFFF);
+  border-color: transparent;
+}
+.app .simple-home .home-btn.home-primary:hover:not(:disabled) {
+  background: var(--btn-accent-hover, #BE123C);
+}
+.app .home-btn.home-secondary {
+  background: #FFFFFF;
+  color: #111318;
+  border-color: #A1A1AA;
+}
+.app .home-btn.home-secondary:hover:not(:disabled),
+.app .home-btn.home-reject:hover:not(:disabled) {
+  background: #F4F4F5;
+}
+.app .home-btn:disabled { opacity: .6; cursor: default; }
+
+.app .simple-home .home-section {
+  min-width: 0;
+  margin-top: 32px;
+}
+.app .simple-home .home-section > .section-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.app .simple-home .home-section-count {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  color: #52525B;
+}
+.app .simple-home .board-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+  gap: 14px;
+}
+.app .simple-home .board-tile {
+  min-width: 0;
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  background: #FFFFFF;
+  border: 1px solid #E4E4E7;
+  border-radius: 10px;
+  overflow: hidden;
+  color: #111318;
+  text-decoration: none;
+  box-shadow: none;
+}
+.app .simple-home .board-tile:hover { border-color: #71717A; }
+.app .simple-home .board-tile.is-template { min-height: 0; }
+.app .simple-home .tile-bar { height: 6px; flex-shrink: 0; }
+.app .simple-home .tile-cover { max-width: 100%; }
+.app .simple-home .tile-body {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 16px;
+  gap: 4px;
+}
+.app .simple-home .tile-body h2 {
+  margin: 0;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.app .simple-home .home-tile-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: #52525B;
+  font-size: 13px;
+}
+.app .simple-home .home-overdue {
+  display: inline-block;
+  color: #991B1B;
+  background: #FEF2F2;
+  border-radius: 999px;
+  padding: 0 7px;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 550;
+}
+.app .simple-home .home-template-tag {
+  display: inline-block;
+  margin-left: 8px;
+  vertical-align: middle;
+  color: #52525B;
+  border: 1px solid #D4D4D8;
+  border-radius: 999px;
+  padding: 0 7px;
+  font-size: 11.5px;
+  line-height: 18px;
+  font-weight: 400;
+}
+.app .simple-home .meter {
+  height: 4px;
+  margin-top: 12px;
+  gap: 2px;
+  background: #E4E4E7;
+}
+.app .simple-home .meter span { background: #A1A1AA; }
+.app .simple-home .meter span.is-done { background: #D4D4D8; }
+.app .simple-home .tile-body > .avatar-stack {
+  margin-top: auto;
+  padding-top: 12px;
+}
+.app .simple-home .pipeline {
+  display: grid;
+  grid-auto-flow: row;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  overflow: visible;
+  padding: 0;
+}
+.app .simple-home .pipe-col {
+  min-width: 0;
+  min-height: 100px;
+  padding: 10px;
+  background: #F4F4F5;
+  border: 1px solid #E4E4E7;
+  border-radius: 10px;
+}
+.app .simple-home .pipe-col.is-empty {
+  background: transparent;
+  border-style: dashed;
+  border-color: #A1A1AA;
+}
+.app .simple-home .pipe-col h3 {
+  color: #111318;
+  font-size: 13px;
+  font-weight: 600;
+}
+.app .simple-home .pipe-card {
+  display: block;
+  min-width: 0;
+  padding: 8px 10px;
+  color: #111318;
+  background: #FFFFFF;
+  border: 1px solid #E4E4E7;
+  border-radius: 8px;
+}
+.app .simple-home .pipe-card strong {
+  display: block;
+  font-size: 13.5px;
+  line-height: 18px;
+  font-weight: 550;
+}
+.app .simple-home .pipe-card small {
+  margin-top: 2px;
+  color: #52525B;
+  font-size: 12px;
+}
+.app .simple-home .home-pipe-note {
+  margin: 8px 2px 0;
+  color: #52525B;
+  font-size: 12.5px;
+}
+.app .simple-home .archived-boards {
+  margin-top: 32px;
+  border-color: #E4E4E7;
+}
+.app .simple-home .archived-row-text { min-width: 0; }
+.app .simple-home .home-error,
+.app .simple-home .home-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.app .simple-home .home-error { margin-top: 16px; }
+.app .simple-home .home-skeleton {
+  min-height: 150px;
+  border: 1px solid #E4E4E7;
+  border-radius: 10px;
+  background: #F4F4F5;
+}
+
+.app .simple-home .home-approvals {
+  margin-top: 24px;
+  background: #FFFFFF;
+  border: 1px solid #E4E4E7;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.app .simple-home .home-approvals-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #E4E4E7;
+}
+.app .simple-home .home-approvals-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.app .simple-home .home-approvals-title h2 {
+  margin: 0;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+.app .simple-home .home-approval-count {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--btn-accent-ink, #FFFFFF);
+  background: var(--btn-accent, #E11D48);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+.app .simple-home .home-link {
+  border: 0;
+  background: transparent;
+  color: #52525B;
+  padding: 4px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.app .simple-home .home-approval-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.app .simple-home .home-approval {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px solid #E4E4E7;
+  opacity: 1;
+  transition: opacity 160ms ease;
+}
+.app .simple-home .home-approval:last-child { border-bottom: 0; }
+.app .simple-home .home-approval.is-removing { opacity: 0; }
+.app .simple-home .home-agent {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #F4F4F5;
+  border: 1px solid #A1A1AA;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #111318;
+  font-size: 10px;
+  font-weight: 650;
+  position: relative;
+}
+.app .simple-home .home-agent-ai {
+  position: absolute;
+  right: -6px;
+  bottom: -4px;
+  background: #FFFFFF;
+  color: #52525B;
+  border: 1px solid #D4D4D8;
+  border-radius: 4px;
+  padding: 0 2px;
+  font-size: 8px;
+  line-height: 11px;
+  font-weight: 700;
+}
+.app .simple-home .home-approval-text {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  margin: 0;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #111318;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  box-shadow: none;
+}
+.app .simple-home .home-approval-sentence {
+  font-size: 14px;
+  line-height: 20px;
+}
+.app .home-approval-meta {
+  display: block;
+  margin-top: 2px;
+  color: #52525B;
+  font-size: 12.5px;
+}
+.app .home-approval-error {
+  display: block;
+  margin-top: 4px;
+  color: #991B1B;
+  font-size: 13px;
+}
+.app .simple-home .home-approval-actions,
+.app .home-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.app .simple-home .home-approval-actions .home-btn { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+.app .home-btn.home-approve {
+  background: var(--accent-tint, #FEF0F2);
+  color: var(--accent-text, #BE123C);
+  border-color: var(--accent-text, #BE123C);
+}
+.app .home-btn.home-reject {
+  background: transparent;
+  color: #52525B;
+  border-color: #A1A1AA;
+}
+.app .home-proposal-detail {
+  overflow-wrap: anywhere;
+  font-family: Geist, var(--sans, sans-serif);
+}
+.app .home-detail-actions { margin-top: 16px; }
+
+:root .app :is(.simple-home, .home-proposal-detail) :is(a, button, summary):focus-visible {
+  outline: 2px solid var(--accent-text, #BE123C);
+  outline-offset: 2px;
+}
+.app .simple-home .home-approval-text:focus-visible { outline-offset: 0; }
+
+@media (min-width: 600px) and (max-width: 1099px) {
+  .app .simple-home .board-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .app .simple-home .pipeline { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 600px) and (max-width: 799px) {
+  .app .simple-home .board-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app .simple-home .pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 599px) {
+  .app .home.simple-home { padding: 20px 16px 40px; max-width: 100%; }
+  .app .simple-home .home-head { flex-direction: column; align-items: stretch; gap: 14px; }
+  .app .simple-home .home-head h1 { font-size: 24px; line-height: 28px; }
+  .app .simple-home .home-head-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app .simple-home .home-head-actions .home-btn {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 6px 8px;
+  }
+  .app .simple-home :is(.board-grid, .pipeline) { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .app .simple-home .home-approval { grid-template-columns: 28px minmax(0, 1fr); padding: 12px 14px; }
+  .app .simple-home .home-approval-actions { grid-column: 2; }
+  .app .simple-home .home-approval-actions .home-btn { min-height: 44px; }
+  .app .simple-home .archived-row { flex-wrap: wrap; min-width: 0; }
+  .app .simple-home .archived-row-actions { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app .simple-home .home-approval { transition: none; }
+}

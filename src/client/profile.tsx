@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { api } from './api'
 import { go } from './route'
 import { useStore } from './store'
+import { saveHomePreference, useHomePreference, type HomeView } from './homeView'
 import { Avatar, messageOf } from './ui'
 import { AvatarCropEditor, type CropSource, type SavedCrop } from './avatarCropEditor'
 
@@ -225,6 +226,7 @@ export function ProfilePage() {
           <button className="ghost" type="button" onClick={() => go('people')}>Back to People</button>
         </div>
       </form>
+      <HomeScreenPreference />
       {cropSource && (
         <AvatarCropEditor
           source={cropSource}
@@ -236,5 +238,30 @@ export function ProfilePage() {
         />
       )}
     </div>
+  )
+}
+
+function HomeScreenPreference() {
+  const preference = useHomePreference()
+  const [error, setError] = useState('')
+  return (
+    <section className="profile-card" aria-labelledby="profile-home-title">
+      <h2 id="profile-home-title" className="profile-h2">Home screen</h2>
+      <label className="profile-field">
+        <span>Open this view when you go to Home</span>
+        <select
+          aria-label="Home screen"
+          value={preference}
+          onChange={(event) => {
+            const ok = saveHomePreference(event.target.value as HomeView)
+            setError(ok ? '' : 'Could not save this preference in your browser.')
+          }}
+        >
+          <option value="boards">Boards (default)</option>
+          <option value="control-tower">Control Tower</option>
+        </select>
+      </label>
+      {error && <p className="banner bad" role="alert">{error}</p>}
+    </section>
   )
 }

@@ -160,8 +160,8 @@ describe('Signed-in Chromium render regression (Control Tower, Kanban, Card Deta
     async () => {
       const { context, page, pageErrors, consoleErrors } = await newSignedInPage()
       try {
-        // 1. Control Tower Home Screen (/)
-        await page.goto(baseUrl + '/', { waitUntil: 'networkidle' })
+        // 1. Control Tower Home Screen (/?view=control-tower)
+        await page.goto(baseUrl + '/?view=control-tower', { waitUntil: 'networkidle' })
         await page.getByText('Flight Ops Board').first().waitFor({ timeout: 15000 })
         let rootText = await page.locator('#root').innerText()
         expect(rootText).not.toContain('Something went wrong')
@@ -221,7 +221,7 @@ describe('Signed-in Chromium render regression (Control Tower, Kanban, Card Deta
       try {
         for (const width of [1440, 768, 390]) {
           await page.setViewportSize({ width, height: 900 })
-          await page.goto(baseUrl + '/', { waitUntil: 'networkidle' })
+          await page.goto(baseUrl + '/?view=control-tower', { waitUntil: 'networkidle' })
           await page.locator('.ct-topbar .top-search').waitFor()
           expect(await page.locator('header').count()).toBe(1)
           expect(await page.locator('header.topbar').count()).toBe(0)
@@ -251,7 +251,7 @@ describe('Signed-in Chromium render regression (Control Tower, Kanban, Card Deta
           expect(await page.locator('.ct-topbar').count()).toBe(0)
           expect(await page.locator(".app > header.topbar").count()).toBe(1)
         }
-        await page.goto(baseUrl + '/', { waitUntil: 'networkidle' })
+        await page.goto(baseUrl + '/?view=control-tower', { waitUntil: 'networkidle' })
         await page.locator('.ct-cmd-input').waitFor()
         await page.keyboard.press('Control+K')
         expect(await page.evaluate(() => document.activeElement?.classList.contains('ct-cmd-input'))).toBe(true)
@@ -269,7 +269,7 @@ describe('Signed-in Chromium render regression (Control Tower, Kanban, Card Deta
       const { context, page, pageErrors } = await newSignedInPage()
       try {
         await page.emulateMedia({ reducedMotion: 'reduce' })
-        await page.goto(baseUrl + '/', { waitUntil: 'networkidle' })
+        await page.goto(baseUrl + '/?view=control-tower', { waitUntil: 'networkidle' })
         await page.locator('.ct-bar.is-live-shimmer').first().waitFor()
         const border = await page.locator('.ct-bar.is-live-shimmer').first().evaluate((bar) => {
           const svg = bar.parentElement!.querySelector('.ct-bar-static-border') as SVGElement
@@ -367,7 +367,7 @@ describe('Signed-in Chromium render regression (Control Tower, Kanban, Card Deta
       try {
         for (const width of [1440, 768]) {
           await page.setViewportSize({ width, height: 900 })
-          await page.goto(baseUrl + '/', { waitUntil: 'networkidle' })
+          await page.goto(baseUrl + '/?view=control-tower', { waitUntil: 'networkidle' })
           await page.locator('.ct-comms-toggle').waitFor()
 
           // Start immediately before the dock in the document's tab order.
@@ -451,7 +451,7 @@ describe('Signed-in Chromium render regression (Control Tower, Kanban, Card Deta
       const { context, page, pageErrors } = await newSignedInPage()
       try {
         await page.addInitScript(() => localStorage.setItem('woodstack-ct-mode', 'dark'))
-        await page.goto(baseUrl + '/', { waitUntil: 'networkidle' })
+        await page.goto(baseUrl + '/?view=control-tower', { waitUntil: 'networkidle' })
         await page.locator('.ct-comms-toggle').waitFor()
         for (const width of [1440, 768]) {
           await page.setViewportSize({ width, height: 900 })
@@ -544,7 +544,7 @@ describe('Signed-in Chromium render regression (Control Tower, Kanban, Card Deta
     async () => {
       const { context, page, pageErrors } = await newSignedInPage()
       try {
-        await page.goto(baseUrl + '/', { waitUntil: 'networkidle' })
+        await page.goto(baseUrl + '/?view=control-tower', { waitUntil: 'networkidle' })
         await page.locator('.ct-root').waitFor()
         await page.getByRole('button', { name: 'Day', exact: true }).click()
         await page.locator('.ct-gantt-tick').first().waitFor()

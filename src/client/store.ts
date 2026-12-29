@@ -109,6 +109,9 @@ function ensureEvents() {
   connectEvents()
 }
 
+let controlTowerLifecycleManaged = false
+let controlTowerActive = false
+
 export const useStore = create<Store>((set, get) => ({
   session: null,
   status: 'loading',
@@ -131,6 +134,10 @@ export const useStore = create<Store>((set, get) => ({
     set({ controlTowerLoading: true })
     try {
       const ct = await api<ControlTowerSnapshot>('api/control-tower')
+      if (controlTowerLifecycleManaged && !controlTowerActive) {
+        set({ controlTowerLoading: false })
+        return
+      }
       const prevFreq = get().commsFrequency
       let nextFreq = prevFreq
       // If still on default 'all' and we have an active/gated agent, keep user choice or honor URL param
@@ -522,4 +529,11 @@ function connectEvents() {
 export function memberName(id: string | null | undefined): string {
   if (!id) return 'Someone'
   return useStore.getState().session?.members.find((member) => member.id === id)?.displayName ?? 'Someone'
+}
+
+/** Control Tower is optional; stop refreshing its data after leaving that view. */
+export function setControlTowerActive(active: boolean) {
+  controlTowerLifecycleManaged = true
+  controlTowerActive = active
+  if (!active) useStore.setState({ controlTower: null, controlTowerLoading: false })
 }

@@ -1,18 +1,21 @@
 import { themeTileBar } from '../shared/branding'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { BOARD_COLOR_KEYS, BOARD_COLORS, BOARD_THEMES, boardHex } from '../shared/palette'
 import { ThemePicker } from './themePicker'
 import { ThemeDesigner } from './themeDesigner'
 import type { CustomTheme, ThemeTokens } from '../shared/customTheme'
 import type { BoardSummary, Member, RollupResponse, Visibility } from '../shared/types'
-import { api, asset } from './api'
+import { api, asset, href } from './api'
 import { boardPath, go } from './route'
-import { useStore } from './store'
+import { setControlTowerActive, useStore } from './store'
 import { Avatar, Dialog, memberById, messageOf } from './ui'
 import { ControlTower } from './controlTower'
+import { useHomeView } from './homeView'
+import './homeSimple.css'
+import { HomeApprovals } from './homeApprovals'
 
-export function HomePage() {
+function ControlTowerHome() {
   const session = useStore((s) => s.session)
   const boards = useStore((s) => s.boards)
   const loadBoards = useStore((s) => s.loadBoards)
@@ -21,7 +24,9 @@ export function HomePage() {
   const [creating, setCreating] = useState(false)
 
   useEffect(() => {
+    setControlTowerActive(true)
     void loadBoards().catch(() => {})
+    return () => setControlTowerActive(false)
   }, [loadBoards])
 
   const visible = boards.filter((board) => !board.archivedAt)
@@ -53,6 +58,220 @@ export function HomePage() {
   )
 }
 
+export function HomePage() {
+  const view = useHomeView()
+  return view === 'control-tower' ? <ControlTowerHome /> : <SimpleHome />
+}
+
+function SimpleHome() {
+  const session = useStore((s) => s.session)
+  const boards = useStore((s) => s.boards)
+  const loadBoards = useStore((s) => s.loadBoards)
+  const showToast = useStore((s) => s.showToast)
+  const [creating, setCreating] = useState(false)
+  const [archivedOpen, setArchivedOpen] = useState(false)
+  const [rollup, setRollup] = useState<RollupResponse | null>(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [showSkeleton, setShowSkeleton] = useState(false)
+  const archivedToggle = useRef<HTMLButtonElement>(null)
+
+  const refreshBoards = useCallback(() => {
+    setError('')
+    setLoading(true)
+    void loadBoards()
+      .catch((err) => setError(messageOf(err)))
+      .finally(() => setLoading(false))
+  }, [loadBoards])
+
+  const refreshRollup = useCallback(() => {
+    void api<RollupResponse>('api/rollup')
+      .then(setRollup)
+      .catch(() => setRollup(null))
+  }, [])
+
+  useEffect(() => {
+    refreshBoards()
+    refreshRollup()
+  }, [refreshBoards, refreshRollup])
+
+  useEffect(() => {
+    if (!loading) {
+      setShowSkeleton(false)
+      return
+    }
+    const timer = window.setTimeout(() => setShowSkeleton(true), 1000)
+    return () => window.clearTimeout(timer)
+  }, [loading])
+
+  const onApprovalChanged = useCallback(() => {
+    void loadBoards().catch((err) => setError(messageOf(err)))
+    refreshRollup()
+  }, [loadBoards, refreshRollup])
+
+  const visible = boards.filter((board) => !board.archivedAt)
+  const archived = boards.filter((board) => board.archivedAt).sort((a, b) => a.title.localeCompare(b.title))
+  const templates = visible.filter((board) => board.isTemplate)
+  const programs = visible.filter((board) => !board.isTemplate).sort((a, b) => Number(b.starred) - Number(a.starred) || a.title.localeCompare(b.title))
+  const members = session?.members ?? []
+
+  return (
+    <div className="home simple-home" aria-busy={loading}>
+      <header className="home-head">
+        <div>
+          <h1>{session?.workspace.name ?? 'Workspace'}</h1>
+          <p>Your boards, templates, and work across every stage.</p>
+        </div>
+        <div className="home-head-actions">
+          <a
+            className="home-btn home-secondary"
+            href={href('?view=control-tower')}
+            onClick={(event) => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+              event.preventDefault()
+              go('?view=control-tower')
+            }}
+          >
+            Control Tower
+          </a>
+          <button type="button" className="primary home-btn home-primary" onClick={() => setCreating(true)}>
+            New board
+          </button>
+        </div>
+      </header>
+
+      {error && (
+        <div className="banner bad home-error" role="alert">
+          <span>{error}</span>
+          <button type="button" className="home-btn home-secondary" onClick={refreshBoards}>Retry</button>
+        </div>
+      )}
+
+      <HomeApprovals onChanged={onApprovalChanged} />
+
+      <section className="home-section" aria-labelledby="home-boards-title">
+        <h2 id="home-boards-title" className="section-title">
+          Boards {!loading && <span className="home-section-count">{programs.length}</span>}
+        </h2>
+        {loading && boards.length === 0 ? (
+          showSkeleton ? (
+            <div className="board-grid" role="status" aria-label="Loading boards">
+              {[0, 1, 2, 3].map((i) => <div className="home-skeleton" key={i} />)}
+            </div>
+          ) : null
+        ) : (
+          <>
+            {programs.length === 0 && !error && !loading && (
+              <div className="empty home-empty">
+                <p>No boards yet. Create one, or start from a template.</p>
+                <button type="button" className="home-btn home-secondary" onClick={() => setCreating(true)}>New board</button>
+              </div>
+            )}
+            {programs.length > 0 && (
+              <div className="board-grid">
+                {programs.map((board) => (
+                  <Tile key={board.id} board={board} members={members} simple />
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      {templates.length > 0 && (
+        <section className="home-section" aria-labelledby="home-templates-title">
+          <h2 id="home-templates-title" className="section-title">
+            Templates <span className="home-section-count">{templates.length}</span>
+          </h2>
+          <div className="board-grid">
+            {templates.map((board) => (
+              <Tile key={board.id} board={board} members={members} simple />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {rollup && (
+        <section className="home-section" aria-labelledby="home-pipeline-title">
+          <h2 id="home-pipeline-title" className="section-title">Across the pipeline</h2>
+          <div className="pipeline">
+            {rollup.columns.map((column) => (
+              <section key={column.stage} className={column.total === 0 ? 'pipe-col is-empty' : 'pipe-col'}>
+                <h3>
+                  {column.title} <span className="home-section-count">{column.total}</span>
+                </h3>
+                {column.cards.slice(0, 5).map((item) => (
+                  <a key={item.card.id} className="pipe-card" href={boardPath(item.card.boardId, '/c/' + item.card.id)} onClick={(event) => {
+                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                    event.preventDefault()
+                    go(boardPath(item.card.boardId, '/c/' + item.card.id))
+                  }}>
+                    <strong>{item.card.title}</strong>
+                    <small>{item.boardTitle}</small>
+                  </a>
+                ))}
+                {column.total > Math.min(5, column.cards.length) && (
+                  <p className="home-pipe-note">+{column.total - Math.min(5, column.cards.length)} more</p>
+                )}
+                {column.total === 0 && <p className="home-pipe-note">Nothing in this stage.</p>}
+              </section>
+            ))}
+          </div>
+        </section>
+      )}
+      <section
+        className="archived-boards"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && archivedOpen) {
+            setArchivedOpen(false)
+            archivedToggle.current?.focus()
+          }
+        }}
+      >
+        <button
+          type="button"
+          ref={archivedToggle}
+          className="archived-boards-toggle"
+          aria-expanded={archivedOpen}
+          aria-controls="archived-boards-panel"
+          onClick={() => setArchivedOpen((value) => !value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && archivedOpen) setArchivedOpen(false)
+          }}
+        >
+          <span className={archivedOpen ? 'archived-caret open' : 'archived-caret'} aria-hidden="true">▸</span>
+          Archived boards ({archived.length})
+        </button>
+        {archivedOpen && (
+          <div id="archived-boards-panel" className="archived-boards-panel">
+            {archived.length === 0 ? (
+              <p className="muted archived-empty">No archived boards.</p>
+            ) : (
+              <ul className="archived-list">
+                {archived.map((board) => (
+                  <ArchivedRow key={board.id} board={board} />
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </section>
+      {creating && (
+        <NewBoard
+          templates={templates}
+          onClose={() => setCreating(false)}
+          onCreated={async (board) => {
+            setCreating(false)
+            await loadBoards()
+            showToast({ text: `Created “${board.title}”` })
+            go(boardPath(board.id))
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
 function tilePreview(theme: string, customThemes: CustomTheme[], thumbnailTokens?: ThemeTokens | null, backgroundTokens?: ThemeTokens | null): { bg: string; list: string; accent: string } | null {
   const built = BOARD_THEMES[theme]
   if (built) return built.preview
@@ -62,12 +281,13 @@ function tilePreview(theme: string, customThemes: CustomTheme[], thumbnailTokens
   return custom ? { bg: custom.tokens.bg, list: custom.tokens.list, accent: custom.tokens.accent } : null
 }
 
-function Tile({ board, members }: { board: BoardSummary; members: Member[] }) {
+function Tile({ board, members, simple = false }: { board: BoardSummary; members: Member[]; simple?: boolean }) {
+  const cardCount = board.stats.lists.reduce((sum, list) => sum + list.count, 0)
   const customThemes = useStore((s) => s.customThemes)
   const people = board.memberIds.map((id) => memberById(members, id)).filter((person) => person != null).slice(0, 4)
   return (
     <a
-      className="board-tile"
+      className={simple && board.isTemplate ? "board-tile is-template" : "board-tile"}
       href={boardPath(board.id)}
       style={{ ['--board' as string]: boardHex(board.color) }}
       onClick={(event) => {
@@ -92,7 +312,40 @@ function Tile({ board, members }: { board: BoardSummary; members: Member[] }) {
         <h2>
           {board.starred ? '★ ' : ''}
           {board.title}
+          {simple && board.isTemplate && <span className="home-template-tag">Template</span>}
         </h2>
+        {simple && (
+          <>
+            <p className="home-tile-meta">
+              <span>
+                {board.visibility === 'private' ? 'Private' : 'Workspace'}
+                {' · '}
+                {board.isTemplate
+                  ? String(cardCount) + (cardCount === 1 ? ' card' : ' cards')
+                  : String(board.stats.open) + ' open'}
+              </span>
+              {!board.isTemplate && board.stats.overdue > 0 && (
+                <span className="home-overdue">{board.stats.overdue} overdue</span>
+              )}
+            </p>
+            {!board.isTemplate && (
+              <>
+                <div className="meter" aria-hidden="true">
+                  {board.stats.lists.filter((list) => list.count > 0).map((list) => (
+                    <span key={list.id} className={list.stage === 'done' ? 'is-done' : undefined} style={{ flex: list.count }} />
+                  ))}
+                </div>
+                {people.length > 0 && (
+                  <div className="avatar-stack">
+                    {people.map((person) => <Avatar key={person.id} person={person} size={24} />)}
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        )}
+        {!simple && (
+          <>
         <p className="muted" style={{ margin: 0 }}>
           {board.visibility === 'private' ? 'Private' : 'Workspace'}
           {board.isTemplate ? ' · template' : ''}
@@ -109,6 +362,8 @@ function Tile({ board, members }: { board: BoardSummary; members: Member[] }) {
             <Avatar key={person.id} person={person} size={24} />
           ))}
         </div>
+          </>
+        )}
       </div>
     </a>
   )
