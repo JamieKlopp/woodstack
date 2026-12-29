@@ -20,6 +20,14 @@ Production-ready brand identity assets and design tokens for **Woodstack** (self
 
 The in-app logo (`src/client/logotype.tsx`) draws the adaptive W-Joinery Monogram inline (`currentColor` truss, `var(--ws-accent, #F43F5E)` signal beam) and renders the **Woodstack** wordmark in unboxed Geist SemiBold (`-0.032em`). The Woodstack mark and wordmark are always shown in the header, on the sign-in screen, and in the page title; no setting can remove, replace, or hide them.
 
+## Horizontal lockup spacing
+
+For every horizontal lockup, the full 512×512 mark box is **1.25 × the wordmark font size**, and the mark and wordmark are centered vertically. The gap, measured from the right edge of the mark's SVG box to the text origin, is **mark box × 74/512**, equal to one beam width. At 22px text, the mark is 27.5×27.5px and the gap is 3.97px; at 18px, they are 22.5×22.5px and 3.25px.
+
+The app and Control Tower use the shared CSS variables --ws-lockup-mark-size and --ws-lockup-gap; the standalone OAuth consent page uses the same ratio. Change the font size of the whole lockup so the mark and gap scale together. The SVG and any wrapper must be the same size, without extra padding or margin. The enterprise co-brand keeps its separate spacing beside the Woodstack wordmark. The vertically stacked sign-in logo is separate from this horizontal rule.
+
+Preserve the aspect ratio of wordmark-light.svg, wordmark-dark.svg, and wordmark-adaptive.svg (viewBox="0 0 274.714 64") by setting only the width or only the height and leaving the other dimension auto. After changing brand assets, run npm run build and npx cap sync to refresh the web, iOS, and Android copies.
+
 ## Enterprise installation label and logo
 
 An enterprise installation can add its own identity *beside* the Woodstack brand:

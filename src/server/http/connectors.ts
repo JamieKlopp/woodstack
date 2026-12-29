@@ -249,9 +249,9 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
       padding: 28px;
       box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
     }
-    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
-    .mark { width: 30px; height: 30px; display: grid; place-items: center; }
-    .mark svg { display: block; width: 30px; height: 30px; }
+    .brand { --ws-lockup-mark-size: 1.25em; --ws-lockup-gap: calc(1.25em * 74 / 512); display: flex; align-items: center; gap: var(--ws-lockup-gap); margin-bottom: 18px; font-size: 16px; }
+    .mark { width: var(--ws-lockup-mark-size); height: var(--ws-lockup-mark-size); box-sizing: border-box; flex: 0 0 auto; padding: 0; margin: 0; display: grid; place-items: center; }
+    .mark svg { display: block; width: 100%; height: 100%; flex: 0 0 auto; padding: 0; margin: 0; }
     .mark { color: #111318; --ws-accent: #F43F5E; }
     .mark .ws-truss { fill: currentColor; }
     .mark .ws-signal { fill: var(--ws-accent, #F43F5E); }

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 64" width="320" height="64" fill="none" role="img" aria-label="Woodstack">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 274.714 64" width="274.714" height="64" fill="none" role="img" aria-label="Woodstack">
   <defs>
     <style>
       .ws-wm {
@@ -14,5 +14,5 @@
     <polygon class="ws-truss" points="35,96 109,96 164,287.3 219,96 293,96 327.2,214.9 290.2,343.6 256,224.7 201,416 127,416" fill="currentColor"/>
     <polygon class="ws-signal" points="403,96 477,96 385,416 311,416" fill="var(--ws-accent, #F43F5E)"/>
   </g>
-  <text x="68" y="45.5" class="ws-wm">Woodstack</text>
+  <text x="61.227" y="45.5" class="ws-wm">Woodstack</text>
 </svg>

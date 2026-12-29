@@ -738,9 +738,12 @@ body.dragging { cursor: grabbing; }
 
 /* Instance logo (src/client/logotype.tsx): the W-Joinery Monogram plus the app name in the Geist SemiBold wordmark, or the theme pack's logo image. */
 .wp-logotype {
+  /* Horizontal lockup: mark = 1.25 x wordmark; gap = 74/512 of the mark. */
+  --ws-lockup-mark-size: 1.25em;
+  --ws-lockup-gap: calc(1.25em * 74 / 512);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ws-lockup-gap);
   height: 33px;
   flex: 0 0 auto;
   color: var(--brand-white);
@@ -757,7 +760,15 @@ body.dragging { cursor: grabbing; }
   font-weight: 600;
   letter-spacing: -0.032em;
 }
-.wp-mark { display: block; height: 30px; width: 30px; flex: 0 0 auto; }
+.wp-mark {
+  display: block;
+  box-sizing: border-box;
+  height: var(--ws-lockup-mark-size, 1.25em);
+  width: var(--ws-lockup-mark-size, 1.25em);
+  flex: 0 0 auto;
+  padding: 0;
+  margin: 0;
+}
 .wp-logotype.wp-stacked { flex-direction: column; height: auto; gap: 10px; font-size: 30px; }
 .wp-logotype.wp-stacked .wp-mark { height: 64px; width: 64px; }
 .wp-logotype.wp-has-image img { display: block; height: 33px; width: auto; max-width: 240px; }
@@ -776,7 +787,6 @@ body.dragging { cursor: grabbing; }
 }
 @media (max-width: 800px) {
   .brand .wp-logotype { height: 27px; font-size: 18px; }
-  .brand .wp-mark { height: 24px; width: 24px; }
   .wp-logotype.wp-stacked.wp-has-image img { width: 200px; }
 }
 
@@ -4898,6 +4908,8 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
   min-width: 0;
   padding-left: 2px;
 }
+/* Keep the enterprise co-brand's existing 8px separation. */
+.wp-logotype.wp-horizontal > .wp-cobrand { margin-left: calc(8px - var(--ws-lockup-gap)); }
 .wp-cobrand-sep {
   font-weight: 300;
   font-size: 0.95em;
@@ -7449,9 +7461,12 @@ body, .app, .board-page, .modal {
   min-width: 0;
 }
 
+.ct-logo {
+  gap: var(--ws-lockup-gap);
+}
 .ct-logo .wp-mark {
-  width: 22px;
-  height: 22px;
+  width: var(--ws-lockup-mark-size);
+  height: var(--ws-lockup-mark-size);
 }
 
 .ct-context-pill {
