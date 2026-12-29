@@ -6,6 +6,7 @@ import { serve } from '@hono/node-server'
 import { chromium, type Browser, type Page } from 'playwright-core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { THEME_PRESET_TOKENS } from '../src/shared/customTheme'
+import { BOARD_THEME_KEYS } from '../src/shared/palette'
 import { api, asUser, json, makeApp, type TestApp } from './helpers'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -543,5 +544,135 @@ describe('Chromium home and Control Tower contrast', () => {
       }
     },
     60000,
+  )
+})
+
+// The board contrast test above originally checked an empty Approvals dialog,
+// so it never rendered or measured the pending badge.
+describe('Chromium pending approval badge contrast', () => {
+  it.skipIf(!chrome || !hasClientBuild)(
+    'measures the visible pending badge in the Approvals dialog in every built-in theme and a custom theme',
+    async () => {
+      const t = makeApp({}, { publicDir })
+      let server: ReturnType<typeof serve> | null = null
+      let browser: Browser | null = null
+      try {
+        const cookie = await asUser(t.app, t.password, 'Demo Admin', 'demo.admin')
+        const custom = await api(t.app, cookie, '/api/themes/custom', json({ name: 'Demo Night', tokens: THEME_PRESET_TOKENS.midnight }))
+        expect(custom.status).toBe(201)
+        const agent = await api(t.app, cookie, '/api/admin/agents', json({ name: 'Demo Agent', username: 'demo-agent', role: 'member' }))
+        expect(agent.status).toBe(201)
+        const token = await api(t.app, cookie, '/api/admin/agents/' + agent.data.agent.member.id + '/tokens', json({ name: 'demo-agent', scopes: ['read', 'write'] }))
+        expect(token.status).toBe(201)
+        const themes = [...BOARD_THEME_KEYS, 'custom:' + custom.data.id]
+        const boards: Record<string, string> = {}
+        for (const theme of themes) {
+          const b = await api(t.app, cookie, '/api/boards', json({ title: 'Pending badge board', visibility: 'workspace' }))
+          expect(b.status).toBe(201)
+          boards[theme] = b.data.id
+          const snap = await api(t.app, cookie, '/api/boards/' + b.data.id)
+          const c = await api(t.app, cookie, '/api/lists/' + snap.data.lists[0].id + '/cards', json({ title: 'Pending card', dueAt: '2027-03-05T00:00:00.000Z' }))
+          expect(c.status).toBe(201)
+          const pending = await t.app.request('http://localhost/api/cards/' + c.data.cards[0].id, {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token.data.token },
+            body: JSON.stringify({ dueAt: '2027-03-20T00:00:00.000Z' }),
+          })
+          expect(pending.status).toBe(202)
+        }
+
+        for (const theme of themes) {
+          const patched = await api(t.app, cookie, '/api/boards/' + boards[theme], {
+            method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ theme }),
+          })
+          expect(patched.status, theme + ' ' + patched.text).toBe(200)
+        }
+
+        const port = await new Promise<number>((resolve) => {
+          server = serve({ fetch: t.app.fetch, hostname: '127.0.0.1', port: 0 }, (info) => resolve(info.port))
+        })
+        const base = 'http://127.0.0.1:' + String(port)
+        browser = await chromium.launch({ executablePath: chrome!, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
+        const context = await browser.newContext({ viewport: { width: 1440, height: 960 }, reducedMotion: 'reduce' })
+        const [name, ...rest] = cookie.split('=')
+        await context.addCookies([{ name, value: rest.join('='), url: base }])
+        const page = await context.newPage()
+        const failures: string[] = []
+
+        for (const theme of themes) {
+          await page.goto(base + '/b/' + boards[theme], { waitUntil: 'networkidle' })
+          await page.getByRole('button', { name: /^Approvals/ }).click()
+          const dialog = page.getByRole('dialog', { name: 'Agent Approvals & Exception Queue' })
+          await dialog.waitFor()
+          const badge = dialog.locator('.approvals-list .proposal-card.status-pending .proposal-status.st-pending')
+          await badge.first().waitFor({ state: 'visible' })
+          expect(await badge.count(), theme + ' pending badge').toBe(1)
+          expect((await badge.textContent())?.trim()).toBe('pending')
+
+          const measured = await badge.evaluate((el) => {
+            const canvas = document.createElement('canvas')
+            canvas.width = canvas.height = 1
+            const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+            function parse(c: string) {
+              const m = c.match(/^rgba?\(([^)]+)\)$/)
+              if (m) {
+                const p = m[1].split(/[,\s/]+/).filter(Boolean).map(Number)
+                return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }
+              }
+              ctx.clearRect(0, 0, 1, 1)
+              ctx.fillStyle = c
+              ctx.fillRect(0, 0, 1, 1)
+              const d = ctx.getImageData(0, 0, 1, 1).data
+              return { r: d[0], g: d[1], b: d[2], a: d[3] / 255 }
+            }
+            function mix(fg: ReturnType<typeof parse>, bg: ReturnType<typeof parse>, opacity = 1) {
+              const a = fg.a * opacity
+              return { r: fg.r * a + bg.r * (1 - a), g: fg.g * a + bg.g * (1 - a), b: fg.b * a + bg.b * (1 - a), a: 1 }
+            }
+            function lum(c: { r: number; g: number; b: number }) {
+              const f = (v: number) => {
+                v /= 255
+                return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+              }
+              return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
+            }
+            const stack: ReturnType<typeof parse>[] = []
+            let opacity = 1
+            for (let n: Element | null = el; n; n = n.parentElement) {
+              const s = getComputedStyle(n)
+              opacity *= Number(s.opacity)
+              const bg = parse(s.backgroundColor)
+              if (bg.a > 0) stack.push(bg)
+              if (bg.a >= 0.99) break
+            }
+            let bg = { r: 255, g: 255, b: 255, a: 1 }
+            for (let i = stack.length - 1; i >= 0; i--) bg = mix(stack[i], bg)
+            const color = parse(getComputedStyle(el).color)
+            const fg = mix(color, bg, opacity)
+            const l1 = lum(fg), l2 = lum(bg)
+            const hex = (c: { r: number; g: number; b: number }) => '#' + [c.r, c.g, c.b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')
+            return {
+              ratio: (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05),
+              color: hex(fg),
+              bg: hex(bg),
+              appliedTheme: document.querySelector('.app')?.getAttribute('data-theme'),
+            }
+          })
+          const label = theme.startsWith('custom:') ? 'custom midnight' : theme
+          console.log('PENDING_BADGE ' + JSON.stringify({ theme: label, ...measured, ratio: Math.round(measured.ratio * 100) / 100 }))
+          expect(measured.appliedTheme, label).toBe(theme.startsWith('custom:') ? 'custom' : theme)
+          if (measured.ratio < 4.5) failures.push(label + ': ' + measured.ratio.toFixed(2) + ' (' + measured.color + ' on ' + measured.bg + ')')
+        }
+        expect(failures).toEqual([])
+      } finally {
+        await browser?.close()
+        if (server) {
+          const closing = server as ReturnType<typeof serve>
+          await new Promise<void>((resolve) => closing.close(() => resolve()))
+        }
+        t.cleanup()
+      }
+    },
+    120000,
   )
 })

@@ -6030,7 +6030,7 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
 .proposal-status.st-pending {
   background: var(--accent-soft);
   border-color: var(--wp-primary);
-  color: var(--wp-primary);
+  color: var(--ink);
 }
 .proposal-status.st-approved {
   border-color: var(--wp-success);
