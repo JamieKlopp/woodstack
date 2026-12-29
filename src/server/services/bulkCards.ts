@@ -12,6 +12,7 @@ import { getListRow } from './lists'
 import { requireBoardAccess } from './permissions'
 import type { Actor, CardRow } from './rows'
 import type { CardSummary } from '../../shared/types'
+import { bulkMaxCards } from './rateLimit'
 import { enforceGate, maybeGateBulkCards } from './approvals'
 
 export interface BulkMoveCardsInput {
@@ -39,11 +40,12 @@ export interface BulkCardsResult {
   cards: CardSummary[]
 }
 
-const MAX_BULK = 200
+/** Default bulk cap; the effective cap is WOODSTACK_RATE_BULK_MAX_CARDS / admin override (default 100). */
+export const MAX_BULK = 100
 
-export function normalizeCardIds(raw: unknown): string[] {
+export function normalizeCardIds(raw: unknown, max: number = MAX_BULK): string[] {
   if (!Array.isArray(raw) || raw.length === 0) throw badRequest('cardIds must be a non-empty list of card ids')
-  if (raw.length > MAX_BULK) throw badRequest('You can move or copy up to ' + MAX_BULK + ' cards at a time')
+  if (raw.length > max) throw badRequest('You can move or copy up to ' + max + ' cards at a time')
   const out: string[] = []
   for (const v of raw) {
     if (typeof v !== 'string' || !v.trim()) throw badRequest('cardIds must be a list of card ids')
@@ -82,7 +84,7 @@ function bypass(actor: Actor): Actor {
 /** Moves several cards to one list in a single transaction. Agents pause for approval under default gates. */
 export function bulkMoveCards(ctx: Ctx, actor: Actor, boardId: string, input: BulkMoveCardsInput): BulkCardsResult {
   requireBoardAccess(ctx, actor.member, boardId, 'edit')
-  const cardIds = normalizeCardIds(input.cardIds)
+  const cardIds = normalizeCardIds(input.cardIds, bulkMaxCards(ctx))
   const target = getListRow(ctx, input.targetListId)
   if (target.archived_at) throw badRequest('That list is archived')
   requireBoardAccess(ctx, actor.member, target.board_id, 'edit')
@@ -116,7 +118,7 @@ export function bulkMoveCards(ctx: Ctx, actor: Actor, boardId: string, input: Bu
 /** Copies several cards into one list in a single transaction. Agents pause for approval under default gates. */
 export function bulkCopyCards(ctx: Ctx, actor: Actor, boardId: string, input: BulkCopyCardsInput): BulkCardsResult {
   requireBoardAccess(ctx, actor.member, boardId, 'view')
-  const cardIds = normalizeCardIds(input.cardIds)
+  const cardIds = normalizeCardIds(input.cardIds, bulkMaxCards(ctx))
   const target = getListRow(ctx, input.targetListId)
   if (target.archived_at) throw badRequest('That list is archived')
   requireBoardAccess(ctx, actor.member, target.board_id, 'edit')

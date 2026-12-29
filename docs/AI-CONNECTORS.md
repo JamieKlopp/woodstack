@@ -272,3 +272,7 @@ When all four default gates (`schedule_shift`, `move_done_blocked`, `delete_card
 - MCP: `bulk_move_cards` and `bulk_copy_cards`.
 - UI: tick the checkbox on Kanban cards or table rows, then use the floating bar (**Move to list…**, **Copy to list…**, **Clear selection**).
 - Each bulk operation runs in one transaction, writes a `cards.bulk_moved` / `cards.bulk_copied` audit entry, and broadcasts board updates. Agent bulk operations queue one proposal that can be approved and undone.
+
+## Rate limits
+
+A workspace can connect unlimited AI agents; only throughput is limited. Agent tokens get 120 requests/min (burst 60) and 60 writes/min, all agents together get 1,200 requests/min and 600 writes/min per workspace, and bulk move/copy takes up to 100 cards per call. Over the limit, REST returns `429` with `Retry-After`, and MCP returns an `isError` tool result or JSON-RPC error `-32029` with a retry hint. See [RATE-LIMITS.md](RATE-LIMITS.md) for every default, header, and self-host override.

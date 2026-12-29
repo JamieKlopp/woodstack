@@ -18,6 +18,7 @@ import {
 import { HttpError, badRequest, forbidden } from '../util/errors'
 import { readJson, requireActor, type AppEnv } from './helpers'
 import { assertSessionAuth, createApiToken, listApiTokens, revokeApiToken } from '../services/apiTokens'
+import { principalForAuth } from '../services/rateLimit'
 import { handleMcpPayload, parseError, MCP_LATEST_PROTOCOL, MCP_PROTOCOL_VERSIONS } from '../mcp/server'
 import {
   OAUTH_SUPPORTED_SCOPES,
@@ -773,13 +774,16 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
     }
     const requestedProto = c.req.header('mcp-protocol-version')?.trim()
     const negotiatedProto = requestedProto && MCP_PROTOCOL_VERSIONS.includes(requestedProto) ? requestedProto : MCP_LATEST_PROTOCOL
+    const rateLimitHeaders: Record<string, string> = {}
     const caller = {
       actor: { member: auth.member, clientId: 'mcp' },
       scopes: auth.apiToken ? auth.apiToken.scopes : null,
+      rateLimit: principalForAuth(ctx, auth),
+      rateLimitHeaders,
     }
     const { status, body } = await handleMcpPayload(ctx, caller, payload)
-    if (body === null) return withCors(c.body(null, status))
-    return withCors(c.json(body, status, { 'mcp-protocol-version': negotiatedProto }))
+    if (body === null) return withCors(c.body(null, status, rateLimitHeaders))
+    return withCors(c.json(body, status, { 'mcp-protocol-version': negotiatedProto, ...rateLimitHeaders }))
   })
 
   // Stateless server: no SSE stream to open and no session to delete.

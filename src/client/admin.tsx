@@ -10,6 +10,7 @@ import { BrandingPanel } from './brandingAdmin'
 import { AgentsAdminPanel } from './agentsAdmin'
 import { AuditLogPanel } from './auditLogPanel'
 import { SsoAdminPanel } from './ssoAdmin'
+import { RateLimitsPanel } from './rateLimitsAdmin'
 
 interface BoardAccess { boardId: string; title: string; role: Role; visibility: string; archived: boolean; addedAt: string }
 interface AdminUser {
@@ -186,6 +187,7 @@ export function AdminPage() {
           <SsoAdminPanel onChanged={() => void refresh()} />
           <AgentsAdminPanel users={users} onChanged={() => void refresh()} />
           <BrandingPanel onChanged={() => void refresh()} />
+          <RateLimitsPanel />
           <section className="adm-audit-unified">
             <h2>Audit Log (Humans &amp; AI Agents)</h2>
             <p className="muted">Inspect every human action, AI agent action, proposal, approval, and rejection across the workspace.</p>

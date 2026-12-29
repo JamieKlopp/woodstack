@@ -58,6 +58,6 @@ export function corsMiddleware(config: Config): MiddlewareHandler<AppEnv> {
     await next()
     c.res.headers.set('access-control-allow-origin', allowed)
     c.res.headers.append('vary', 'Origin')
-    c.res.headers.set('access-control-expose-headers', 'content-disposition, content-length, content-type')
+    c.res.headers.set('access-control-expose-headers', 'content-disposition, content-length, content-type, retry-after, ratelimit-limit, ratelimit-remaining, ratelimit-reset')
   }
 }

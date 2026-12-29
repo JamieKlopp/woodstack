@@ -323,7 +323,7 @@ describe('board admin migration', () => {
       expect(roleOf('bd_ok', 'mb_ri')).toBeNull()
       const adminless = ctx.db.all("SELECT id FROM boards b WHERE NOT EXISTS (SELECT 1 FROM board_members x WHERE x.board_id = b.id AND x.role = 'admin')")
       expect(adminless).toEqual([])
-      expect(ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(28)
+      expect(ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(29)
       ctx.db.close()
     } finally {
       rmSync(dir, { recursive: true, force: true })

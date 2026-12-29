@@ -51,6 +51,14 @@ import { runWithTokenScope, tokenAllowedBoardIds } from '../services/tokenScope'
 import { bulkCopyCards, bulkMoveCards } from '../services/bulkCards'
 import { enforceRestTokenScope } from '../services/tokenScopeHttp'
 import { registerConnectorRoutes } from './connectors'
+import {
+  acquireSseSlot,
+  bulkMaxCards,
+  checkRateLimit,
+  getRateLimitSettings,
+  principalForAuth,
+  updateRateLimitSettings,
+} from '../services/rateLimit'
 import { memberDto, listMembers, updateMember, updateOwnProfile, createMember, getMember } from '../services/members'
 import { AVATAR_MAX_BYTES, avatarEditInfo, clearAvatar, openAvatar, openAvatarOriginal, setAvatar } from '../services/avatars'
 import { THUMBNAIL_MAX_BYTES, clearBoardThumbnail, openBoardThumbnail, setBoardThumbnail, setBoardThumbnailUrl } from '../services/boardThumbnails'
@@ -329,6 +337,90 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
       if (!c.res.headers.get('x-content-type-options')) c.header('x-content-type-options', 'nosniff')
       if (!c.res.headers.get('referrer-policy')) c.header('referrer-policy', 'same-origin')
     })
+  })
+
+  // Shared REST rate limiting (the MCP handler calls the same checkRateLimit for each JSON-RPC message).
+  app.use('*', async (c, next) => {
+    const rel = relativePath(c.req.path, ctx.config.basePath)
+    const method = c.req.method.toUpperCase()
+    const limitedPath = rel.startsWith('/api/') || rel.startsWith('/files/') || rel.startsWith('/embed/api/')
+    const exempt = rel === '/api/openapi.json' || method === 'OPTIONS'
+    const principal = limitedPath && !exempt ? principalForAuth(ctx, c.get('auth')) : null
+    if (!principal) return next()
+    const write = !(method === 'GET' || method === 'HEAD')
+    let writeCost = 1
+    const bulk = write && method === 'POST' && /^\/api\/boards\/[^/]+\/cards\/bulk-(move|copy)$/.test(rel)
+    if (bulk) {
+      try {
+        const body = (await c.req.raw.clone().json()) as { cardIds?: unknown }
+        if (Array.isArray(body?.cardIds)) {
+          const ids = new Set(body.cardIds.filter((v): v is string => typeof v === 'string' && !!v.trim()).map((v) => v.trim()))
+          writeCost = Math.max(1, ids.size || body.cardIds.length)
+          const max = bulkMaxCards(ctx, principal.workspaceId)
+          if (body.cardIds.length > max) {
+            return c.json({ error: 'bad_request', message: 'You can move or copy up to ' + max + ' cards at a time' }, 400)
+          }
+        }
+      } catch {
+        // Invalid JSON: charge one write and let the route report the error.
+      }
+    }
+    const decision = checkRateLimit(ctx, { principal, write, writeCost, route: method + ' ' + rel })
+    if (!decision.allowed) {
+      return c.json(
+        { error: 'rate_limited', message: decision.message, retryAfterSec: decision.retryAfterSec, scope: decision.scope },
+        429,
+        decision.headers,
+      )
+    }
+    if (rel === '/api/events' && method === 'GET') {
+      const slot = acquireSseSlot(ctx, principal, 'GET ' + rel)
+      if (!slot.ok) {
+        return c.json({ error: 'rate_limited', message: slot.message, retryAfterSec: slot.retryAfterSec, scope: slot.scope }, 429, {
+          ...decision.headers,
+          ...slot.headers,
+        })
+      }
+      // Client disconnects abort the request signal; release even if nobody is reading the wrapped body.
+      c.req.raw.signal?.addEventListener('abort', () => slot.release(), { once: true })
+      try {
+        await next()
+      } catch (err) {
+        slot.release()
+        throw err
+      }
+      // Release the stream slot when the client disconnects or the stream ends.
+      const body = c.res.body
+      if (body && (c.res.headers.get('content-type') ?? '').includes('text/event-stream')) {
+        const reader = body.getReader()
+        const wrapped = new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            try {
+              const { done, value } = await reader.read()
+              if (done) {
+                slot.release()
+                controller.close()
+              } else controller.enqueue(value)
+            } catch (err) {
+              slot.release()
+              controller.error(err)
+            }
+          },
+          cancel(reason) {
+            slot.release()
+            return reader.cancel(reason)
+          },
+        })
+        c.res = new Response(wrapped, c.res)
+      } else {
+        slot.release()
+      }
+    } else {
+      await next()
+    }
+    for (const [k, v] of Object.entries(decision.headers)) {
+      if (!c.res.headers.has(k)) c.res.headers.set(k, v)
+    }
   })
 
   // Public liveness check. "app" lets the native apps confirm an address is a Waypoint server.
@@ -824,6 +916,17 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
     const actor = adminActor(c)
     const origin = new URL(c.req.url).origin
     return c.json(deleteAdminOidcConfig(ctx, actor, origin))
+  })
+
+  app.get('/api/admin/rate-limits', (c) => {
+    const actor = adminActor(c)
+    return c.json(getRateLimitSettings(ctx, actor))
+  })
+
+  app.put('/api/admin/rate-limits', async (c) => {
+    const actor = adminActor(c)
+    const body = await readJson(c)
+    return c.json(updateRateLimitSettings(ctx, actor, body))
   })
 
   app.get('/api/admin/users', (c) => {

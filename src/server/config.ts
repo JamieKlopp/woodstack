@@ -39,6 +39,8 @@ export interface Config {
   encryptionKey: string | null
   /** Commercial Enterprise feature gate for OIDC SSO (WOODSTACK_SSO_ENABLED / WAYPOINT_SSO_ENABLED). */
   ssoEnabled: boolean
+  /** API/MCP rate limits (WOODSTACK_RATE_*). See docs/RATE-LIMITS.md. */
+  rateLimits: RateLimitConfig
   jira: {
     baseUrl: string | null
     email: string | null
@@ -47,6 +49,51 @@ export interface Config {
     /** "basic" (Cloud email + token), "bearer" (Data Center PAT or an OAuth access token), or "oauth" (bearer until 3LO is wired). */
     auth: 'basic' | 'bearer' | 'oauth'
     apiVersion: '2' | '3'
+  }
+}
+
+export interface RateLimitConfig {
+  /** WOODSTACK_RATE_LIMITS=off disables every new limit (self-hosters). */
+  enabled: boolean
+  /** Per agent token, REST + MCP combined: sustained requests per minute. */
+  tokenPerMinute: number
+  /** Per agent token: token-bucket burst capacity. */
+  tokenBurst: number
+  /** Per agent token: sustained writes per minute. */
+  tokenWritesPerMinute: number
+  /** Per agent token: write-bucket burst capacity (at least the bulk card cap so one max bulk call fits). */
+  tokenWriteBurst: number
+  sessionPerMinute: number
+  workspacePerMinute: number
+  workspaceWritesPerMinute: number
+  bulkMaxCards: number
+  ssePerToken: number
+  ssePerWorkspace: number
+  webhooksPerBoard: number
+}
+
+function positive(v: string | undefined, fallback: number): number {
+  const n = num(v, fallback)
+  return Number.isFinite(n) && n > 0 ? n : fallback
+}
+
+export function loadRateLimitConfig(env: NodeJS.ProcessEnv): RateLimitConfig {
+  const limitsRaw = (envGet(env, 'RATE_LIMITS') ?? 'on').trim().toLowerCase()
+  const tokenWritesPerMinute = positive(envGet(env, 'RATE_TOKEN_WRITES_PER_MIN'), 60)
+  const bulkMaxCards = Math.max(1, Math.floor(positive(envGet(env, 'RATE_BULK_MAX_CARDS'), 100)))
+  return {
+    enabled: !['off', '0', 'false', 'no', 'disabled'].includes(limitsRaw),
+    tokenPerMinute: positive(envGet(env, 'RATE_TOKEN_PER_MIN'), 120),
+    tokenBurst: positive(envGet(env, 'RATE_TOKEN_BURST'), 60),
+    tokenWritesPerMinute,
+    tokenWriteBurst: positive(envGet(env, 'RATE_TOKEN_WRITE_BURST'), Math.max(tokenWritesPerMinute, bulkMaxCards)),
+    sessionPerMinute: positive(envGet(env, 'RATE_SESSION_PER_MIN'), 300),
+    workspacePerMinute: positive(envGet(env, 'RATE_WORKSPACE_PER_MIN'), 1200),
+    workspaceWritesPerMinute: positive(envGet(env, 'RATE_WORKSPACE_WRITES_PER_MIN'), 600),
+    bulkMaxCards,
+    ssePerToken: Math.floor(positive(envGet(env, 'RATE_SSE_PER_TOKEN'), 10)),
+    ssePerWorkspace: Math.floor(positive(envGet(env, 'RATE_SSE_PER_WORKSPACE'), 200)),
+    webhooksPerBoard: Math.floor(positive(envGet(env, 'RATE_WEBHOOKS_PER_BOARD'), 25)),
   }
 }
 
@@ -147,6 +194,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     encryptionKey: envGet(env, 'ENCRYPTION_KEY')?.trim() || null,
     ssoEnabled: bool(envGet(env, 'SSO_ENABLED'), false),
     jira: jiraConfig(env),
+    rateLimits: loadRateLimitConfig(env),
     ...overrides,
   }
   return cfg

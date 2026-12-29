@@ -957,6 +957,19 @@ const MIGRATIONS: string[] = [
   CREATE INDEX agent_proposals_ws_status ON agent_proposals(workspace_id, status, created_at DESC);
   CREATE INDEX agent_proposals_agent ON agent_proposals(agent_member_id, created_at DESC);
   `,
+  // 29: Per-workspace rate limit overrides (Admin Console) + OAuth access token family for stable rate-limit keys.
+  `
+  CREATE TABLE workspace_rate_limits (
+    workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+    overrides_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL,
+    updated_by_member_id TEXT REFERENCES members(id) ON DELETE SET NULL
+  );
+
+  -- OAuth access tokens remember their refresh-token family so a refreshed token keeps the same rate-limit bucket.
+  ALTER TABLE oauth_tokens ADD COLUMN family_id TEXT;
+  CREATE INDEX oauth_tokens_family ON oauth_tokens(family_id);
+  `,
 ]
 
 /** Migrations (0-based index) that rebuild tables and must run with foreign keys switched off. */

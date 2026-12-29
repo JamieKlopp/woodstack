@@ -1,12 +1,13 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Ctx } from '../context'
 import type { BoardWebhook, WebhookDelivery, WebhookEventType, WebhookPreset } from '../../shared/types'
-import { badRequest, notFound } from '../util/errors'
+import { badRequest, HttpError, notFound } from '../util/errors'
 import { newId } from '../util/ids'
 import { requireBoardAccess } from './permissions'
 import { enforceGate, maybeGateCreateWebhook, maybeGateDeleteWebhook, maybeGateUpdateWebhook } from './approvals'
 import type { Actor } from './rows'
 import { decryptSecret, encryptSecret } from './aiProviders'
+import { webhooksPerBoard } from './rateLimit'
 import { assertSafePublicUrl, validateWebhookUrlSync, type LookupFn } from '../security/ssrf'
 
 export const WEBHOOK_PRESETS: readonly WebhookPreset[] = ['generic', 'slack', 'teams']
@@ -314,6 +315,13 @@ export function createBoardWebhook(
 ): { webhook: BoardWebhook; secret: string } {
   requireBoardAccess(ctx, actor.member, boardId, 'admin')
   enforceGate(maybeGateCreateWebhook(ctx, actor, boardId, input))
+  const webhookCap = webhooksPerBoard(ctx)
+  if (webhookCap !== null) {
+    const existing = ctx.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM board_webhooks WHERE board_id = ?', [boardId])?.n ?? 0
+    if (existing >= webhookCap) {
+      throw new HttpError(409, 'webhook_limit_reached', 'This board already has ' + existing + ' webhooks (limit ' + webhookCap + ' per board). Delete an unused webhook before adding another.')
+    }
+  }
   const name = (input.name ?? '').trim().slice(0, 120)
   if (!name) throw badRequest('Webhook name is required')
   const parsedUrl = validateWebhookUrlSync(input.url, { allowHttp: false })

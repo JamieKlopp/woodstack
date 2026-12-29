@@ -611,17 +611,17 @@ function issueTokenPair(
 
   const accessToken = OAUTH_TOKEN_PREFIX + randomBytes(32).toString('base64url')
   const accessId = newId('ot')
+  const fid = familyId ?? newId('of')
   const accessExpiresAt = new Date(now.getTime() + ACCESS_TOKEN_TTL_SEC * 1000).toISOString()
   ctx.db.run(
-    `INSERT INTO oauth_tokens (id, workspace_id, token_hash, client_id, member_id, scopes_json, resource, expires_at, created_at, allowed_board_ids, workspace_scope)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO oauth_tokens (id, workspace_id, token_hash, client_id, member_id, scopes_json, resource, expires_at, created_at, allowed_board_ids, workspace_scope, family_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [accessId, ctx.workspaceId, sha256(accessToken), client.client_id, member.id, JSON.stringify(scopes), resource, accessExpiresAt, nowStr,
-     boardScopeColumns(boardScope).allowed, boardScopeColumns(boardScope).workspace],
+     boardScopeColumns(boardScope).allowed, boardScopeColumns(boardScope).workspace, fid],
   )
 
   const refreshToken = OAUTH_REFRESH_PREFIX + randomBytes(36).toString('base64url')
   const refreshId = newId('or')
-  const fid = familyId ?? newId('of')
   const refreshExpiresAt = new Date(now.getTime() + REFRESH_TOKEN_TTL_SEC * 1000).toISOString()
   ctx.db.run(
     `INSERT INTO oauth_refresh_tokens

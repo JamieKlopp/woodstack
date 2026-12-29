@@ -933,7 +933,7 @@ export const MCP_TOOLS: McpToolDef[] = [
     inputSchema: schema(
       {
         boardId: str('Board id the cards belong to.'),
-        cardIds: { type: 'array', items: { type: 'string' }, description: 'Card ids to move (1 to 200).' },
+        cardIds: { type: 'array', items: { type: 'string' }, description: 'Card ids to move (1 to 100 by default).' },
         targetListId: str('Destination list id.'),
         listId: str('Alias for targetListId.'),
         position: int('Optional zero-based position of the first moved card in the destination list.'),
@@ -956,7 +956,7 @@ export const MCP_TOOLS: McpToolDef[] = [
     inputSchema: schema(
       {
         boardId: str('Board id the cards belong to.'),
-        cardIds: { type: 'array', items: { type: 'string' }, description: 'Card ids to copy (1 to 200).' },
+        cardIds: { type: 'array', items: { type: 'string' }, description: 'Card ids to copy (1 to 100 by default).' },
         targetListId: str('Destination list id.'),
         listId: str('Alias for targetListId.'),
         position: int('Optional zero-based position of the first copied card in the destination list.'),

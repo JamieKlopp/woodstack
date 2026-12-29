@@ -99,7 +99,7 @@ describe('Sprint #4 — Agent Approval Gates + Audit Log Polish (Migration 24)',
   it('migrates cleanly to schema version 24 with approval_policies, agent_proposals, and audit_log tables', () => {
     const t = makeApp()
     current = t
-    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(28)
+    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(29)
     const tables = t.ctx.db
       .all<{ name: string }>(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('approval_policies', 'agent_proposals', 'audit_log')",

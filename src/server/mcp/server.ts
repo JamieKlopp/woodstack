@@ -4,6 +4,7 @@ import type { ApiScope } from '../services/apiTokens'
 import { listVisibleBoards, getSnapshot } from '../services/boards'
 import { PendingApprovalError } from '../util/errors'
 import { MCP_TOOLS, errorMessage, toolDescriptors } from './tools'
+import { bulkMaxCards, checkRateLimit, type RateLimitDecision, type RateLimitPrincipal } from '../services/rateLimit'
 
 /**
  * Stateless Model Context Protocol server (JSON-RPC 2.0).
@@ -17,6 +18,10 @@ export interface McpCaller {
   actor: Actor
   /** Scopes of the API/OAuth token, or null when a normal signed-in session is used (full access). */
   scopes: ApiScope[] | null
+  /** Rate-limit principal (token or session). When absent, rate limits are not applied. */
+  rateLimit?: RateLimitPrincipal | null
+  /** Collects RateLimit-* headers for the HTTP response. */
+  rateLimitHeaders?: Record<string, string>
 }
 
 type Id = string | number | null
@@ -84,6 +89,38 @@ function readResource(ctx: Ctx, caller: McpCaller, uri: unknown) {
   return { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }] }
 }
 
+function toolByName(name: unknown) {
+  return typeof name === 'string' ? MCP_TOOLS.find((t) => t.name === name) : undefined
+}
+
+/** Applies the shared rate limiter to one JSON-RPC message. Returns a response when throttled. */
+function enforceMcpRateLimit(ctx: Ctx, caller: McpCaller, method: string, params: Record<string, unknown>, id: Id): JsonRpcResponse | null {
+  const principal = caller.rateLimit
+  if (!principal) return null
+  const tool = method === 'tools/call' ? toolByName(params.name) : undefined
+  const write = !!tool && tool.scope === 'write'
+  let writeCost = 1
+  if (write && (tool!.name === 'bulk_move_cards' || tool!.name === 'bulk_copy_cards')) {
+    const ids = params.arguments && typeof params.arguments === 'object' ? (params.arguments as Record<string, unknown>).cardIds : undefined
+    if (Array.isArray(ids)) {
+      const max = bulkMaxCards(ctx, principal.workspaceId)
+      if (ids.length > max) return ok(id, textResult('You can move or copy up to ' + max + ' cards at a time', true))
+      const unique = new Set(ids.filter((v): v is string => typeof v === 'string' && !!v.trim()).map((v) => v.trim()))
+      writeCost = Math.max(1, unique.size || ids.length)
+    }
+  }
+  const decision: RateLimitDecision = checkRateLimit(ctx, {
+    principal,
+    write,
+    writeCost,
+    route: 'MCP ' + method + (tool ? ' ' + tool.name : ''),
+  })
+  if (decision.limited && caller.rateLimitHeaders) Object.assign(caller.rateLimitHeaders, decision.headers)
+  if (decision.allowed) return null
+  if (method === 'tools/call') return ok(id, textResult(decision.message, true))
+  return fail(id, -32029, decision.message, { error: 'rate_limited', retryAfterSec: decision.retryAfterSec, scope: decision.scope })
+}
+
 async function callTool(ctx: Ctx, caller: McpCaller, params: Record<string, unknown>) {
   const name = params.name
   if (typeof name !== 'string') throw fail(null, INVALID_PARAMS, 'Tool name is required')
@@ -117,6 +154,8 @@ export async function handleMcpMessage(ctx: Ctx, caller: McpCaller, message: unk
   const method = msg.method
   if (!hasId) return null // notification (e.g. notifications/initialized)
   const params = (msg.params && typeof msg.params === 'object' && !Array.isArray(msg.params) ? msg.params : {}) as Record<string, unknown>
+  const throttled = enforceMcpRateLimit(ctx, caller, method, params, id)
+  if (throttled) return throttled
   try {
     switch (method) {
       case 'initialize': {
