@@ -282,7 +282,7 @@ describe('Bulk move and bulk copy', () => {
 describe('Board- and workspace-scoped tokens', () => {
   it('migrates to schema version 28 with board scope columns', () => {
     const t = (current = makeApp())
-    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(30)
+    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(31)
     for (const table of ['api_tokens', 'oauth_tokens', 'oauth_auth_codes', 'oauth_refresh_tokens']) {
       const cols = t.ctx.db.all<{ name: string }>('PRAGMA table_info(' + table + ')').map((c) => c.name)
       expect(cols).toContain('allowed_board_ids')

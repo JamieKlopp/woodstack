@@ -1,4 +1,5 @@
 import type { Ctx } from '../context'
+import { rejectCredentialFields } from '../db/proposalSecrets'
 import type {
   BoardRule,
   RuleActionConfig,
@@ -163,6 +164,8 @@ export function createBoardRule(
 ): BoardRule {
   requireBoardAccess(ctx, actor.member, boardId, 'edit')
   validateRuleInput(input)
+  rejectCredentialFields(input.condition, 'condition')
+  rejectCredentialFields(input.action, 'action')
   enforceGate(maybeGateCreateRule(ctx, actor, boardId, input))
   const now = ctx.now().toISOString()
   const name = (input.name ?? '').trim() || `${input.triggerType} → ${input.actionType}`
@@ -207,6 +210,8 @@ export function updateBoardRule(
   const existing = ctx.db.get<BoardRuleRow>('SELECT * FROM board_rules WHERE id = ?', [ruleId])
   if (!existing) throw notFound('Rule not found')
   requireBoardAccess(ctx, actor.member, existing.board_id, 'edit')
+  rejectCredentialFields(patch.condition, 'condition')
+  rejectCredentialFields(patch.action, 'action')
   enforceGate(maybeGateUpdateRule(ctx, actor, ruleId, patch as Record<string, unknown>))
   const cur = ruleDto(existing)
   const nextTrigger = patch.triggerType ?? cur.triggerType

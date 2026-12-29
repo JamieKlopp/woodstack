@@ -747,6 +747,13 @@ export const MCP_TOOLS: McpToolDef[] = [
           default: 'woodstack',
           description: 'Signature format. woodstack (default): x-woodstack-signature. stripe: also sends x-woodstack-stripe-signature as t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">.',
         },
+        secret: {
+          type: 'string',
+          minLength: 8,
+          maxLength: 200,
+          description: 'Optional signing secret, 8 to 200 characters, used exactly as supplied. Empty values and leading or trailing whitespace are rejected. Omit to generate one.',
+          writeOnly: true,
+        },
         mentionedUserId: {
           type: ['string', 'null'],
           description: 'Optional member id. When set, mention.created is delivered only if this member was mentioned. Other events are unaffected. The member must have access to the board.',
@@ -760,6 +767,7 @@ export const MCP_TOOLS: McpToolDef[] = [
         url: reqStr(args, 'url', 500),
         preset: (optStr(args, 'preset', 20) as WebhookPreset | undefined) ?? 'generic',
         events: (optStrList(args, 'events') as WebhookEventType[] | undefined) ?? ['card.created', 'card.moved', 'card.updated', 'card.completed'],
+        ...(args.secret !== undefined ? { secret: args.secret as string } : {}),
         ...(args.signatureFormat !== undefined ? { signatureFormat: args.signatureFormat as 'woodstack' | 'stripe' } : {}),
         ...(args.mentionedUserId !== undefined ? { mentionedUserId: args.mentionedUserId as string | null } : {}),
       }),

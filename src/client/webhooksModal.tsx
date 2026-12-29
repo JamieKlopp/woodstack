@@ -76,7 +76,8 @@ export function WebhooksModal({ boardId, onClose }: Props) {
 
   useEffect(() => {
     let alive = true
-    api<{ members: Array<{ id: string; displayName: string }> }>('api/members')
+    setMembers([])
+    api<{ members: Array<{ id: string; displayName: string }> }>('api/boards/' + encodeURIComponent(boardId) + '/webhooks/mention-members')
       .then((res) => {
         if (alive) setMembers(res.members ?? [])
       })
@@ -86,7 +87,7 @@ export function WebhooksModal({ boardId, onClose }: Props) {
     return () => {
       alive = false
     }
-  }, [])
+  }, [boardId])
 
   function toggleEvent(ev: WebhookEventType) {
     setEvents((prev) => (prev.includes(ev) ? prev.filter((e) => e !== ev) : [...prev, ev]))
@@ -353,7 +354,7 @@ export function WebhooksModal({ boardId, onClose }: Props) {
                         >
                           <option value="">Anyone</option>
                           {wh.mentionedUserId && !members.some((m) => m.id === wh.mentionedUserId) && (
-                            <option value={wh.mentionedUserId}>{wh.mentionedUserId}</option>
+                            <option value={wh.mentionedUserId} disabled>Previously selected member (unavailable)</option>
                           )}
                           {members.map((m) => (
                             <option key={m.id} value={m.id}>

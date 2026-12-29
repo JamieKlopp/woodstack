@@ -7,6 +7,7 @@ import { accessFor, requireBoardAccess } from './permissions'
 import { enforceGate, maybeGateCreateWebhook, maybeGateDeleteWebhook, maybeGateUpdateWebhook } from './approvals'
 import type { Actor, MemberRow } from './rows'
 import { decryptSecret, encryptSecret } from './aiProviders'
+import { assertNoWebhookSecretUpdate, validateWebhookSecret } from '../db/proposalSecrets'
 import { webhooksPerBoard } from './rateLimit'
 import { assertSafePublicUrl, validateWebhookUrlSync, type LookupFn } from '../security/ssrf'
 
@@ -127,6 +128,19 @@ function cleanSignatureFormat(value: unknown): WebhookSignatureFormat {
   throw badRequest('signatureFormat must be woodstack or stripe')
 }
 
+function isEligibleMentionMember(ctx: Ctx, member: MemberRow, board: Parameters<typeof accessFor>[2]): boolean {
+  return !member.deactivated_at && member.status !== 'suspended' && accessFor(ctx, member, board).canView
+}
+
+/** Members eligible for a webhook mention filter; uses the same checks as server-side validation. */
+export function listWebhookMentionMembers(ctx: Ctx, actor: Actor, boardId: string): Array<{ id: string; displayName: string }> {
+  const access = requireBoardAccess(ctx, actor.member, boardId, 'admin')
+  return ctx.db
+    .all<MemberRow>('SELECT * FROM members WHERE workspace_id = ? ORDER BY display_name COLLATE NOCASE', [ctx.workspaceId])
+    .filter((member) => isEligibleMentionMember(ctx, member, access.board))
+    .map((member) => ({ id: member.id, displayName: member.display_name }))
+}
+
 function accessMemberToBoard(ctx: Ctx, actor: Actor, boardId: string, value: unknown): string | null {
   if (value === null) return null
   if (typeof value !== 'string' || !value.trim()) {
@@ -135,7 +149,7 @@ function accessMemberToBoard(ctx: Ctx, actor: Actor, boardId: string, value: unk
   const id = value.trim()
   const access = requireBoardAccess(ctx, actor.member, boardId, 'admin')
   const member = ctx.db.get<MemberRow>('SELECT * FROM members WHERE id = ? AND workspace_id = ?', [id, ctx.workspaceId])
-  if (!member || member.deactivated_at || member.status === 'suspended' || !accessFor(ctx, member, access.board).canView) {
+  if (!member || !isEligibleMentionMember(ctx, member, access.board)) {
     throw badRequest('mentionedUserId must be an active member with access to this board')
   }
   return member.id
@@ -347,6 +361,7 @@ export function createBoardWebhook(
   input: CreateWebhookInput,
 ): { webhook: BoardWebhook; secret: string } {
   requireBoardAccess(ctx, actor.member, boardId, 'admin')
+  if (input.secret !== undefined) validateWebhookSecret(input.secret)
   const signatureFormat = input.signatureFormat === undefined ? 'woodstack' : cleanSignatureFormat(input.signatureFormat)
   const mentionedUserId = input.mentionedUserId === undefined ? null : accessMemberToBoard(ctx, actor, boardId, input.mentionedUserId)
   enforceGate(maybeGateCreateWebhook(ctx, actor, boardId, input))
@@ -363,10 +378,7 @@ export function createBoardWebhook(
   const preset = cleanPreset(input.preset)
   const events = cleanEvents(input.events)
   const enabled = input.enabled !== false
-  const plainSecret =
-    typeof input.secret === 'string' && input.secret.trim().length >= 8
-      ? input.secret.trim().slice(0, 200)
-      : generateSigningSecret()
+  const plainSecret = input.secret === undefined ? generateSigningSecret() : validateWebhookSecret(input.secret)
   const secretEnc = encryptSecret(plainSecret)
 
   const id = newId('whk')
@@ -388,6 +400,8 @@ export function createBoardWebhook(
 }
 
 export interface UpdateWebhookInput {
+  /** Not supported: signing secrets can only be set at creation. */
+  secret?: unknown
   name?: string
   url?: string
   preset?: WebhookPreset
@@ -405,6 +419,7 @@ export function updateBoardWebhook(
   patch: UpdateWebhookInput,
 ): BoardWebhook {
   requireBoardAccess(ctx, actor.member, boardId, 'admin')
+  assertNoWebhookSecretUpdate(patch)
   if (patch.signatureFormat !== undefined) cleanSignatureFormat(patch.signatureFormat)
   if (patch.mentionedUserId !== undefined) accessMemberToBoard(ctx, actor, boardId, patch.mentionedUserId)
   enforceGate(maybeGateUpdateWebhook(ctx, actor, boardId, webhookId, patch))

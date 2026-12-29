@@ -1,4 +1,5 @@
 import type { Ctx } from '../context'
+import { rejectCredentialFields } from '../db/proposalSecrets'
 import type { BoardDefaultView, SavedView, SavedViewFilter } from '../../shared/types'
 import { badRequest, notFound } from '../util/errors'
 import { newId } from '../util/ids'
@@ -40,6 +41,7 @@ export function createSavedView(
   boardId: string,
   input: { name: string; viewType: string; filter?: SavedViewFilter },
 ): SavedView {
+  rejectCredentialFields(input.filter, 'filter')
   enforceGate(
     maybeGateAgentWrite(ctx, actor, {
       boardId: boardId,

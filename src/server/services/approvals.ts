@@ -1,4 +1,12 @@
 import type { Ctx } from '../context'
+import {
+  assertNoWebhookSecretUpdate,
+  protectProposal,
+  redactProposalData,
+  relevantStoredProposal,
+  storeProposalSecret,
+  webhookInputForApproval,
+} from '../db/proposalSecrets'
 import { nowIso } from '../context'
 import type {
   AgentPolicyMode,
@@ -329,6 +337,7 @@ export function enforceGate(pending: PendingApprovalResponse | null): void {
 }
 
 function proposalRowToDto(row: AgentProposalRow): AgentProposal {
+  const relevant = relevantStoredProposal(row.operation, row.payload_json)
   return {
     id: row.id,
     workspaceId: row.workspace_id,
@@ -343,9 +352,9 @@ function proposalRowToDto(row: AgentProposalRow): AgentProposal {
     operation: row.operation,
     status: row.status,
     summary: row.summary,
-    payload: parseJsonObj(row.payload_json) ?? {},
-    before: parseJsonObj(row.before_json),
-    after: parseJsonObj(row.after_json),
+    payload: redactProposalData(row.operation, relevant, parseJsonObj(row.payload_json)) ?? {},
+    before: redactProposalData(row.operation, relevant, parseJsonObj(row.before_json)),
+    after: redactProposalData(row.operation, relevant, parseJsonObj(row.after_json)),
     decidedByMemberId: row.decided_by_member_id,
     decidedByName: row.decided_by_name ?? null,
     decidedAt: row.decided_at,
@@ -390,6 +399,9 @@ function createProposal(
 ): PendingApprovalResponse {
   const id = newId('pr')
   const createdAt = nowIso(ctx)
+  const stored = protectProposal(input.operation, input.payload, input.before, input.after)
+  input = { ...input, payload: stored.payload, before: stored.before, after: stored.after }
+  ctx.db.tx(() => {
   ctx.db.run(
     `INSERT INTO agent_proposals
       (id, workspace_id, board_id, card_id, agent_member_id, action_type, operation, status,
@@ -410,6 +422,8 @@ function createProposal(
       createdAt,
     ],
   )
+  storeProposalSecret(ctx.db, id, stored.secretEnc)
+  })
 
   recordAudit(ctx, {
     actor,
@@ -1527,7 +1541,9 @@ export async function approveProposal(
         }
         case 'create_webhook': {
           const boardId = String(payload.boardId ?? row.board_id)
-          const input = (payload.input ?? {}) as CreateWebhookInput
+          const current = ctx.db.get<{ status: string }>('SELECT status FROM agent_proposals WHERE id = ?', [row.id])
+          if (!current || current.status !== 'pending') throw conflict('Proposal is no longer pending')
+          const input = webhookInputForApproval(ctx.db, row.id, payload) as unknown as CreateWebhookInput
           const res = createBoardWebhook(ctx, execActor, boardId, input)
           undoSnapshot = {
             ...(undoSnapshot ?? {}),
@@ -1537,6 +1553,7 @@ export async function approveProposal(
         }
         case 'update_webhook': {
           const boardId = String(payload.boardId ?? row.board_id)
+          assertNoWebhookSecretUpdate(payload.patch)
           const webhookId = String(payload.webhookId ?? '')
           const prev = ctx.db.get<{ name: string; url: string; preset: string; events_json: string; enabled: number; signature_format: string; mentioned_user_id: string | null }>(
             'SELECT name, url, preset, events_json, enabled, signature_format, mentioned_user_id FROM board_webhooks WHERE id = ? AND board_id = ?',

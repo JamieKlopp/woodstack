@@ -6,6 +6,7 @@ import {
   deleteBoardWebhook,
   listBoardWebhooks,
   listWebhookDeliveries,
+  listWebhookMentionMembers,
   sendTestWebhook,
   updateBoardWebhook,
 } from '../services/webhooks'
@@ -2304,6 +2305,11 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
   })
 
   // ---- Outbound board webhooks (Migration 22, board admin only) ----
+  app.get('/api/boards/:id/webhooks/mention-members', (c) => {
+    const actor = requireActor(c)
+    return c.json({ members: listWebhookMentionMembers(ctx, actor, c.req.param('id')) })
+  })
+
   app.get('/api/boards/:id/webhooks', (c) => {
     const actor = requireActor(c)
     return c.json({ webhooks: listBoardWebhooks(ctx, actor, c.req.param('id')) })
@@ -2317,7 +2323,7 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
       url: strField(body, 'url', 2000) ?? '',
       preset: strField(body, 'preset', 20) as any,
       events: Array.isArray(body.events) ? body.events : [],
-      secret: strField(body, 'secret', 200),
+      secret: body.secret as string | undefined,
       enabled: boolField(body, 'enabled'),
       ...(body.signatureFormat !== undefined ? { signatureFormat: body.signatureFormat as any } : {}),
       ...(body.mentionedUserId !== undefined ? { mentionedUserId: body.mentionedUserId as any } : {}),
@@ -2329,6 +2335,7 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
     const actor = requireActor(c)
     const body = await readJson(c)
     const webhook = updateBoardWebhook(ctx, actor, c.req.param('id'), c.req.param('webhookId'), {
+      ...(body.secret !== undefined ? { secret: body.secret } : {}),
       name: strField(body, 'name', 120),
       url: strField(body, 'url', 2000),
       preset: strField(body, 'preset', 20) as any,

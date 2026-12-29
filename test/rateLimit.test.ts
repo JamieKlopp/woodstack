@@ -408,7 +408,7 @@ describe('admin overrides', () => {
     expect((await api(t.app, member, '/api/admin/rate-limits')).status).toBe(403)
     const clear = await api(t.app, admin, '/api/admin/rate-limits', send('PUT', { overrides: { tokenBurst: null } }))
     expect(clear.data.effective.tokenBurst).toBe(60)
-    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(30)
+    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(31)
   })
 })
 

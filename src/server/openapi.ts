@@ -337,7 +337,7 @@ export function buildOpenApiSpec(serverUrl: string, version: string): Obj {
                 minItems: 1,
                 items: { type: 'string', enum: ['card.created', 'card.moved', 'card.updated', 'card.completed', 'intake.submitted', 'comment.created', 'mention.created'] },
               },
-              secret: { type: 'string', description: 'Optional signing secret. Trimmed, at least 8 characters, and truncated to 200 characters. If omitted or shorter, Woodstack generates one.' },
+              secret: { type: 'string', minLength: 8, maxLength: 200, writeOnly: true, description: 'Optional signing secret of 8 to 200 characters, used exactly as supplied. Empty values, leading or trailing whitespace, non-text values, and out-of-range lengths are rejected with 400. Only omitting secret generates one. Pending approval proposals store a supplied secret separately in encrypted form.' },
               enabled: { type: 'boolean', default: true },
               signatureFormat: ref('WebhookSignatureFormat'),
               mentionedUserId: {
@@ -352,6 +352,21 @@ export function buildOpenApiSpec(serverUrl: string, version: string): Obj {
               properties: { webhook: ref('BoardWebhook'), secret: { type: 'string' } },
             }),
             '202': jsonRes('Queued for approval'),
+            ...errors,
+          },
+        },
+      },
+      '/api/boards/{boardId}/webhooks/mention-members': {
+        get: {
+          operationId: 'listWebhookMentionMembers',
+          tags: ['Webhooks'],
+          summary: 'List active members eligible for a webhook mention filter (board admin)',
+          parameters: [pathParam('boardId', 'Board id')],
+          responses: {
+            '200': jsonRes('Active members with access to the board', {
+              type: 'object',
+              properties: { members: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, displayName: { type: 'string' } } } } },
+            }),
             ...errors,
           },
         },

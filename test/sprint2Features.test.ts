@@ -246,7 +246,7 @@ describe('Sprint 2 Feature 2: Outbound Webhooks & SSRF Protection', () => {
 
   it('supports webhook CRUD, signed test delivery, delivery log, and fires on card create/move/complete/intake', async () => {
     const t = (current = await makeApp())
-    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(30)
+    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(31)
 
     const admin = await asUser(t.app, t.password, 'Admin Webhook', 'admin.wh')
     const member = await asUser(t.app, t.password, 'Member Webhook', 'member.wh')

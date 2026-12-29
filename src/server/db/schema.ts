@@ -1,4 +1,5 @@
 import type { Db } from './sqlite'
+import { cleanLegacyProposalSecrets } from './proposalSecrets'
 
 /** Ordered schema migrations. Never edit a shipped migration; append a new one. */
 const MIGRATIONS: string[] = [
@@ -1046,6 +1047,19 @@ const MIGRATIONS: string[] = [
   -- No foreign key: if the member is deleted, the filter stays set so the webhook does not start sending every mention.
   ALTER TABLE board_webhooks ADD COLUMN mentioned_user_id TEXT;
   `,
+  // 31: Encrypted webhook secrets held only while an approval proposal is pending.
+  `
+  CREATE TABLE agent_proposal_secrets (
+    proposal_id TEXT PRIMARY KEY REFERENCES agent_proposals(id) ON DELETE CASCADE,
+    secret_enc TEXT NOT NULL
+  );
+  CREATE TRIGGER agent_proposal_secrets_consume
+  AFTER UPDATE OF status ON agent_proposals
+  WHEN NEW.status <> 'pending'
+  BEGIN
+    DELETE FROM agent_proposal_secrets WHERE proposal_id = NEW.id;
+  END;
+  `,
 ]
 
 /** Migrations (0-based index) that rebuild tables and must run with foreign keys switched off. */
@@ -1081,5 +1095,7 @@ export function migrate(db: Db): number {
     }
     current++
   }
+  // Also runs on later startups, so a restored database cannot retain legacy plaintext.
+  cleanLegacyProposalSecrets(db)
   return current
 }

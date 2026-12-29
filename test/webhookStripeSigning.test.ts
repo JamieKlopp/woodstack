@@ -422,7 +422,7 @@ describe('Stripe-style webhook signatures', () => {
         "INSERT INTO board_webhooks (id, board_id, name, url, preset, events_json, secret_enc, enabled, created_at, updated_at) VALUES ('w', 'b', 'Old', 'https://hooks.example.com/old', 'generic', '[\"card.created\"]', 'encrypted', 1, ?, ?)",
         [at, at],
       )
-      expect(migrate(db)).toBe(30)
+      expect(migrate(db)).toBe(31)
       expect(db.get('SELECT id, name, secret_enc, signature_format, mentioned_user_id FROM board_webhooks WHERE id = ?', ['w'])).toMatchObject({
         id: 'w',
         name: 'Old',
