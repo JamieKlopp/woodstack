@@ -86,6 +86,8 @@ describe('Simple Home with redacted webhook proposals', () => {
 
       const strip = page.getByRole('region', { name: 'Needs your approval' })
       await strip.waitFor()
+      expect(await page.content()).not.toContain(secret)
+      await strip.getByRole('button', { name: 'Needs your approval, 2 items', exact: true }).click()
       expect(await strip.locator('.home-approval').count()).toBe(2)
       expect(await page.content()).not.toContain(secret)
 

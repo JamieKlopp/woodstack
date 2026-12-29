@@ -295,6 +295,11 @@ describe('Simple Home in Chromium', () => {
       await page.goto(base + '/', { waitUntil: 'networkidle' })
       const strip = page.getByRole('region', { name: 'Needs your approval' })
       await strip.waitFor()
+      const toggle = strip.getByRole('button', { name: 'Needs your approval, 5 items', exact: true })
+      expect(await toggle.getAttribute('aria-expanded')).toBe('false')
+      expect(await strip.locator('.home-approval').first().isVisible()).toBe(false)
+      await toggle.click()
+      expect(await toggle.getAttribute('aria-expanded')).toBe('true')
       expect(await strip.locator('.home-approval').count()).toBe(3)
       expect(await strip.locator('.home-approval-count').innerText()).toBe('5')
       expect(await strip.innerText()).not.toMatch(/\d{4}-\d{2}-\d{2}T/)
@@ -333,15 +338,19 @@ describe('Simple Home in Chromium', () => {
       await page.getByRole('button', { name: 'Undo', exact: true }).click()
       await page.getByText('Change undone.').waitFor()
 
+      expect(await strip.locator('.home-approvals-toggle').getAttribute('aria-expanded')).toBe('true')
+
       for (const index of [1, 2, 3]) {
         const row = strip.locator('.home-approval').filter({ hasText: 'Home card ' + String(index + 1) })
         await row.getByRole('button', { name: 'Reject', exact: true }).click()
         await row.waitFor({ state: 'hidden' })
         if (index !== 3) {
           expect(await strip.locator('.home-approval-count').innerText()).toBe(String(3 - index))
+          expect(await strip.locator('.home-approvals-toggle').getAttribute('aria-expanded')).toBe('true')
         }
       }
       await strip.waitFor({ state: 'hidden' })
+      await page.waitForFunction(() => document.activeElement?.id === 'home-boards-title')
       expect(await pending()).toEqual([])
 
       await propose(1)
@@ -473,7 +482,7 @@ describe('Simple Home in Chromium', () => {
         }
         await page.route('**/api/proposals?status=pending**', (route) => route.fulfill({ json: { proposals: fixtures, pendingCount: fixtures.length } }))
         await page.goto(base + '/?view=boards', { waitUntil: 'networkidle' })
-        await page.locator('.home-approval').first().waitFor()
+        await page.locator('.home-approvals-toggle').click()
         const text = await page.locator('.home-approvals').innerText()
         const normalized = text.replace(/\s/g, ' ')
         if (locale === 'en-US') {
@@ -522,6 +531,7 @@ describe('Simple Home in Chromium', () => {
       })
 
       await page.goto(base + '/?view=boards', { waitUntil: 'networkidle' })
+      await page.locator('.home-approvals-toggle').click()
       const dialog = page.getByRole('dialog', { name: 'Review proposed change' })
       const review = page.locator('[data-proposal-id="focus-1"]').getByRole('button', { name: 'Review' })
       const second = page.locator('[data-proposal-id="focus-2"] .home-approval-text')
@@ -581,6 +591,179 @@ describe('Simple Home in Chromium', () => {
       await page.keyboard.press('Escape')
       await dialog.waitFor({ state: 'hidden' })
       expect(await focused(page.locator('#home-boards-title'))).toBe(true)
+      expect(errors).toEqual([])
+    } finally {
+      await context.close()
+    }
+  }, 60000)
+
+  it.skipIf(skip).each([
+    { width: 1440, reducedMotion: 'no-preference' as const },
+    { width: 390, reducedMotion: 'reduce' as const },
+  ])('starts approvals collapsed and expands with the keyboard at $width px', async ({ width, reducedMotion }) => {
+    const { context, page, errors } = await open(width)
+    try {
+      await page.emulateMedia({ reducedMotion })
+      let list = await pending()
+      if (!list.length) {
+        await propose(0)
+        list = await pending()
+      }
+      const sample = list[0]
+      const fixture = (i: number): AgentProposal => ({
+        ...sample,
+        id: 'collapse-' + String(i),
+        status: 'pending',
+        actionType: 'schedule_shift',
+        operation: 'agent_change',
+        cardTitle: 'Collapse card ' + String(i),
+        createdAt: new Date(Date.now() - i * 1000).toISOString(),
+      })
+      let fixtures: AgentProposal[] = []
+      await page.route('**/api/proposals?status=pending**', (route) => route.fulfill({ json: { proposals: fixtures, pendingCount: fixtures.length } }))
+      await page.route('**/api/proposals/collapse-*/**', async (route) => {
+        const id = new URL(route.request().url()).pathname.split('/')[3]
+        fixtures = fixtures.filter((item) => item.id !== id)
+        await route.fulfill({ json: { ok: true } })
+      })
+
+      await page.goto(base + '/?view=boards', { waitUntil: 'networkidle' })
+      await page.locator('.simple-home .board-tile').first().waitFor()
+      const strip = page.getByRole('region', { name: 'Needs your approval' })
+      const toggle = strip.locator('.home-approvals-toggle')
+      const panel = page.locator('#home-approvals-panel')
+      expect(await strip.count()).toBe(0)
+      expect(await page.getByRole('button', { name: /^Needs your approval/ }).count()).toBe(0)
+
+      const refresh = () => page.evaluate(() => window.dispatchEvent(new Event('waypoint-proposals')))
+      fixtures = [fixture(2), fixture(1), fixture(3), fixture(4)]
+      await refresh()
+      await strip.waitFor()
+      expect(await toggle.getAttribute('aria-expanded')).toBe('false')
+      expect(await toggle.evaluate((el) => el.tagName)).toBe('BUTTON')
+      const controls = await toggle.getAttribute('aria-controls')
+      expect(controls).toBe('home-approvals-panel')
+      expect(await panel.isVisible()).toBe(false)
+      expect(await strip.getByRole('button').count()).toBe(1)
+      expect(await strip.getByRole('button', { name: 'Needs your approval, 4 items', exact: true }).count()).toBe(1)
+
+      const layout = await page.evaluate(() => {
+        const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+        const home = document.querySelector<HTMLElement>('.simple-home')!
+        const style = getComputedStyle(home)
+        const bar = document.querySelector<HTMLElement>('.home-approvals')!
+        const button = document.querySelector<HTMLElement>('.home-approvals-toggle')!
+        const lum = (color: string) => {
+          const c = (color.match(/[\d.]+/g) ?? []).slice(0, 3).map((v) => {
+            const n = Number(v) / 255
+            return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4
+          })
+          return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+        }
+        const contrast = (selector: string) => {
+          const el = document.querySelector<HTMLElement>(selector)!
+          const fg = getComputedStyle(el).color
+          const bg = selector.includes('count') ? getComputedStyle(el).backgroundColor : getComputedStyle(button).backgroundColor
+          const x = lum(fg), y = lum(bg)
+          return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+        }
+        return {
+          height: bar.getBoundingClientRect().height,
+          width: bar.getBoundingClientRect().width,
+          content: home.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+          afterHeader: box('.home-head').bottom <= box('.home-approvals').top,
+          beforeBoards: box('.home-approvals').bottom <= box('#home-boards-title').top,
+          background: getComputedStyle(button).backgroundColor,
+          radius: getComputedStyle(bar).borderRadius,
+          labelContrast: contrast('.home-approvals-label'),
+          countContrast: contrast('.home-approval-count'),
+          preview: getComputedStyle(document.querySelector('.home-approvals-preview')!).display,
+          scroll: document.documentElement.scrollWidth,
+        }
+      })
+      if (width === 390) {
+        expect(layout.height).toBeGreaterThanOrEqual(48)
+        expect(layout.preview).toBe('none')
+      } else {
+        expect(Math.abs(layout.height - 44)).toBeLessThanOrEqual(2)
+        expect(await strip.locator('.home-approvals-preview').innerText()).toContain('Collapse card 1')
+      }
+      expect(layout.width).toBeCloseTo(layout.content, 0)
+      expect(layout.afterHeader).toBe(true)
+      expect(layout.beforeBoards).toBe(true)
+      expect(layout.background).toBe('rgb(255, 251, 235)')
+      expect(layout.radius).toBe('8px')
+      expect(layout.labelContrast).toBeGreaterThanOrEqual(4.5)
+      expect(layout.countContrast).toBeGreaterThanOrEqual(4.5)
+      expect(layout.scroll).toBe(width)
+
+      fixtures.push({ ...fixture(0), cardTitle: 'Newest collapse card' })
+      await refresh()
+      await strip.getByRole('button', { name: 'Needs your approval, 5 items', exact: true }).waitFor()
+      expect(await toggle.getAttribute('aria-expanded')).toBe('false')
+      expect(await panel.isVisible()).toBe(false)
+
+      await toggle.focus()
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Tab')
+      expect(await toggle.evaluate((el) => el === document.activeElement)).toBe(true)
+      const focus = await toggle.evaluate((el) => {
+        const style = getComputedStyle(el)
+        return { style: style.outlineStyle, width: parseFloat(style.outlineWidth), transition: getComputedStyle(el.querySelector('.home-approvals-action svg')!).transitionDuration }
+      })
+      expect(focus.style).not.toBe('none')
+      expect(focus.width).toBeGreaterThanOrEqual(2)
+      if (reducedMotion === 'reduce') expect(parseFloat(focus.transition)).toBe(0)
+      else expect(parseFloat(focus.transition)).toBeLessThanOrEqual(0.15)
+
+      await page.keyboard.press('Enter')
+      await panel.waitFor({ state: 'visible' })
+      expect(await toggle.getAttribute('aria-expanded')).toBe('true')
+      expect(await panel.locator('.home-approval:visible').count()).toBe(3)
+      await panel.getByRole('button', { name: 'See all 5' }).click()
+      expect(await panel.locator('.home-approval:visible').count()).toBe(5)
+      await panel.getByRole('button', { name: 'Show less' }).click()
+      expect(await panel.locator('.home-approval:visible').count()).toBe(3)
+
+      await toggle.focus()
+      await page.keyboard.press('Space')
+      await panel.waitFor({ state: 'hidden' })
+      expect(await toggle.getAttribute('aria-expanded')).toBe('false')
+      await page.keyboard.press('Tab')
+      expect(await panel.evaluate((el) => el.contains(document.activeElement))).toBe(false)
+
+      fixtures.splice(3)
+      await refresh()
+      await strip.getByRole('button', { name: 'Needs your approval, 3 items', exact: true }).waitFor()
+      await toggle.click()
+      await panel.waitFor({ state: 'visible' })
+      await page.reload({ waitUntil: 'networkidle' })
+      await strip.waitFor()
+      expect(await toggle.getAttribute('aria-expanded')).toBe('false')
+      expect(await panel.isVisible()).toBe(false)
+
+      await toggle.click()
+      for (let i = 0; i < 3; i++) {
+        const row = panel.locator('.home-approval').first()
+        const id = await row.getAttribute('data-proposal-id')
+        await row.getByRole('button', { name: 'Reject', exact: true }).click()
+        await page.locator('[data-proposal-id="' + id + '"]').waitFor({ state: 'hidden' })
+        if (i < 2) {
+          expect(await toggle.getAttribute('aria-expanded')).toBe('true')
+          expect(await strip.locator('.home-approval-count').innerText()).toBe(String(2 - i))
+        }
+      }
+      await strip.waitFor({ state: 'hidden' })
+      await page.waitForFunction(() => document.activeElement?.id === 'home-boards-title')
+
+      fixtures = [fixture(1)]
+      await refresh()
+      await strip.getByRole('button', { name: 'Needs your approval, 1 item', exact: true }).waitFor()
+      expect(await toggle.getAttribute('aria-expanded')).toBe('false')
+      fixtures = []
+      await refresh()
+      await strip.waitFor({ state: 'hidden' })
+      expect(await page.locator('.home-approvals').count()).toBe(0)
       expect(errors).toEqual([])
     } finally {
       await context.close()

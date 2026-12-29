@@ -127,6 +127,7 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
   const [proposals, setProposals] = useState<AgentProposal[]>([])
   const [pendingCount, setPendingCount] = useState(0)
   const [expanded, setExpanded] = useState(false)
+  const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState<Record<string, boolean>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [removing, setRemoving] = useState<Record<string, boolean>>({})
@@ -138,7 +139,9 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
   const finished = useRef(new Set<string>())
   const timers = useRef(new Set<number>())
   const mounted = useRef(true)
-  const heading = useRef<HTMLHeadingElement>(null)
+  const heading = useRef<HTMLButtonElement>(null)
+  const finalFocus = useRef(false)
+  const wasShown = useRef(false)
   const detailOpener = useRef<HTMLElement | null>(null)
   const detailResolved = useRef(false)
   const openDetail = (p: AgentProposal, element: HTMLElement) => {
@@ -197,6 +200,9 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
 
   const decide = async (p: AgentProposal, action: 'approve' | 'reject') => {
     if (inFlight.current.has(p.id) || finished.current.has(p.id)) return
+    const initialFocus = document.activeElement
+    const startedFocused = !!initialFocus?.closest('.home-approval')
+    const startedInDialog = Boolean(initialFocus?.closest('[role="dialog"]')?.querySelector('.home-proposal-detail'))
     inFlight.current.add(p.id)
     setBusy((current) => ({ ...current, [p.id]: true }))
     setErrors((current) => ({ ...current, [p.id]: '' }))
@@ -215,7 +221,11 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
     sequence.current++
     if (detailState.current?.id === p.id) detailResolved.current = true
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    const wasFocused = !!document.activeElement?.closest('.home-approval')
+    const active = document.activeElement
+    const wasFocused = !!active?.closest('.home-approval') ||
+      (startedFocused && (!active || active === document.body || !active.isConnected))
+    finalFocus.current = wasFocused || startedInDialog ||
+      Boolean(active?.closest('[role="dialog"]')?.querySelector('.home-proposal-detail'))
     if (mounted.current) {
       setDetail((current) => (current?.id === p.id ? null : current))
       if (reduced) {
@@ -226,8 +236,11 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
           timers.current.delete(timer)
           if (!mounted.current) return
           remove(p.id)
+          const remaining = Array.from(document.querySelectorAll<HTMLElement>('.simple-home .home-approval'))
+            .some((row) => row.dataset.proposalId !== p.id && !row.classList.contains('is-removing'))
           if (wasFocused && (document.activeElement === document.body || !document.activeElement?.isConnected)) {
-            heading.current?.focus()
+            if (remaining) heading.current?.focus()
+            else document.getElementById('home-boards-title')?.focus()
           }
         }, 160)
         timers.current.add(timer)
@@ -258,6 +271,41 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
   const hiddenCount = proposals.length - decidable.length
   const count = Math.max(decidable.length, pendingCount - hiddenCount)
   const visible = expanded ? decidable : decidable.slice(0, 3)
+  const shown = !denied && visible.length > 0
+
+  useEffect(() => {
+    const track = (event: Event) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (target.closest('.simple-home .home-approvals')) {
+        if (event.type === 'focusin') finalFocus.current = true
+        return
+      }
+      if (target.closest('[role="dialog"]')?.querySelector('.home-proposal-detail')) return
+      finalFocus.current = false
+    }
+    document.addEventListener('focusin', track)
+    document.addEventListener('pointerdown', track, true)
+    return () => {
+      document.removeEventListener('focusin', track)
+      document.removeEventListener('pointerdown', track, true)
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    if (wasShown.current && !shown) {
+      setOpen(false)
+      setExpanded(false)
+      const active = document.activeElement
+      const lost = !active || active === document.body || !active.isConnected
+      if (finalFocus.current && lost) {
+        const boards = document.getElementById('home-boards-title')
+        if (available(boards)) boards.focus()
+      }
+      finalFocus.current = false
+    }
+    wasShown.current = shown
+  }, [shown])
 
   const actions = (p: AgentProposal, fullDetail: boolean) => {
     const disabled = !!busy[p.id]
@@ -284,37 +332,60 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
     <>
       {!denied && visible.length > 0 && (
         <section className="home-approvals" aria-labelledby="home-approvals-title">
-          <div className="home-approvals-head">
-            <div className="home-approvals-title">
-              <h2 id="home-approvals-title" ref={heading} tabIndex={-1}>Needs your approval</h2>
+          <h2 className="home-approvals-heading">
+            <button
+              type="button"
+              ref={heading}
+              className="home-approvals-toggle"
+              aria-expanded={open}
+              aria-controls="home-approvals-panel"
+              aria-label={'Needs your approval, ' + String(count) + (count === 1 ? ' item' : ' items')}
+              onClick={() => setOpen((v) => !v)}
+            >
+              <svg className="home-approvals-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 8v4M12 16h.01" />
+              </svg>
+              <span id="home-approvals-title" className="home-approvals-label">Needs your approval</span>
               <span className="home-approval-count">{count}</span>
-            </div>
+              <span className="home-approvals-preview">{proposalSentence(decidable.find((p) => !removing[p.id]) ?? decidable[0])}</span>
+              <span className="home-approvals-action">
+                <span className="home-approvals-action-text">{open ? 'Hide' : 'Show'}</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </span>
+            </button>
+          </h2>
+          <div id="home-approvals-panel" className="home-approvals-body" hidden={!open}>
+              <ul id="home-approval-list" className="home-approval-list">
+                {visible.map((p) => {
+                  const person = session?.members.find((m) => m.id === p.agentMemberId)
+                  const initials = person?.initials || p.agentName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+                  return (
+                    <li key={p.id} data-proposal-id={p.id} className={'home-approval' + (removing[p.id] ? ' is-removing' : '')}>
+                      <span className="home-agent" aria-hidden="true">
+                        {initials}
+                        <span className="home-agent-ai">AI</span>
+                      </span>
+                      <button type="button" className="home-approval-text" onClick={(event) => openDetail(p, event.currentTarget)}>
+                        <span className="home-approval-sentence">{proposalSentence(p)}</span>
+                        <span className="home-approval-meta">{proposalMetadata(p, ago(p.createdAt))}</span>
+                        {errors[p.id] && <span className="home-approval-error" role="alert">{errors[p.id]}</span>}
+                      </button>
+                      <div className="home-approval-actions">{actions(p, false)}</div>
+                    </li>
+                  )
+                })}
+              </ul>
             {count > 3 && decidable.length > 3 && (
-              <button type="button" className="home-link" aria-expanded={expanded} aria-controls="home-approval-list" onClick={() => setExpanded((v) => !v)}>
-                {expanded ? 'Show less' : 'See all ' + String(count)}
-              </button>
+              <div className="home-approvals-more">
+                <button type="button" className="home-link" aria-expanded={expanded} aria-controls="home-approval-list" onClick={() => setExpanded((v) => !v)}>
+                  {expanded ? 'Show less' : 'See all ' + String(count)}
+                </button>
+              </div>
             )}
           </div>
-          <ul id="home-approval-list" className="home-approval-list">
-            {visible.map((p) => {
-              const person = session?.members.find((m) => m.id === p.agentMemberId)
-              const initials = person?.initials || p.agentName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
-              return (
-                <li key={p.id} data-proposal-id={p.id} className={'home-approval' + (removing[p.id] ? ' is-removing' : '')}>
-                  <span className="home-agent" aria-hidden="true">
-                    {initials}
-                    <span className="home-agent-ai">AI</span>
-                  </span>
-                  <button type="button" className="home-approval-text" onClick={(event) => openDetail(p, event.currentTarget)}>
-                    <span className="home-approval-sentence">{proposalSentence(p)}</span>
-                    <span className="home-approval-meta">{proposalMetadata(p, ago(p.createdAt))}</span>
-                    {errors[p.id] && <span className="home-approval-error" role="alert">{errors[p.id]}</span>}
-                  </button>
-                  <div className="home-approval-actions">{actions(p, false)}</div>
-                </li>
-              )
-            })}
-          </ul>
         </section>
       )}
       {detail && (
