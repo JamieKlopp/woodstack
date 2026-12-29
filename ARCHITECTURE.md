@@ -74,3 +74,50 @@ See `examples/theme-pack`.
 ## Webhooks
 
 AI, feedback, and sync webhooks are optional and off unless their URL and secret are set. The AI runner contract is described in the README.
+
+### Outbound board webhooks
+
+Board admins manage outbound webhooks with `POST /api/boards/:id/webhooks`, `GET /api/boards/:id/webhooks`, `PATCH /api/boards/:id/webhooks/:webhookId`, and `DELETE /api/boards/:id/webhooks/:webhookId`, or in the board's Outbound Webhooks dialog. MCP clients can use `create_webhook` and `list_webhooks`.
+
+```json
+{
+  "name": "Card events",
+  "url": "https://hooks.example.com/woodstack",
+  "preset": "generic",
+  "events": ["card.created", "card.moved"],
+  "signatureFormat": "stripe"
+}
+```
+
+**Signing secret.** The create response contains the signing `secret`, which is not returned again by later requests. If the optional `secret` request field is omitted, Woodstack generates one (`whsec_` followed by 48 hex characters). A caller may supply its own `secret`: surrounding whitespace is trimmed, there is no character-set restriction, and only the first 200 characters are kept. If fewer than 8 characters remain, Woodstack generates a secret instead. The secret is stored encrypted.
+
+**Signatures.** Every delivery, including test deliveries, is signed.
+
+- `signatureFormat: "woodstack"` (default for existing and new webhooks) sends `x-woodstack-timestamp` (ISO 8601) and `x-woodstack-signature: sha256=<hex HMAC-SHA256 of "<timestamp>.<raw body>">`.
+- `signatureFormat: "stripe"` sends the same headers and adds a Stripe-style signature:
+
+  `x-woodstack-stripe-signature: t=<unix seconds>,v1=<lowercase hex HMAC-SHA256 of "<t>.<raw body>">`
+
+  The HMAC key is the UTF-8 bytes of the entire secret, including any `whsec_` prefix. Do not strip or decode it. Each delivery attempt gets a fresh timestamp.
+
+Other values of `signatureFormat` are rejected with 400.
+
+To verify a Stripe-style delivery in Node.js, read the raw request body before parsing JSON:
+
+```js
+import { createHmac, timingSafeEqual } from 'node:crypto'
+
+export function verifyWoodstackWebhook(rawBody, header, secret, toleranceSec = 300) {
+  const match = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(header ?? '')
+  if (!match) return false
+  const [, t, v1] = match
+  if (Math.abs(Date.now() / 1000 - Number(t)) > toleranceSec) return false
+  const expected = createHmac('sha256', Buffer.from(secret, 'utf8'))
+    .update(t + '.')
+    .update(rawBody) // Buffer containing the exact bytes received
+    .digest()
+  return timingSafeEqual(expected, Buffer.from(v1, 'hex'))
+}
+```
+
+**Mention filter.** Set the optional `mentionedUserId` to a member id to deliver `mention.created` only when that member is mentioned. The member must be active and have access to the board. Other events and test deliveries are not filtered. Set `mentionedUserId` to `null` to receive all mentions again.

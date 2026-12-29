@@ -130,7 +130,7 @@ function bearer(token: string) {
 describe('BYOAI settings storage', () => {
   it('migrates to schema version 17 with the ai_provider_settings table', async () => {
     const { t } = await setup()
-    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(29)
+    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(30)
     const cols = t.ctx.db.all<{ name: string }>('PRAGMA table_info(ai_provider_settings)').map((c) => c.name)
     expect(cols).toEqual(['id', 'provider', 'model', 'base_url', 'api_key_enc', 'api_key_hint', 'enabled', 'updated_at', 'updated_by'])
   })

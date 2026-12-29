@@ -786,6 +786,7 @@ export interface PublicIntakeForm {
 }
 
 export type WebhookPreset = 'generic' | 'slack' | 'teams'
+export type WebhookSignatureFormat = 'woodstack' | 'stripe'
 export type WebhookEventType =
   | 'card.created'
   | 'card.moved'
@@ -814,6 +815,8 @@ export interface BoardWebhook {
   name: string
   url: string
   preset: WebhookPreset
+  signatureFormat: WebhookSignatureFormat
+  mentionedUserId: string | null
   events: WebhookEventType[]
   enabled: boolean
   hasSecret: boolean

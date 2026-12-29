@@ -91,7 +91,7 @@ describe('Migration 29 OAuth family backfill', () => {
   it.each([27, 28])('backfills families from schema %i, is idempotent, and keeps the bucket across a refresh', async (version) => {
     const { db, config } = seed(version)
     expect(db.all<{ name: string }>('PRAGMA table_info(oauth_tokens)').some((c) => c.name === 'family_id')).toBe(false)
-    expect(migrate(db)).toBe(29)
+    expect(migrate(db)).toBe(30)
 
     const expected = {
       access: {
@@ -116,7 +116,7 @@ describe('Migration 29 OAuth family backfill', () => {
     expect(backfill.length).toBeGreaterThan(20)
     db.exec(backfill)
     expect(families(db)).toEqual(expected)
-    expect(migrate(db)).toBe(29)
+    expect(migrate(db)).toBe(30)
 
     // Re-running fills only missing values and preserves existing ones.
     db.run("UPDATE oauth_tokens SET family_id = NULL WHERE id = 'ot_second'")

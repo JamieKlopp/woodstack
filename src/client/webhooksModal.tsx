@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import type { BoardWebhook, WebhookDelivery, WebhookEventType, WebhookPreset } from '../shared/types'
+import type { BoardWebhook, WebhookDelivery, WebhookEventType, WebhookPreset, WebhookSignatureFormat } from '../shared/types'
 import { api } from './api'
 import { Dialog, Field, messageOf } from './ui'
 
@@ -24,7 +24,19 @@ const PRESETS: Array<{ value: WebhookPreset; label: string }> = [
   { value: 'teams', label: 'Microsoft Teams' },
 ]
 
+function SignatureOptions() {
+  return (
+    <>
+      <option value="woodstack">Woodstack (default) — x-woodstack-signature</option>
+      <option value="stripe">Stripe-style — x-woodstack-stripe-signature</option>
+    </>
+  )
+}
+
 export function WebhooksModal({ boardId, onClose }: Props) {
+  const [signatureFormat, setSignatureFormat] = useState<WebhookSignatureFormat>('woodstack')
+  const [mentionedUserId, setMentionedUserId] = useState('')
+  const [members, setMembers] = useState<Array<{ id: string; displayName: string }>>([])
   const [webhooks, setWebhooks] = useState<BoardWebhook[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -62,6 +74,20 @@ export function WebhooksModal({ boardId, onClose }: Props) {
     void reload()
   }, [boardId])
 
+  useEffect(() => {
+    let alive = true
+    api<{ members: Array<{ id: string; displayName: string }> }>('api/members')
+      .then((res) => {
+        if (alive) setMembers(res.members ?? [])
+      })
+      .catch(() => {
+        // The member filter is optional; creating a webhook still works without the list.
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
   function toggleEvent(ev: WebhookEventType) {
     setEvents((prev) => (prev.includes(ev) ? prev.filter((e) => e !== ev) : [...prev, ev]))
   }
@@ -76,17 +102,39 @@ export function WebhooksModal({ boardId, onClose }: Props) {
     try {
       const res = await api<{ webhook: BoardWebhook; secret: string }>(`api/boards/${boardId}/webhooks`, {
         method: 'POST',
-        body: JSON.stringify({ name: name.trim(), url: url.trim(), preset, events }),
+        body: JSON.stringify({
+          name: name.trim(),
+          url: url.trim(),
+          preset,
+          events,
+          signatureFormat,
+          ...(mentionedUserId && events.includes('mention.created') ? { mentionedUserId } : {}),
+        }),
       })
       setCreatedSecret(res.secret)
       setName('')
       setUrl('')
+      setSignatureFormat('woodstack')
+      setMentionedUserId('')
       setNotice(`Webhook "${res.webhook.name}" created. Copy its signing secret below — it will not be shown again.`)
       await reload()
     } catch (err) {
       setError(messageOf(err))
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function patchWebhook(wh: BoardWebhook, patch: { signatureFormat?: WebhookSignatureFormat; mentionedUserId?: string | null }) {
+    setError('')
+    try {
+      await api('api/boards/' + boardId + '/webhooks/' + wh.id, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      })
+      await reload()
+    } catch (err) {
+      setError(messageOf(err))
     }
   }
 
@@ -215,6 +263,35 @@ export function WebhooksModal({ boardId, onClose }: Props) {
             onChange={(e) => setUrl(e.target.value)}
           />
         </Field>
+        <Field label="Signature format">
+          <select value={signatureFormat} onChange={(e) => setSignatureFormat(e.target.value as WebhookSignatureFormat)}>
+            <SignatureOptions />
+          </select>
+        </Field>
+        <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+          {signatureFormat === 'stripe' ? (
+            <>
+              Sends <code>x-woodstack-stripe-signature: t=&lt;unix seconds&gt;,v1=&lt;hex HMAC-SHA256&gt;</code> alongside the default{' '}
+              <code>x-woodstack-signature</code> header.
+            </>
+          ) : (
+            <>
+              Sends <code>x-woodstack-signature: sha256=&lt;hex HMAC-SHA256&gt;</code> with <code>x-woodstack-timestamp</code>.
+            </>
+          )}
+        </p>
+        {events.includes('mention.created') && (
+          <Field label="Only deliver mentions of">
+            <select value={mentionedUserId} onChange={(e) => setMentionedUserId(e.target.value)}>
+              <option value="">Anyone</option>
+              {members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.displayName}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <div className="wh-events">
           <span className="field-label">Events</span>
           <div className="wh-event-checks">
@@ -256,6 +333,36 @@ export function WebhooksModal({ boardId, onClose }: Props) {
                     </span>
                     <div className="muted wh-url">{wh.url}</div>
                     <div className="muted wh-ev-list">Events: {wh.events.join(', ')}</div>
+                    <label className="muted wh-ev-list" style={{ display: 'block', marginTop: 4 }}>
+                      Signature format{' '}
+                      <select
+                        aria-label={'Signature format for ' + wh.name}
+                        value={wh.signatureFormat ?? 'woodstack'}
+                        onChange={(e) => void patchWebhook(wh, { signatureFormat: e.target.value as WebhookSignatureFormat })}
+                      >
+                        <SignatureOptions />
+                      </select>
+                    </label>
+                    {(wh.events.includes('mention.created') || wh.mentionedUserId) && (
+                      <label className="muted wh-ev-list" style={{ display: 'block', marginTop: 4 }}>
+                        Only deliver mentions of{' '}
+                        <select
+                          aria-label={'Mention filter for ' + wh.name}
+                          value={wh.mentionedUserId ?? ''}
+                          onChange={(e) => void patchWebhook(wh, { mentionedUserId: e.target.value || null })}
+                        >
+                          <option value="">Anyone</option>
+                          {wh.mentionedUserId && !members.some((m) => m.id === wh.mentionedUserId) && (
+                            <option value={wh.mentionedUserId}>{wh.mentionedUserId}</option>
+                          )}
+                          {members.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.displayName}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                   </div>
                   <div className="wh-actions">
                     <button

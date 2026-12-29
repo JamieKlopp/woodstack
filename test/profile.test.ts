@@ -190,7 +190,7 @@ describe('Profile pictures', () => {
 
   it('adds the avatar column to an older database', () => {
     const t = (current = makeApp())
-    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(29)
+    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(30)
     const cols = t.ctx.db.all<{ name: string }>('PRAGMA table_info(members)').map((c) => c.name)
     expect(cols).toContain('avatar_key')
   })

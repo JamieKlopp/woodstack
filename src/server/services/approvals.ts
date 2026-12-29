@@ -1136,7 +1136,15 @@ export function maybeGateCreateWebhook(
     summary: `Create outbound webhook "${name}" -> ${input.url}`,
     payload: { boardId, input },
     before: null,
-    after: { name, url: input.url, events: input.events, preset: input.preset ?? 'custom', enabled: input.enabled !== false },
+    after: {
+    name,
+    url: input.url,
+    events: input.events,
+    preset: input.preset ?? 'custom',
+    enabled: input.enabled !== false,
+    ...(input.signatureFormat !== undefined ? { signatureFormat: input.signatureFormat } : {}),
+    ...(input.mentionedUserId !== undefined ? { mentionedUserId: input.mentionedUserId } : {}),
+  },
   })
 }
 
@@ -1149,8 +1157,8 @@ export function maybeGateUpdateWebhook(
 ): PendingApprovalResponse | null {
   if (!isAgentActor(actor)) return null
   requireBoardAccess(ctx, actor.member, boardId, 'admin')
-  const existing = ctx.db.get<{ id: string; name: string; url: string; preset: string; events_json: string; enabled: number }>(
-    'SELECT id, name, url, preset, events_json, enabled FROM board_webhooks WHERE id = ? AND board_id = ?',
+  const existing = ctx.db.get<{ id: string; name: string; url: string; preset: string; events_json: string; enabled: number; signature_format: string; mentioned_user_id: string | null }>(
+    'SELECT id, name, url, preset, events_json, enabled, signature_format, mentioned_user_id FROM board_webhooks WHERE id = ? AND board_id = ?',
     [webhookId, boardId],
   )
   if (!existing) throw notFound('Webhook')
@@ -1163,12 +1171,21 @@ export function maybeGateUpdateWebhook(
     operation: 'update_webhook',
     summary: `Update outbound webhook "${existing.name}"`,
     payload: { boardId, webhookId, patch },
-    before: { name: existing.name, url: existing.url, preset: existing.preset, enabled: Boolean(existing.enabled) },
+    before: {
+      name: existing.name,
+      url: existing.url,
+      preset: existing.preset,
+      enabled: Boolean(existing.enabled),
+      ...(patch.signatureFormat !== undefined ? { signatureFormat: existing.signature_format } : {}),
+      ...(patch.mentionedUserId !== undefined ? { mentionedUserId: existing.mentioned_user_id } : {}),
+    },
     after: {
       name: patch.name ?? existing.name,
       url: patch.url ?? existing.url,
       preset: patch.preset ?? existing.preset,
       enabled: patch.enabled !== undefined ? patch.enabled : Boolean(existing.enabled),
+      ...(patch.signatureFormat !== undefined ? { signatureFormat: patch.signatureFormat } : {}),
+      ...(patch.mentionedUserId !== undefined ? { mentionedUserId: patch.mentionedUserId } : {}),
     },
   })
 }
@@ -1521,8 +1538,8 @@ export async function approveProposal(
         case 'update_webhook': {
           const boardId = String(payload.boardId ?? row.board_id)
           const webhookId = String(payload.webhookId ?? '')
-          const prev = ctx.db.get<{ name: string; url: string; preset: string; events_json: string; enabled: number }>(
-            'SELECT name, url, preset, events_json, enabled FROM board_webhooks WHERE id = ? AND board_id = ?',
+          const prev = ctx.db.get<{ name: string; url: string; preset: string; events_json: string; enabled: number; signature_format: string; mentioned_user_id: string | null }>(
+            'SELECT name, url, preset, events_json, enabled, signature_format, mentioned_user_id FROM board_webhooks WHERE id = ? AND board_id = ?',
             [webhookId, boardId],
           )
           if (prev) {
@@ -1535,6 +1552,8 @@ export async function approveProposal(
                 preset: prev.preset,
                 events: JSON.parse(prev.events_json),
                 enabled: Boolean(prev.enabled),
+                signatureFormat: prev.signature_format,
+                mentionedUserId: prev.mentioned_user_id ?? null,
               },
             }
           }
@@ -1866,6 +1885,8 @@ export function undoProposal(
           preset: typeof undo.preset === 'string' ? (undo.preset as any) : undefined,
           events: Array.isArray(undo.events) ? undo.events : undefined,
           enabled: typeof undo.enabled === 'boolean' ? undo.enabled : undefined,
+          ...(undo.signatureFormat === 'woodstack' || undo.signatureFormat === 'stripe' ? { signatureFormat: undo.signatureFormat } : {}),
+          ...(typeof undo.mentionedUserId === 'string' || undo.mentionedUserId === null ? { mentionedUserId: undo.mentionedUserId as string | null } : {}),
         })
       }
       break

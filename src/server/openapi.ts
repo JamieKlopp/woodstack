@@ -44,6 +44,7 @@ export function buildOpenApiSpec(serverUrl: string, version: string): Obj {
       { name: 'Dependencies' },
       { name: 'Search' },
       { name: 'Members' },
+      { name: 'Webhooks' },
     ],
     paths: {
       '/api/boards': {
@@ -310,6 +311,103 @@ export function buildOpenApiSpec(serverUrl: string, version: string): Obj {
           responses: { '200': jsonRes('Members', { type: 'object', properties: { members: { type: 'array', items: ref('Member') } } }), ...errors },
         },
       },
+      '/api/boards/{boardId}/webhooks': {
+        get: {
+          operationId: 'listBoardWebhooks',
+          tags: ['Webhooks'],
+          summary: 'List outbound webhooks for a board (board admin)',
+          parameters: [pathParam('boardId', 'Board id')],
+          responses: { '200': jsonRes('Webhooks', { type: 'object', properties: { webhooks: { type: 'array', items: ref('BoardWebhook') } } }), ...errors },
+        },
+        post: {
+          operationId: 'createBoardWebhook',
+          tags: ['Webhooks'],
+          summary: 'Create an outbound webhook (board admin)',
+          description: 'The signing secret is returned only in this response. Agent requests may be queued for approval.',
+          parameters: [pathParam('boardId', 'Board id')],
+          requestBody: jsonBody({
+            type: 'object',
+            required: ['name', 'url', 'events'],
+            properties: {
+              name: { type: 'string', maxLength: 120 },
+              url: { type: 'string', format: 'uri', description: 'Public HTTPS endpoint.' },
+              preset: { type: 'string', enum: ['generic', 'slack', 'teams'], default: 'generic' },
+              events: {
+                type: 'array',
+                minItems: 1,
+                items: { type: 'string', enum: ['card.created', 'card.moved', 'card.updated', 'card.completed', 'intake.submitted', 'comment.created', 'mention.created'] },
+              },
+              secret: { type: 'string', description: 'Optional signing secret. Trimmed, at least 8 characters, and truncated to 200 characters. If omitted or shorter, Woodstack generates one.' },
+              enabled: { type: 'boolean', default: true },
+              signatureFormat: ref('WebhookSignatureFormat'),
+              mentionedUserId: {
+                type: ['string', 'null'],
+                description: 'Optional member id. Limits only mention.created deliveries to events mentioning this member. The member must have access to the board.',
+              },
+            },
+          }),
+          responses: {
+            '201': jsonRes('Created webhook and its signing secret (shown once)', {
+              type: 'object',
+              properties: { webhook: ref('BoardWebhook'), secret: { type: 'string' } },
+            }),
+            '202': jsonRes('Queued for approval'),
+            ...errors,
+          },
+        },
+      },
+      '/api/boards/{boardId}/webhooks/{webhookId}': {
+        patch: {
+          operationId: 'updateBoardWebhook',
+          tags: ['Webhooks'],
+          summary: 'Update an outbound webhook (board admin)',
+          parameters: [pathParam('boardId', 'Board id'), pathParam('webhookId', 'Webhook id')],
+          requestBody: jsonBody({
+            type: 'object',
+            properties: {
+              name: { type: 'string', maxLength: 120 },
+              url: { type: 'string', format: 'uri' },
+              preset: { type: 'string', enum: ['generic', 'slack', 'teams'] },
+              events: {
+                type: 'array',
+                minItems: 1,
+                items: { type: 'string', enum: ['card.created', 'card.moved', 'card.updated', 'card.completed', 'intake.submitted', 'comment.created', 'mention.created'] },
+              },
+              enabled: { type: 'boolean' },
+              signatureFormat: {
+                type: 'string',
+                enum: ['woodstack', 'stripe'],
+                description: 'Signature format. Omit to keep the current format.',
+              },
+              mentionedUserId: {
+                type: ['string', 'null'],
+                description: 'Member id to filter mention.created deliveries, or null to receive all mentions.',
+              },
+            },
+          }),
+          responses: {
+            '200': jsonRes('Updated webhook', { type: 'object', properties: { webhook: ref('BoardWebhook') } }),
+            '202': jsonRes('Queued for approval'),
+            ...errors,
+          },
+        },
+        delete: {
+          operationId: 'deleteBoardWebhook',
+          tags: ['Webhooks'],
+          summary: 'Delete an outbound webhook (board admin)',
+          parameters: [pathParam('boardId', 'Board id'), pathParam('webhookId', 'Webhook id')],
+          responses: { '200': jsonRes('Deleted'), '202': jsonRes('Queued for approval'), ...errors },
+        },
+      },
+      '/api/boards/{boardId}/webhooks/{webhookId}/test': {
+        post: {
+          operationId: 'sendTestBoardWebhook',
+          tags: ['Webhooks'],
+          summary: 'Send a signed test delivery (board admin)',
+          parameters: [pathParam('boardId', 'Board id'), pathParam('webhookId', 'Webhook id')],
+          responses: { '200': jsonRes('Test delivery result'), ...errors },
+        },
+      },
     },
     components: {
       securitySchemes: {
@@ -322,6 +420,31 @@ export function buildOpenApiSpec(serverUrl: string, version: string): Obj {
       },
       schemas: {
         Error: { type: 'object', properties: { error: { type: 'string' }, message: { type: 'string' } } },
+        WebhookSignatureFormat: {
+          type: 'string',
+          enum: ['woodstack', 'stripe'],
+          default: 'woodstack',
+          description:
+            'woodstack (default) sends x-woodstack-signature. stripe also sends x-woodstack-stripe-signature: t=<unix seconds>,v1=<lowercase hex HMAC-SHA256 of "<t>.<raw body>">, keyed with the UTF-8 bytes of the whole secret.',
+        },
+        BoardWebhook: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            boardId: { type: 'string' },
+            name: { type: 'string' },
+            url: { type: 'string' },
+            preset: { type: 'string', enum: ['generic', 'slack', 'teams'] },
+            signatureFormat: ref('WebhookSignatureFormat'),
+            mentionedUserId: { type: ['string', 'null'] },
+            events: { type: 'array', items: { type: 'string' } },
+            enabled: { type: 'boolean' },
+            hasSecret: { type: 'boolean' },
+            createdBy: { type: ['string', 'null'] },
+            createdAt: { type: 'string' },
+            updatedAt: { type: 'string' },
+          },
+        },
         BoardSummary: {
           type: 'object',
           properties: {

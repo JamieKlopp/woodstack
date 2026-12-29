@@ -285,7 +285,7 @@ describe('Sprint 1 Feature 6: Public Board Intake Forms (Migration 21)', () => {
   it('supports admin config, disabled 404, zero data leakage, public submission with custom fields + rules, XSS safety, and 429 rate limiting', async () => {
     const t = makeApp({ TRUST_PROXY: 'true' })
     current = t
-    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(29)
+    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(30)
 
     const admin = await asUser(t.app, t.password, 'Admin')
     const member = await asUser(t.app, t.password, 'RegularMember')

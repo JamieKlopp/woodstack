@@ -1040,6 +1040,12 @@ const MIGRATIONS: string[] = [
   SET family_id = (SELECT d.family_id FROM derived d WHERE d.id = oauth_tokens.id)
   WHERE family_id IS NULL OR family_id = '';
   `,
+  // 30: Opt-in Stripe-style webhook signatures and per-member mention filtering.
+  `
+  ALTER TABLE board_webhooks ADD COLUMN signature_format TEXT NOT NULL DEFAULT 'woodstack' CHECK (signature_format IN ('woodstack', 'stripe'));
+  -- No foreign key: if the member is deleted, the filter stays set so the webhook does not start sending every mention.
+  ALTER TABLE board_webhooks ADD COLUMN mentioned_user_id TEXT;
+  `,
 ]
 
 /** Migrations (0-based index) that rebuild tables and must run with foreign keys switched off. */

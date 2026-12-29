@@ -36,7 +36,7 @@ async function newBoard(t: TestApp, cookie: string, title = 'Thumb board'): Prom
 describe('board thumbnail migration (11)', () => {
   it('migrates to schema version 11 and adds a nullable thumbnail_key to boards', () => {
     const t = (current = makeApp())
-    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(29)
+    expect(t.ctx.db.get<{ version: number }>('SELECT version FROM schema_version')?.version).toBe(30)
     const col = t.ctx.db.all<{ name: string; notnull: number }>('PRAGMA table_info(boards)').find((c) => c.name === 'thumbnail_key')
     expect(col).toBeTruthy()
     expect(col!.notnull).toBe(0)

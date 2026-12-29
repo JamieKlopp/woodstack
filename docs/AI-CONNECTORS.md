@@ -120,7 +120,7 @@ If hosted under a sub-path (`WAYPOINT_BASE_PATH`), prefix each path with it. Set
 | `get_intake_form` | `read` | Get a board's public intake form configuration and URL path (board admin) |
 | `configure_intake_form` | `write` | Enable, disable, or update a board's public intake form (board admin) |
 | `list_webhooks` | `read` | List outbound webhooks and recent delivery status (board admin) |
-| `create_webhook` | `write` | Create an SSRF-validated outbound webhook on a board (board admin) |
+| `create_webhook` | `write` | Create an SSRF-validated outbound webhook on a board (board admin) (optional `signatureFormat`: `woodstack` or `stripe`; optional `mentionedUserId`). See [Outbound board webhooks](../ARCHITECTURE.md#outbound-board-webhooks) |
 
 ### First-Class Agents, Approval Gates & Audit Log
 

@@ -1,11 +1,11 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Ctx } from '../context'
-import type { BoardWebhook, WebhookDelivery, WebhookEventType, WebhookPreset } from '../../shared/types'
+import type { BoardWebhook, WebhookDelivery, WebhookEventType, WebhookPreset, WebhookSignatureFormat } from '../../shared/types'
 import { badRequest, HttpError, notFound } from '../util/errors'
 import { newId } from '../util/ids'
-import { requireBoardAccess } from './permissions'
+import { accessFor, requireBoardAccess } from './permissions'
 import { enforceGate, maybeGateCreateWebhook, maybeGateDeleteWebhook, maybeGateUpdateWebhook } from './approvals'
-import type { Actor } from './rows'
+import type { Actor, MemberRow } from './rows'
 import { decryptSecret, encryptSecret } from './aiProviders'
 import { webhooksPerBoard } from './rateLimit'
 import { assertSafePublicUrl, validateWebhookUrlSync, type LookupFn } from '../security/ssrf'
@@ -51,6 +51,8 @@ interface BoardWebhookRow {
   preset: WebhookPreset
   events_json: string
   secret_enc: string
+  signature_format: WebhookSignatureFormat
+  mentioned_user_id: string | null
   enabled: number
   created_by: string | null
   created_at: string
@@ -102,6 +104,8 @@ function webhookDto(row: BoardWebhookRow, lastDelivery?: WebhookDelivery | null)
     name: row.name,
     url: row.url,
     preset: WEBHOOK_PRESETS.includes(row.preset) ? row.preset : 'generic',
+    signatureFormat: row.signature_format === 'stripe' ? 'stripe' : 'woodstack',
+    mentionedUserId: row.mentioned_user_id ?? null,
     events: parseEvents(row.events_json),
     enabled: !!row.enabled,
     hasSecret: !!row.secret_enc,
@@ -116,6 +120,25 @@ function cleanPreset(value: unknown): WebhookPreset {
   if (value === undefined || value === null || value === '') return 'generic'
   if (value === 'generic' || value === 'slack' || value === 'teams') return value
   throw badRequest('Webhook preset must be generic, slack, or teams')
+}
+
+function cleanSignatureFormat(value: unknown): WebhookSignatureFormat {
+  if (value === 'woodstack' || value === 'stripe') return value
+  throw badRequest('signatureFormat must be woodstack or stripe')
+}
+
+function accessMemberToBoard(ctx: Ctx, actor: Actor, boardId: string, value: unknown): string | null {
+  if (value === null) return null
+  if (typeof value !== 'string' || !value.trim()) {
+    throw badRequest('mentionedUserId must be a member id or null')
+  }
+  const id = value.trim()
+  const access = requireBoardAccess(ctx, actor.member, boardId, 'admin')
+  const member = ctx.db.get<MemberRow>('SELECT * FROM members WHERE id = ? AND workspace_id = ?', [id, ctx.workspaceId])
+  if (!member || member.deactivated_at || member.status === 'suspended' || !accessFor(ctx, member, access.board).canView) {
+    throw badRequest('mentionedUserId must be an active member with access to this board')
+  }
+  return member.id
 }
 
 function cleanEvents(value: unknown): WebhookEventType[] {
@@ -137,6 +160,14 @@ function generateSigningSecret(): string {
 export function signWebhookPayload(secret: string, timestamp: string, rawBody: string): string {
   const mac = createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest('hex')
   return `sha256=${mac}`
+}
+
+/** Stripe-style signature: t=<unix seconds>,v1=<lowercase hex HMAC-SHA256 of "<t>.<raw body>">. */
+export function signStripeWebhookPayload(secret: string, unixSeconds: number, rawBody: string | Buffer): string {
+  const t = String(Math.floor(unixSeconds))
+  const body = typeof rawBody === 'string' ? Buffer.from(rawBody, 'utf8') : rawBody
+  const mac = createHmac('sha256', Buffer.from(secret, 'utf8')).update(Buffer.from(t + '.', 'utf8')).update(body).digest('hex')
+  return 't=' + t + ',v1=' + mac.toLowerCase()
 }
 
 export function verifyWebhookSignature(secret: string, timestamp: string, rawBody: string, headerValue: string): boolean {
@@ -305,6 +336,8 @@ export interface CreateWebhookInput {
   events: WebhookEventType[]
   secret?: string
   enabled?: boolean
+  signatureFormat?: WebhookSignatureFormat
+  mentionedUserId?: string | null
 }
 
 export function createBoardWebhook(
@@ -314,6 +347,8 @@ export function createBoardWebhook(
   input: CreateWebhookInput,
 ): { webhook: BoardWebhook; secret: string } {
   requireBoardAccess(ctx, actor.member, boardId, 'admin')
+  const signatureFormat = input.signatureFormat === undefined ? 'woodstack' : cleanSignatureFormat(input.signatureFormat)
+  const mentionedUserId = input.mentionedUserId === undefined ? null : accessMemberToBoard(ctx, actor, boardId, input.mentionedUserId)
   enforceGate(maybeGateCreateWebhook(ctx, actor, boardId, input))
   const webhookCap = webhooksPerBoard(ctx)
   if (webhookCap !== null) {
@@ -337,9 +372,9 @@ export function createBoardWebhook(
   const id = newId('whk')
   const now = ctx.now().toISOString()
   ctx.db.run(
-    `INSERT INTO board_webhooks (id, board_id, name, url, preset, events_json, secret_enc, enabled, created_by, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [id, boardId, name, parsedUrl.toString(), preset, JSON.stringify(events), secretEnc, enabled ? 1 : 0, actor.member.id, now, now],
+    `INSERT INTO board_webhooks (id, board_id, name, url, preset, events_json, secret_enc, enabled, created_by, created_at, updated_at, signature_format, mentioned_user_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, boardId, name, parsedUrl.toString(), preset, JSON.stringify(events), secretEnc, enabled ? 1 : 0, actor.member.id, now, now, signatureFormat, mentionedUserId],
   )
   logWebhookAudit(ctx, actor, 'webhook.create', id, name, `Created webhook "${name}" (${preset})`, {
     boardId,
@@ -358,6 +393,8 @@ export interface UpdateWebhookInput {
   preset?: WebhookPreset
   events?: WebhookEventType[]
   enabled?: boolean
+  signatureFormat?: WebhookSignatureFormat
+  mentionedUserId?: string | null
 }
 
 export function updateBoardWebhook(
@@ -368,6 +405,8 @@ export function updateBoardWebhook(
   patch: UpdateWebhookInput,
 ): BoardWebhook {
   requireBoardAccess(ctx, actor.member, boardId, 'admin')
+  if (patch.signatureFormat !== undefined) cleanSignatureFormat(patch.signatureFormat)
+  if (patch.mentionedUserId !== undefined) accessMemberToBoard(ctx, actor, boardId, patch.mentionedUserId)
   enforceGate(maybeGateUpdateWebhook(ctx, actor, boardId, webhookId, patch))
   const existing = ctx.db.get<BoardWebhookRow>(
     'SELECT * FROM board_webhooks WHERE id = ? AND board_id = ?',
@@ -381,12 +420,15 @@ export function updateBoardWebhook(
   const preset = patch.preset !== undefined ? cleanPreset(patch.preset) : existing.preset
   const events = patch.events !== undefined ? cleanEvents(patch.events) : parseEvents(existing.events_json)
   const enabled = patch.enabled !== undefined ? !!patch.enabled : !!existing.enabled
+  const signatureFormat = patch.signatureFormat !== undefined ? cleanSignatureFormat(patch.signatureFormat) : existing.signature_format
+  const mentionedUserId =
+    patch.mentionedUserId === undefined || patch.mentionedUserId === null ? (patch.mentionedUserId === null ? null : existing.mentioned_user_id) : patch.mentionedUserId.trim()
   const now = ctx.now().toISOString()
 
   ctx.db.run(
-    `UPDATE board_webhooks SET name = ?, url = ?, preset = ?, events_json = ?, enabled = ?, updated_at = ?
+    `UPDATE board_webhooks SET name = ?, url = ?, preset = ?, events_json = ?, enabled = ?, updated_at = ?, signature_format = ?, mentioned_user_id = ?
      WHERE id = ? AND board_id = ?`,
-    [name, url, preset, JSON.stringify(events), enabled ? 1 : 0, now, webhookId, boardId],
+    [name, url, preset, JSON.stringify(events), enabled ? 1 : 0, now, signatureFormat, mentionedUserId, webhookId, boardId],
   )
   logWebhookAudit(ctx, actor, 'webhook.update', webhookId, name, `Updated webhook "${name}"`, {
     boardId,
@@ -498,21 +540,27 @@ async function deliverSingleWebhook(
       allowHttp: effectiveOpts.allowHttp ?? false,
       lookup: effectiveOpts.lookup,
     })
+    const headers: Record<string, string> = {
+      'content-type': 'application/json',
+      'user-agent': 'Woodstack-Webhooks/1.0',
+      'x-woodstack-event': eventType,
+      'x-woodstack-timestamp': timestamp,
+      'x-woodstack-signature': signature,
+      'x-woodstack-delivery': deliveryId,
+    }
+    // Sign the exact bytes of every attempt, as late as possible, with a fresh timestamp.
+    const bodyBytes = Buffer.from(rawBody, 'utf8')
+    if (webhook.signature_format === 'stripe') {
+      headers['x-woodstack-stripe-signature'] = signStripeWebhookPayload(secret, Math.floor(ctx.now().getTime() / 1000), bodyBytes)
+    }
     const fetchFn: WebhookFetchLike = effectiveOpts.fetchImpl ?? (fetch as unknown as WebhookFetchLike)
     const timeoutMs = effectiveOpts.timeoutMs ?? DEFAULT_TIMEOUT_MS
     const res = await fetchFn(webhook.url, {
       method: 'POST',
       redirect: 'manual',
       signal: AbortSignal.timeout(timeoutMs),
-      headers: {
-        'content-type': 'application/json',
-        'user-agent': 'Woodstack-Webhooks/1.0',
-        'x-woodstack-event': eventType,
-        'x-woodstack-timestamp': timestamp,
-        'x-woodstack-signature': signature,
-        'x-woodstack-delivery': deliveryId,
-      },
-      body: rawBody,
+      headers,
+      body: webhook.signature_format === 'stripe' ? new Uint8Array(bodyBytes) : rawBody,
     })
     statusCode = res.status
     if (res.status >= 300 && res.status < 400) {
@@ -600,7 +648,14 @@ export async function dispatchBoardWebhookEventAsync(
   } catch {
     return []
   }
-  const matching = rows.filter((row) => parseEvents(row.events_json).includes(eventType))
+  const matching = rows.filter((row) => {
+    if (!parseEvents(row.events_json).includes(eventType)) return false
+    if (eventType === 'mention.created' && row.mentioned_user_id) {
+      const mentioned = data.mentionedMembers
+      return Array.isArray(mentioned) && mentioned.some((m) => !!m && typeof m === 'object' && (m as { id?: unknown }).id === row.mentioned_user_id)
+    }
+    return true
+  })
   if (matching.length === 0) return []
   return Promise.all(matching.map((row) => deliverSingleWebhook(ctx, row, eventType, data, opts)))
 }

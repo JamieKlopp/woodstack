@@ -741,6 +741,16 @@ export const MCP_TOOLS: McpToolDef[] = [
         url: str('Public HTTPS webhook URL.'),
         preset: { type: 'string', enum: ['generic', 'slack', 'teams'], description: 'Payload format preset (default generic).' },
         events: { type: 'array', items: { type: 'string' }, description: 'Event types to subscribe to (e.g. card.created, card.moved, card.completed).' },
+        signatureFormat: {
+          type: 'string',
+          enum: ['woodstack', 'stripe'],
+          default: 'woodstack',
+          description: 'Signature format. woodstack (default): x-woodstack-signature. stripe: also sends x-woodstack-stripe-signature as t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">.',
+        },
+        mentionedUserId: {
+          type: ['string', 'null'],
+          description: 'Optional member id. When set, mention.created is delivered only if this member was mentioned. Other events are unaffected. The member must have access to the board.',
+        },
       },
       ['boardId', 'url'],
     ),
@@ -750,6 +760,8 @@ export const MCP_TOOLS: McpToolDef[] = [
         url: reqStr(args, 'url', 500),
         preset: (optStr(args, 'preset', 20) as WebhookPreset | undefined) ?? 'generic',
         events: (optStrList(args, 'events') as WebhookEventType[] | undefined) ?? ['card.created', 'card.moved', 'card.updated', 'card.completed'],
+        ...(args.signatureFormat !== undefined ? { signatureFormat: args.signatureFormat as 'woodstack' | 'stripe' } : {}),
+        ...(args.mentionedUserId !== undefined ? { mentionedUserId: args.mentionedUserId as string | null } : {}),
       }),
   },
   {
