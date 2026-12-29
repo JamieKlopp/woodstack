@@ -40,6 +40,9 @@ import {
 } from './controlTowerFormat'
 import { WaypointLogotype } from './logotype'
 import { ganttLabelLayout } from './ganttLabels'
+import { ControlTowerList } from './controlTowerScroll'
+import { ControlTowerAxisTicks } from './controlTowerAxis'
+import { formatShortDayTick } from './controlTowerLayout'
 import { boardPath, go } from './route'
 import { memberName, useStore, type ActiveReadbackGate, type QueuedReadback } from './store'
 import { Avatar, Dialog, memberById, messageOf } from './ui'
@@ -1324,11 +1327,15 @@ function ActiveAirspaceGantt({
 
   const ticks = useMemo(() => {
     const count = zoom === 'minute' ? 6 : zoom === 'hour' ? 6 : 7
-    const out: Array<{ pct: number; label: string }> = []
+    const out: Array<{ pct: number; label: string; title?: string }> = []
     for (let i = 0; i <= count; i++) {
       const pct = (i / count) * 100
       const ms = windowStartMs + (spanMs * i) / count
-      out.push({ pct, label: formatTickLabel(ms, zoom) })
+      out.push(
+        zoom === 'day'
+          ? { pct, label: formatShortDayTick(ms), title: formatTickLabel(ms, zoom) }
+          : { pct, label: formatTickLabel(ms, zoom) },
+      )
     }
     return out
   }, [windowStartMs, spanMs, zoom])
@@ -1393,27 +1400,16 @@ function ActiveAirspaceGantt({
           <div className="ct-gantt-axis">
             <div className="ct-gantt-label-col ct-mono">BOARD / TASK</div>
             <div className="ct-gantt-track-col" ref={setTrackElement}>
-              {ticks.map((t, i) => (
-                <span
-                  key={i}
-                  className={
-                    'ct-gantt-tick ct-mono' +
-                    (i === 0 ? ' is-first' : i === ticks.length - 1 ? ' is-last' : '') +
-                    (Math.abs(t.pct - nowPct) < 6 ? ' is-near-now' : '')
-                  }
-                  style={{ left: String(t.pct) + '%' }}
-                  aria-hidden={Math.abs(t.pct - nowPct) < 6 ? true : undefined}
-                >
-                  {t.label}
-                </span>
-              ))}
-              <span className="ct-now-badge ct-mono" style={{ left: `${nowPct}%` }}>
-                NOW
-              </span>
+              <ControlTowerAxisTicks
+                track={trackElement}
+                width={trackWidth}
+                ticks={ticks}
+                nowPct={nowPct}
+              />
             </div>
           </div>
 
-          <div className="ct-gantt-rows" role="list">
+          <ControlTowerList kind="div" className="ct-gantt-rows" role="list" limit={310}>
             {strips.map((strip, idx) => {
               const startRaw = strip.startAt ? Date.parse(strip.startAt) : nowMs - spanMs * 0.14
               const dueRaw = strip.dueAt ? Date.parse(strip.dueAt) : nowMs + spanMs * 0.2
@@ -1522,7 +1518,7 @@ function ActiveAirspaceGantt({
                 </div>
               )
             })}
-          </div>
+          </ControlTowerList>
         </div>
       )}
     </section>
@@ -1570,7 +1566,7 @@ function DecisionQueuePanel({
           <span>0 gates waiting — all clear</span>
         </div>
       ) : (
-        <div className="ct-gate-list">
+        <ControlTowerList kind="div" className="ct-gate-list" limit={360}>
           {gates.map((gate, idx) => {
             const isSelected = focused && idx === selectedIndex
             const busy = busyGateId === gate.id
@@ -1631,7 +1627,7 @@ function DecisionQueuePanel({
               </article>
             )
           })}
-        </div>
+        </ControlTowerList>
       )}
     </section>
   )
@@ -1668,7 +1664,7 @@ function ExceptionsRadar({
           <span>No exceptions</span>
         </div>
       ) : (
-        <ul className="ct-exc-list">
+        <ControlTowerList kind="ul" className="ct-exc-list" limit={190}>
           {exceptions.map((exc) => (
             <li key={exc.id} className="ct-exc-row">
               <span className={`ct-exc-badge ct-exc-${exc.severity}`}>{badgeText(exc.kind)}</span>
@@ -1700,7 +1696,7 @@ function ExceptionsRadar({
               </div>
             </li>
           ))}
-        </ul>
+        </ControlTowerList>
       )}
     </section>
   )
@@ -1723,7 +1719,7 @@ function CommsAuditTape({ entries }: { entries: AuditLogEntry[] }) {
           <span>No audit checkpoints yet.</span>
         </div>
       ) : (
-        <ul className="ct-tape-list">
+        <ControlTowerList kind="ul" className="ct-tape-list" limit={210}>
           {entries.slice(0, 14).map((e) => (
             <li key={e.id} className="ct-tape-row">
               <RelativeTime value={e.createdAt} className="ct-tape-time ct-mono" />
@@ -1736,7 +1732,7 @@ function CommsAuditTape({ entries }: { entries: AuditLogEntry[] }) {
               </span>
             </li>
           ))}
-        </ul>
+        </ControlTowerList>
       )}
     </section>
   )

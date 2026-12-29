@@ -539,4 +539,104 @@ describe('Signed-in Chromium render regression (Control Tower, Kanban, Card Deta
     120000,
   )
 
+  it.skipIf(!chrome || !hasClientBuild)(
+    'ends Control Tower lists on whole rows and keeps Day-view date labels separate',
+    async () => {
+      const { context, page, pageErrors } = await newSignedInPage()
+      try {
+        await page.goto(baseUrl + '/', { waitUntil: 'networkidle' })
+        await page.locator('.ct-root').waitFor()
+        await page.getByRole('button', { name: 'Day', exact: true }).click()
+        await page.locator('.ct-gantt-tick').first().waitFor()
+
+        for (const mode of ['light', 'dark']) {
+          await page.evaluate((value) => {
+            document.querySelector<HTMLElement>('.ct-root')!.dataset.ctMode = value
+          }, mode)
+          for (const width of [1440, 1024, 768]) {
+            await page.setViewportSize({ width, height: 900 })
+            await page.evaluate(() => {
+              const panels = [
+                ['.ct-decisions', 'div', 'ct-gate-list', 'article', 'ct-gate-card'],
+                ['.ct-exceptions', 'ul', 'ct-exc-list', 'li', 'ct-exc-row'],
+                ['.ct-tape', 'ul', 'ct-tape-list', 'li', 'ct-tape-row'],
+              ]
+              for (const [panelSelector, , listClass, tag, rowClass] of panels) {
+                const panel = document.querySelector(panelSelector)!
+                let list = panel.querySelector<HTMLElement>('.' + listClass)
+                if (!list) continue
+                if (!list.dataset.layoutFixture) {
+                  list.dataset.layoutFixture = 'true'
+                  for (let i = 0; i < 8; i++) {
+                    const row = document.createElement(tag)
+                    row.className = rowClass
+                    row.textContent = 'Additional item ' + String(i + 1)
+                    row.style.display = 'block'
+                    row.style.minHeight = String(i % 2 === 0 ? 52 : 68) + 'px'
+                    list.appendChild(row)
+                  }
+                }
+                list.scrollTop = 0
+              }
+            })
+            await page.waitForTimeout(150)
+
+            const result = await page.evaluate(() => {
+              const lists = [...document.querySelectorAll<HTMLElement>('.ct-gate-list, .ct-exc-list, .ct-tape-list')]
+              const listResults = lists.map((list) => {
+                const rect = list.getBoundingClientRect()
+                const clipped = [...list.children].filter((row) => {
+                  const box = row.getBoundingClientRect()
+                  return box.top < rect.bottom - 0.75 && box.bottom > rect.bottom + 0.75
+                }).length
+                const fade = list.parentElement!.querySelector<HTMLElement>('.ct-list-fade')!
+                const style = getComputedStyle(fade)
+                return {
+                  clipped,
+                  overflow: list.scrollHeight > list.clientHeight + 1,
+                  fade: style.display !== 'none',
+                  fadeHeight: fade.getBoundingClientRect().height,
+                  background: style.backgroundImage,
+                }
+              })
+
+              const axis = document.querySelector('.ct-gantt-axis .ct-gantt-track-col')!
+              const labels = [...axis.querySelectorAll('.ct-gantt-tick, .ct-now-badge')]
+                .map((el) => el.getBoundingClientRect())
+                .sort((a, b) => a.left - b.left)
+              let overlaps = 0
+              for (let i = 1; i < labels.length; i++) {
+                if (labels[i - 1].right > labels[i].left) overlaps++
+              }
+              const dates = [...axis.querySelectorAll('.ct-gantt-tick')].map((el) => el.textContent ?? '')
+              return { listResults, overlaps, dates }
+            })
+
+            expect(result.listResults.length).toBeGreaterThan(0)
+            for (const list of result.listResults) {
+              expect(list.clipped).toBe(0)
+              expect(list.overflow).toBe(true)
+              expect(list.fade).toBe(true)
+              expect(list.fadeHeight).toBe(24)
+              expect(list.background).toContain(mode === 'dark' ? 'rgb(24, 28, 38)' : 'rgb(255, 255, 255)')
+            }
+            expect(result.dates.length).toBeGreaterThan(0)
+            for (const date of result.dates) expect(date).toMatch(/^[A-Z][a-z]{2} [0-9]{1,2}$/)
+            expect(result.overlaps).toBe(0)
+          }
+        }
+
+        const list = page.locator('.ct-gate-list, .ct-exc-list, .ct-tape-list').first()
+        await list.evaluate((el) => { el.scrollTop = el.scrollHeight })
+        await page.waitForFunction(() => {
+          const el = document.querySelector('.ct-gate-list, .ct-exc-list, .ct-tape-list')!
+          return el.parentElement!.dataset.fade === 'false'
+        })
+        expect(pageErrors).toEqual([])
+      } finally {
+        await context.close()
+      }
+    },
+    120000,
+  )
 })

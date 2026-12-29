@@ -9857,3 +9857,31 @@ tr.is-bulk-selected td {
   .ct-root .ct-tape-actor { grid-column: 1; grid-row: 1; max-width: none; }
   .ct-root .ct-tape-time { grid-column: 2; grid-row: 1; }
 }
+
+/* Whole-row scroll viewports and a bottom fade while more content remains. */
+.ct-root .ct-list-frame {
+  position: relative;
+  min-width: 0;
+  --ct-list-fade: #ffffff;
+}
+.ct-root[data-ct-mode='dark'] .ct-list-frame {
+  --ct-list-fade: #181c26;
+}
+.ct-root .ct-list-fade {
+  display: none;
+  position: absolute;
+  left: 0;
+  right: var(--ct-list-scrollbar, 0px);
+  bottom: 0;
+  height: 24px;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--ct-list-fade) 0%, transparent),
+    var(--ct-list-fade)
+  );
+}
+.ct-root .ct-list-frame[data-fade='true'] > .ct-list-fade {
+  display: block;
+}
