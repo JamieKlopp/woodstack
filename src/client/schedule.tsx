@@ -20,6 +20,8 @@ import {
   type ScheduleZoom,
 } from '../shared/schedule'
 import { api } from './api'
+import { DatePickerField, type DatePatch } from './datePicker'
+import { buildLocal, defaultClock, readStored } from './datePickerLogic'
 import { Avatar, messageOf } from './ui'
 import { EMPTY_MEMBERS, useStore } from './store'
 import { ScheduleTimeline } from './timeline'
@@ -869,8 +871,8 @@ function QuickAddDialog(props: {
 }) {
   const [title, setTitle] = useState('')
   const [listId, setListId] = useState(props.lists[0]?.id ?? '')
-  const [startDay, setStartDay] = useState(props.initialDay)
-  const [dueDay, setDueDay] = useState(props.initialDay)
+  const [startDay, setStartDay] = useState<string | null>(props.initialDay ? (() => { const b = buildLocal(props.initialDay, defaultClock('start')); return b.ok ? b.iso : null })() : null)
+  const [dueDay, setDueDay] = useState<string | null>(props.initialDay ? (() => { const b = buildLocal(props.initialDay, defaultClock('due')); return b.ok ? b.iso : null })() : null)
   const [assigneeId, setAssigneeId] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -881,8 +883,13 @@ function QuickAddDialog(props: {
     setSaving(true)
     setError('')
     try {
-      const startAt = startDay ? atLocalHour(startDay, 9) : null
-      const dueAt = dueDay ? atLocalHour(dueDay, 17) : null
+      const startAt = startDay
+      const dueAt = dueDay
+      if (startAt && dueAt && new Date(startAt).getTime() > new Date(dueAt).getTime()) {
+        setError('The start date is after the due date.')
+        setSaving(false)
+        return
+      }
       const created = await api<CardSummary>(`api/lists/${listId}/cards`, {
         method: 'POST',
         body: JSON.stringify({
@@ -929,11 +936,35 @@ function QuickAddDialog(props: {
           <div className="cal-quick-dates">
             <label>
               Start date
-              <input type="date" value={startDay} onChange={(e) => setStartDay(e.target.value)} />
+              <DatePickerField
+                field="start"
+                group="calendar-create"
+                startAt={startDay}
+                dueAt={dueDay}
+                cardTitle={title || 'New card'}
+                canEdit
+                draft
+                save={async (body: DatePatch) => {
+                  if (body.startAt !== undefined) setStartDay(body.startAt)
+                  if (body.dueAt !== undefined) setDueDay(body.dueAt)
+                }}
+              />
             </label>
             <label>
               Due date
-              <input type="date" value={dueDay} onChange={(e) => setDueDay(e.target.value)} />
+              <DatePickerField
+                field="due"
+                group="calendar-create"
+                startAt={startDay}
+                dueAt={dueDay}
+                cardTitle={title || 'New card'}
+                canEdit
+                draft
+                save={async (body: DatePatch) => {
+                  if (body.startAt !== undefined) setStartDay(body.startAt)
+                  if (body.dueAt !== undefined) setDueDay(body.dueAt)
+                }}
+              />
             </label>
           </div>
           {props.members.length > 0 && (

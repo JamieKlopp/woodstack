@@ -13,7 +13,7 @@ import { boardPath, go } from './route'
 import { EMPTY_ACTIVE_WORK, EMPTY_MEMBERS, memberName, useStore } from './store'
 import { AgentBadge, Avatar, memberById, MentionField, messageOf } from './ui'
 import { AttachmentViewer, attachmentForHref } from './attachmentViewer'
-import { DateTimeField } from './dateTimeField'
+import { DatePickerField, reloadCardDates, type DatePatch } from './datePicker'
 import { toggleCheckItem } from './checkToggle'
 
 export function CardSheet({ cardId, boardId, onClose }: { cardId: string; boardId: string; onClose: () => void }) {
@@ -549,11 +549,20 @@ function Detail({
         <aside className="stack">
           <div className="side-block">
             <strong>Due</strong>
-            <DateTimeField
-              aria-label="Due date"
-              disabled={!canEdit}
-              value={card.dueAt}
-              onCommit={(dueAt) => void patch({ dueAt })}
+            <DatePickerField
+              field="due"
+              group={`card-${card.id}`}
+              startAt={card.startAt}
+              dueAt={card.dueAt}
+              dueComplete={card.dueComplete}
+              isMilestone={card.isMilestone}
+              cardTitle={card.title}
+              canEdit={canEdit}
+              save={async (body: DatePatch) => {
+                await api(`api/cards/${card.id}`, { method: 'PATCH', body: JSON.stringify(body) })
+                await onRefresh()
+              }}
+              reload={() => reloadCardDates(card.id)}
             />
             {card.dueAt && (
               <label className="check">
@@ -564,11 +573,20 @@ function Detail({
           </div>
           <div className="side-block">
             <strong>Start</strong>
-            <DateTimeField
-              aria-label="Start date"
-              disabled={!canEdit}
-              value={card.startAt}
-              onCommit={(startAt) => void patch({ startAt })}
+            <DatePickerField
+              field="start"
+              group={`card-${card.id}`}
+              startAt={card.startAt}
+              dueAt={card.dueAt}
+              dueComplete={card.dueComplete}
+              isMilestone={card.isMilestone}
+              cardTitle={card.title}
+              canEdit={canEdit}
+              save={async (body: DatePatch) => {
+                await api(`api/cards/${card.id}`, { method: 'PATCH', body: JSON.stringify(body) })
+                await onRefresh()
+              }}
+              reload={() => reloadCardDates(card.id)}
             />
           </div>
           <CoverControls card={card} canEdit={canEdit} onPatch={patch} />

@@ -13,6 +13,7 @@ import {
   type TimelineRow,
 } from '../shared/cpm'
 import { api } from './api'
+import { DatePickerField, reloadCardDates, type DatePatch } from './datePicker'
 import { Avatar, messageOf } from './ui'
 import { useStore } from './store'
 import { AiPmBuilderButton, AiPmBuilderWindow } from './aiPmPanel'
@@ -665,6 +666,28 @@ export function ScheduleTimeline({
       }
     } catch (err) {
       setBannerError(messageOf(err))
+    }
+  }
+
+
+  const savePickerDates = async (cardId: string, body: DatePatch) => {
+    if (!canEdit) return
+    const beforeMap = captureCardSchedules(snapshot.cards)
+    setBannerError('')
+    const payload: Record<string, unknown> = { ...body, autoSchedule }
+    await api('api/cards/' + cardId, { method: 'PATCH', body: JSON.stringify(payload) })
+    await onRefresh()
+    const afterCards = useStore.getState().snapshot?.cards ?? []
+    const diff = diffCardSchedules(beforeMap, afterCards)
+    if (diff.beforeChanged.length > 0) {
+      undo.push(
+        createMultiCardScheduleUndoEntry({
+          label: 'Edit task dates',
+          beforeChanged: diff.beforeChanged,
+          afterChanged: diff.afterChanged,
+          applySchedule: applyCardScheduleSnapshot,
+        }),
+      )
     }
   }
 
@@ -1889,54 +1912,52 @@ export function ScheduleTimeline({
 
                     {/* Start date */}
                     <div className={columns.isCollapsed('start') ? 'pm-cell pm-col-date col-collapsed-cell' : 'pm-cell pm-col-date'} data-col="start">
-                      {isSubDayZoom ? (
-                        <span
-                          className="pm-date-ro pm-subday-ts"
-                          data-testid="tl-start-subday"
-                          title={card.startAt ? new Date(card.startAt).toLocaleString() : 'No start time'}
-                        >
-                          {card.startAt ? formatShortDateTime(card.startAt) : info.startDay ? formatShortDay(info.startDay) : '—'}
-                        </span>
-                      ) : row.isSummary || !canEdit ? (
+                      {row.isSummary ? (
                         <span className="pm-date-ro">{info.startDay ? formatShortDay(info.startDay) : '—'}</span>
                       ) : (
-                        <input
-                          type="date"
-                          aria-label={`Start date for ${card.title}`}
-                          className="pm-date-input"
-                          value={info.startDay ?? ''}
-                          onChange={(e) => {
-                            const val = e.target.value || null
-                            const end = info.isMilestone ? val : info.endDay && val && info.endDay < val ? val : info.endDay ?? val
-                            void updateCardDates(card.id, val, end, { isMilestone: info.isMilestone })
-                          }}
+                        <DatePickerField
+                          field="start"
+                          group={`timeline-${card.id}`}
+                          startAt={card.startAt}
+                          dueAt={card.dueAt}
+                          dueComplete={card.dueComplete}
+                          isMilestone={card.isMilestone}
+                          cardTitle={card.title}
+                          canEdit={canEdit && !card.archivedAt && !snapshot.lists.find((list) => list.id === card.listId)?.archivedAt}
+                          compact
+                          showTime={isSubDayZoom}
+                          includeTitle
+                          autoSchedule={autoSchedule}
+                          suggestedDay={!card.startAt && info.startDay ? info.startDay : null}
+                          testId={isSubDayZoom ? 'tl-start-subday' : undefined}
+                          save={(body: DatePatch) => savePickerDates(card.id, body)}
+                          reload={() => reloadCardDates(card.id)}
                         />
                       )}
                     </div>
 
                     {/* End date */}
                     <div className={columns.isCollapsed('end') ? 'pm-cell pm-col-date col-collapsed-cell' : 'pm-cell pm-col-date'} data-col="end">
-                      {isSubDayZoom ? (
-                        <span
-                          className="pm-date-ro pm-subday-ts"
-                          data-testid="tl-end-subday"
-                          title={card.dueAt ? new Date(card.dueAt).toLocaleString() : 'No end time'}
-                        >
-                          {card.dueAt ? formatShortDateTime(card.dueAt) : info.endDay ? formatShortDay(info.endDay) : '—'}
-                        </span>
-                      ) : row.isSummary || !canEdit ? (
+                      {row.isSummary ? (
                         <span className="pm-date-ro">{info.endDay ? formatShortDay(info.endDay) : '—'}</span>
                       ) : (
-                        <input
-                          type="date"
-                          aria-label={`End date for ${card.title}`}
-                          className="pm-date-input"
-                          value={info.endDay ?? ''}
-                          onChange={(e) => {
-                            const val = e.target.value || null
-                            const start = info.isMilestone ? val : info.startDay && val && info.startDay > val ? val : info.startDay ?? val
-                            void updateCardDates(card.id, start, val, { isMilestone: info.isMilestone })
-                          }}
+                        <DatePickerField
+                          field="due"
+                          group={`timeline-${card.id}`}
+                          startAt={card.startAt}
+                          dueAt={card.dueAt}
+                          dueComplete={card.dueComplete}
+                          isMilestone={card.isMilestone}
+                          cardTitle={card.title}
+                          canEdit={canEdit && !card.archivedAt && !snapshot.lists.find((list) => list.id === card.listId)?.archivedAt}
+                          compact
+                          showTime={isSubDayZoom}
+                          includeTitle
+                          autoSchedule={autoSchedule}
+                          suggestedDay={!card.dueAt && info.endDay ? info.endDay : null}
+                          testId={isSubDayZoom ? 'tl-end-subday' : undefined}
+                          save={(body: DatePatch) => savePickerDates(card.id, body)}
+                          reload={() => reloadCardDates(card.id)}
                         />
                       )}
                     </div>

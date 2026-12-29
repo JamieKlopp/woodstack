@@ -18,6 +18,7 @@ import {
   type ScheduleZoom,
 } from '../shared/schedule'
 import { Avatar } from './ui'
+import { DatePickerField, type DatePatch } from './datePicker'
 import { ganttLabelLayout } from './ganttLabels'
 import { AssigneeCell, ColumnHeader, useColumnLayout, type ColumnLayoutApi } from './columnControls'
 import { GANTT_COLUMNS, gridTemplate, totalColumnsWidth } from './columnLayout'
@@ -654,30 +655,44 @@ export function GanttBoard(props: {
                   )}
                 </div>
                 <div className={columns.isCollapsed('start') ? 'gcol-date col-collapsed-cell' : 'gcol-date'} data-col="start">
-                  {props.canEdit ? (
-                    <input
-                      type="date"
-                      className="gantt-date-input"
-                      aria-label={`Start date for ${entry.title}`}
-                      value={startDay ?? ''}
-                      onChange={(event) => handleDateInput(entry, 'start', event.target.value)}
-                    />
-                  ) : (
-                    <span className="gantt-date-text">{formatShortDay(startDay)}</span>
-                  )}
+                                    <DatePickerField
+                    field="start"
+                    group={`gantt-${entry.key}`}
+                    startAt={entry.range.startAt}
+                    dueAt={entry.range.dueAt}
+                    isMilestone={entry.card?.isMilestone}
+                    cardTitle={entry.title}
+                    canEdit={props.canEdit && !entry.card?.archivedAt}
+                    compact
+                    showTime={false}
+                    includeTitle
+                    save={async (body: DatePatch) => {
+                      props.onSetDates(entry, {
+                        startAt: body.startAt !== undefined ? body.startAt : entry.range.startAt,
+                        dueAt: body.dueAt !== undefined ? body.dueAt : entry.range.dueAt,
+                      })
+                    }}
+                  />
                 </div>
                 <div className={columns.isCollapsed('due') ? 'gcol-date col-collapsed-cell' : 'gcol-date'} data-col="due">
-                  {props.canEdit ? (
-                    <input
-                      type="date"
-                      className="gantt-date-input"
-                      aria-label={`Due date for ${entry.title}`}
-                      value={dueDay ?? ''}
-                      onChange={(event) => handleDateInput(entry, 'due', event.target.value)}
-                    />
-                  ) : (
-                    <span className="gantt-date-text">{formatShortDay(dueDay)}</span>
-                  )}
+                                    <DatePickerField
+                    field="due"
+                    group={`gantt-${entry.key}`}
+                    startAt={entry.range.startAt}
+                    dueAt={entry.range.dueAt}
+                    isMilestone={entry.card?.isMilestone}
+                    cardTitle={entry.title}
+                    canEdit={props.canEdit && !entry.card?.archivedAt}
+                    compact
+                    showTime={false}
+                    includeTitle
+                    save={async (body: DatePatch) => {
+                      props.onSetDates(entry, {
+                        startAt: body.startAt !== undefined ? body.startAt : entry.range.startAt,
+                        dueAt: body.dueAt !== undefined ? body.dueAt : entry.range.dueAt,
+                      })
+                    }}
+                  />
                 </div>
                 <div className={columns.isCollapsed('dur') ? 'gcol-dur col-collapsed-cell' : 'gcol-dur'} data-col="dur">
                   {dur ? `${dur}d` : <span className="muted">—</span>}

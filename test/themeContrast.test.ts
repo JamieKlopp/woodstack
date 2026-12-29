@@ -268,6 +268,14 @@ describe('Chromium theme contrast', () => {
           await page.locator('.card').first().click()
           await page.waitForTimeout(300)
           await expectReadable(page, theme + ' card detail', 'body')
+          const dueTrigger = page.locator('.date-picker-trigger').first()
+          if (await dueTrigger.count()) {
+            await dueTrigger.click()
+            await page.locator('.date-picker').waitFor()
+            await expectReadable(page, theme + ' date picker', '.date-picker')
+            await page.keyboard.press('Escape')
+            await page.locator('.date-picker').waitFor({ state: 'hidden' })
+          }
           await page.keyboard.press('Escape')
         }
       } finally {
