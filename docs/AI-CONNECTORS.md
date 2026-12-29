@@ -2,7 +2,7 @@
 
 Every Woodstack server ships with native, agent-first connectors and governance controls so AI agents can collaborate alongside humans safely:
 
-- **Model Context Protocol (MCP)** over Streamable HTTP at `/mcp` (supporting protocol versions `2026-07-28`, `2025-06-18`, `2025-03-26`, and `2024-11-05`), plus a stdio bridge (`waypoint-mcp`) for local desktop agents.
+- **Model Context Protocol (MCP)** over Streamable HTTP at `/mcp` (supporting protocol versions `2026-07-28`, `2025-06-18`, `2025-03-26`, and `2024-11-05`), plus a stdio bridge (`woodstack-mcp`; `bin/waypoint-mcp.mjs` remains as a compatibility shim) for local desktop agents.
 - **42 Scoped MCP Tools** (20 read, 22 write) spanning boards, cards, Critical Path Method (CPM), Gantt baselines, schedule repair, workload, saved views, deterministic automation rules, intake forms, webhooks, first-class agent members, approval proposals, and the unified audit log.
 - **OAuth 2.1 Self-Connect** (RFC 9728 + RFC 8414 discovery, RFC 7591 open Dynamic Client Registration with per-IP rate limiting and admin revocation, CSRF-protected web consent UI, mandatory PKCE `S256`, rotating refresh tokens with reuse detection, RFC 7009 revocation, and RFC 8707 `resource` audience binding).
 - **First-Class Agent Members & Scoped API Tokens** (`wp_live_...`) with `read` or `read` + `write` scopes.
@@ -206,7 +206,7 @@ claude mcp add --transport http woodstack https://your-woodstack.example.com/mcp
   "mcpServers": {
     "woodstack": {
       "command": "node",
-      "args": ["/path/to/woodstack/bin/waypoint-mcp.mjs"],
+      "args": ["/path/to/woodstack/bin/woodstack-mcp.mjs"],
       "env": {
         "WAYPOINT_URL": "https://your-woodstack.example.com",
         "WAYPOINT_API_TOKEN": "wp_live_..."

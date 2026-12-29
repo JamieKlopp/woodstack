@@ -723,7 +723,7 @@ export function registerConnectorRoutes(app: Hono<AppEnv>, ctx: Ctx): void {
           openapi: origin + '/api/openapi.json',
           capabilities: { tools: true, resources: true, prompts: false },
           tools: MCP_TOOLS.map((t) => ({ name: t.name, scope: t.scope, description: t.description })),
-          stdio: { command: 'npx', args: ['-y', 'waypoint-mcp'], env: ['WAYPOINT_URL', 'WAYPOINT_API_TOKEN'] },
+          stdio: { command: 'npx', args: ['-y', 'woodstack-mcp'], env: ['WAYPOINT_URL', 'WAYPOINT_API_TOKEN'] },
         },
         200,
         { 'cache-control': 'no-cache' },

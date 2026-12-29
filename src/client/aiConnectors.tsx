@@ -107,16 +107,16 @@ export function AiConnectorsDialog({ onClose, isAdmin = false }: { onClose: () =
   }
 
   const remoteConfig = JSON.stringify(
-    { mcpServers: { waypoint: { url: base + '/mcp', headers: { Authorization: 'Bearer ' + shown } } } },
+    { mcpServers: { woodstack: { url: base + '/mcp', headers: { Authorization: 'Bearer ' + shown } } } },
     null,
     2,
   )
   const stdioConfig = JSON.stringify(
     {
       mcpServers: {
-        waypoint: {
+        woodstack: {
           command: 'npx',
-          args: ['-y', 'waypoint-mcp'],
+          args: ['-y', 'woodstack-mcp'],
           env: { WAYPOINT_URL: base, WAYPOINT_API_TOKEN: shown },
         },
       },
@@ -248,7 +248,7 @@ export function AiConnectorsDialog({ onClose, isAdmin = false }: { onClose: () =
           <CopyField label="Remote MCP config" value={remoteConfig} />
           <CopyField
             label="Stdio MCP config"
-            hint="For desktop agents that launch a local MCP server (Claude Desktop, Cursor, Gemini CLI). From a cloned repo, use node /path/to/waypoint/bin/waypoint-mcp.mjs instead of npx."
+            hint="For desktop agents that launch a local MCP server (Claude Desktop, Cursor, Gemini CLI). From a cloned repo, use node /path/to/woodstack/bin/woodstack-mcp.mjs instead of npx."
             value={stdioConfig}
           />
         </section>

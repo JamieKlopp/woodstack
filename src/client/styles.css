@@ -4870,10 +4870,10 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
 .ai-token-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ai-token-table th, .ai-token-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line, var(--wp-border)); }
 .ai-token-table tr.ai-revoked td { color: var(--ink-soft, var(--wp-text-muted)); text-decoration: line-through; }
-.ai-created { border: 1px solid var(--wp-signal-amber); background: var(--surface-subtle, var(--wp-surface-subtle)); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
+.ai-created { border: 1px solid var(--accent, var(--wp-signal-amber)); background: var(--paper-2); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
 .ai-created p { margin: 0; }
 .ai-error { color: var(--wp-danger); margin: 0; }
-.ai-copy { border: 1px solid var(--line, var(--wp-border)); border-radius: 10px; padding: 8px 10px; background: var(--surface-subtle, var(--wp-surface-subtle)); }
+.ai-copy { border: 1px solid var(--line, var(--wp-border)); border-radius: 10px; padding: 8px 10px; background: var(--paper-2); color: var(--ink); }
 .ai-copy-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .ai-hint { font-size: 12px; margin: 2px 0 4px; }
 .ai-snippet { margin: 6px 0 0; padding: 8px; border-radius: 8px; background: var(--card, var(--wp-surface)); border: 1px solid var(--line, var(--wp-border)); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
@@ -5914,8 +5914,8 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
   gap: 6px;
 }
 .approvals-policy-box {
-  background: var(--wp-surface-subtle);
-  border: 1px solid var(--wp-border);
+  background: var(--paper-2);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 12px 14px;
   display: flex;
@@ -5940,7 +5940,7 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
 }
 .approvals-policy-mode select {
   border: 1px solid var(--line-strong);
-  background: var(--wp-surface);
+  background: var(--card);
   border-radius: var(--radius);
   padding: 4px 8px;
 }
@@ -5955,8 +5955,8 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
   gap: 8px;
   padding: 8px 10px;
   border-radius: var(--radius);
-  background: var(--wp-surface);
-  border: 1px solid var(--wp-border);
+  background: var(--card);
+  border: 1px solid var(--line);
   cursor: pointer;
 }
 .gate-check input[type="checkbox"] {
@@ -5984,8 +5984,8 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
   gap: 10px;
 }
 .proposal-card {
-  background: var(--wp-surface);
-  border: 1px solid var(--wp-border);
+  background: var(--card);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 12px 14px;
   display: flex;
@@ -6023,8 +6023,8 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
   border-radius: 999px;
   font-size: 11px;
   font-weight: var(--fw-semibold);
-  background: var(--wp-surface-subtle);
-  border: 1px solid var(--wp-border);
+  background: var(--paper-2);
+  border: 1px solid var(--line);
   color: var(--ink);
 }
 .proposal-status.st-pending {
@@ -6046,11 +6046,11 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
   font-weight: var(--fw-medium);
 }
 .proposal-diff {
-  border: 1px solid var(--wp-border);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
   overflow: hidden;
   font-size: 12px;
-  background: var(--wp-surface-subtle);
+  background: var(--paper-2);
 }
 .proposal-diff-head,
 .proposal-diff-row {
@@ -6058,18 +6058,18 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
   grid-template-columns: minmax(90px, 140px) 1fr 1fr;
   gap: 8px;
   padding: 6px 10px;
-  border-bottom: 1px solid var(--wp-border);
+  border-bottom: 1px solid var(--line);
 }
 .proposal-diff-head {
   font-weight: var(--fw-semibold);
   color: var(--ink-soft);
-  background: var(--wp-surface-subtle);
+  background: var(--paper-2);
 }
 .proposal-diff-row:last-child {
   border-bottom: 0;
 }
 .proposal-diff-row.is-changed {
-  background: var(--wp-surface);
+  background: var(--card);
 }
 .proposal-diff-key {
   font-family: var(--mono);
@@ -6095,7 +6095,7 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
 .proposal-note-input {
   flex: 1 1 180px;
   border: 1px solid var(--line-strong);
-  background: var(--wp-surface);
+  background: var(--card);
   border-radius: var(--radius);
   padding: 6px 10px;
   font-size: 13px;
@@ -6108,7 +6108,7 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
   gap: 8px;
   font-size: 12px;
   padding-top: 4px;
-  border-top: 1px solid var(--wp-border);
+  border-top: 1px solid var(--line);
 }
 .danger-text {
   color: var(--danger);
@@ -6118,8 +6118,8 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
 .adm-audit-unified {
   margin-top: 24px;
   padding: 18px;
-  background: var(--wp-surface);
-  border: 1px solid var(--wp-border);
+  background: var(--card);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
 }
 .audit-panel {
@@ -6140,7 +6140,7 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
 .audit-filters select,
 .audit-search {
   border: 1px solid var(--line-strong);
-  background: var(--wp-surface);
+  background: var(--card);
   border-radius: var(--radius);
   padding: 6px 10px;
   font-size: 13px;
@@ -6155,14 +6155,14 @@ html.native-app input, html.native-app textarea, html.native-app select { font-s
 .audit-list {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--wp-border);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
   overflow: hidden;
-  background: var(--wp-surface);
+  background: var(--card);
 }
 .audit-row {
   padding: 10px 12px;
-  border-bottom: 1px solid var(--wp-border);
+  border-bottom: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -9908,4 +9908,24 @@ tr.is-bulk-selected td {
 .inactive-assignee .avatar,
 span.inactive-assignee {
   filter: grayscale(0.8);
+}
+
+/* Accent chips and the selected view tab use the accent fill. White text on Coral-Rose
+   and Signal Orange is below 4.5:1, so use the same ink as the accent's primary button. */
+:root[data-accent="coral-rose"][data-accent-ui="on"],
+:root:not([data-accent])[data-accent-ui="on"] {
+  --on-accent: #111318;
+}
+:root[data-accent="signal-orange"][data-accent-ui="on"] {
+  --on-accent: #111318;
+}
+
+/* Unstyled buttons (Revoke, Copy) otherwise keep the browser's gray control face. */
+.ai-connectors button:not(.primary):not(.ghost):not(.ai-tab):not(.icon-btn) {
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: var(--radius);
+  padding: 4px 10px;
+  font-weight: var(--fw-medium);
 }
