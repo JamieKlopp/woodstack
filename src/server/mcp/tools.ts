@@ -740,7 +740,7 @@ export const MCP_TOOLS: McpToolDef[] = [
         name: str('Webhook name.'),
         url: str('Public HTTPS webhook URL.'),
         preset: { type: 'string', enum: ['generic', 'slack', 'teams'], description: 'Payload format preset (default generic).' },
-        events: { type: 'array', items: { type: 'string' }, description: 'Event types to subscribe to (e.g. card.created, card.moved, card.completed).' },
+        events: { type: 'array', items: { type: 'string' }, description: 'Event types to subscribe to: card.created, card.moved, card.updated, card.completed, card.assigned, card.unassigned, intake.submitted, comment.created, mention.created. Each event must be selected explicitly.' },
         signatureFormat: {
           type: 'string',
           enum: ['woodstack', 'stripe'],
@@ -756,7 +756,11 @@ export const MCP_TOOLS: McpToolDef[] = [
         },
         mentionedUserId: {
           type: ['string', 'null'],
-          description: 'Optional member id. When set, mention.created is delivered only if this member was mentioned. Other events are unaffected. The member must have access to the board.',
+          description: 'Optional member id. Filters mention.created, card.assigned, and card.unassigned to this member. Other events are unaffected. The member must be active and able to view the board at creation and at delivery. Set null to clear.',
+        },
+        assignedUserId: {
+          type: ['string', 'null'],
+          description: 'Alias for mentionedUserId. Both fields store the same person filter, which applies to card.assigned, card.unassigned, and mention.created. If both are supplied, they must match.',
         },
       },
       ['boardId', 'url'],
@@ -770,6 +774,7 @@ export const MCP_TOOLS: McpToolDef[] = [
         ...(args.secret !== undefined ? { secret: args.secret as string } : {}),
         ...(args.signatureFormat !== undefined ? { signatureFormat: args.signatureFormat as 'woodstack' | 'stripe' } : {}),
         ...(args.mentionedUserId !== undefined ? { mentionedUserId: args.mentionedUserId as string | null } : {}),
+        ...(args.assignedUserId !== undefined ? { assignedUserId: args.assignedUserId as string | null } : {}),
       }),
   },
   {

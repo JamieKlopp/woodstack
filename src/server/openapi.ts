@@ -335,14 +335,18 @@ export function buildOpenApiSpec(serverUrl: string, version: string): Obj {
               events: {
                 type: 'array',
                 minItems: 1,
-                items: { type: 'string', enum: ['card.created', 'card.moved', 'card.updated', 'card.completed', 'intake.submitted', 'comment.created', 'mention.created'] },
+                items: { type: 'string', enum: ['card.created', 'card.moved', 'card.updated', 'card.completed', 'card.assigned', 'card.unassigned', 'intake.submitted', 'comment.created', 'mention.created'] },
               },
               secret: { type: 'string', minLength: 8, maxLength: 200, writeOnly: true, description: 'Optional signing secret of 8 to 200 characters, used exactly as supplied. Empty values, leading or trailing whitespace, non-text values, and out-of-range lengths are rejected with 400. Only omitting secret generates one. Pending approval proposals store a supplied secret separately in encrypted form.' },
               enabled: { type: 'boolean', default: true },
               signatureFormat: ref('WebhookSignatureFormat'),
               mentionedUserId: {
                 type: ['string', 'null'],
-                description: 'Optional member id. Limits only mention.created deliveries to events mentioning this member. The member must have access to the board.',
+                description: 'Optional member id. Filters mention.created, card.assigned, and card.unassigned to this member. Other events are unaffected. The member must be active and able to view the board at creation and at delivery. Set null to clear.',
+              },
+              assignedUserId: {
+                type: ['string', 'null'],
+                description: 'Alias for mentionedUserId. Both fields store the same person filter, which applies to card.assigned, card.unassigned, and mention.created. If both are supplied, they must match.',
               },
             },
           }),
@@ -360,7 +364,7 @@ export function buildOpenApiSpec(serverUrl: string, version: string): Obj {
         get: {
           operationId: 'listWebhookMentionMembers',
           tags: ['Webhooks'],
-          summary: 'List active members eligible for a webhook mention filter (board admin)',
+          summary: 'List active members eligible for a webhook mention or assignment filter (board admin)',
           parameters: [pathParam('boardId', 'Board id')],
           responses: {
             '200': jsonRes('Active members with access to the board', {
@@ -386,7 +390,7 @@ export function buildOpenApiSpec(serverUrl: string, version: string): Obj {
               events: {
                 type: 'array',
                 minItems: 1,
-                items: { type: 'string', enum: ['card.created', 'card.moved', 'card.updated', 'card.completed', 'intake.submitted', 'comment.created', 'mention.created'] },
+                items: { type: 'string', enum: ['card.created', 'card.moved', 'card.updated', 'card.completed', 'card.assigned', 'card.unassigned', 'intake.submitted', 'comment.created', 'mention.created'] },
               },
               enabled: { type: 'boolean' },
               signatureFormat: {
@@ -396,7 +400,11 @@ export function buildOpenApiSpec(serverUrl: string, version: string): Obj {
               },
               mentionedUserId: {
                 type: ['string', 'null'],
-                description: 'Member id to filter mention.created deliveries, or null to receive all mentions.',
+                description: 'Optional member id. Filters mention.created, card.assigned, and card.unassigned to this member. Other events are unaffected. The member must be active and able to view the board at creation and at delivery. Set null to clear.',
+              },
+              assignedUserId: {
+                type: ['string', 'null'],
+                description: 'Alias for mentionedUserId. Both fields store the same person filter, which applies to card.assigned, card.unassigned, and mention.created. If both are supplied, they must match.',
               },
             },
           }),
@@ -424,6 +432,42 @@ export function buildOpenApiSpec(serverUrl: string, version: string): Obj {
         },
       },
     },
+    webhooks: {
+    'card.assigned': {
+      post: {
+        summary: 'A person or AI agent was assigned to a card',
+        description: 'Sent to generic JSON webhooks subscribed to this event. Slack and Teams webhooks receive their respective message formats.',
+        requestBody: jsonBody({
+          type: 'object',
+          required: ['event', 'boardId', 'timestamp', 'data'],
+          properties: {
+            event: { type: 'string', enum: ['card.assigned'] },
+            boardId: { type: 'string' },
+            timestamp: { type: 'string', format: 'date-time' },
+            data: ref('CardAssignmentWebhookData'),
+          },
+        }),
+        responses: { '200': { description: 'Delivery received' } },
+      },
+    },
+    'card.unassigned': {
+      post: {
+        summary: 'A person or AI agent was removed from a card',
+        description: 'Sent to generic JSON webhooks subscribed to this event. Slack and Teams webhooks receive their respective message formats.',
+        requestBody: jsonBody({
+          type: 'object',
+          required: ['event', 'boardId', 'timestamp', 'data'],
+          properties: {
+            event: { type: 'string', enum: ['card.unassigned'] },
+            boardId: { type: 'string' },
+            timestamp: { type: 'string', format: 'date-time' },
+            data: ref('CardAssignmentWebhookData'),
+          },
+        }),
+        responses: { '200': { description: 'Delivery received' } },
+      },
+    },
+    },
     components: {
       securitySchemes: {
         bearerAuth: {
@@ -442,6 +486,29 @@ export function buildOpenApiSpec(serverUrl: string, version: string): Obj {
           description:
             'woodstack (default) sends x-woodstack-signature. stripe also sends x-woodstack-stripe-signature: t=<unix seconds>,v1=<lowercase hex HMAC-SHA256 of "<t>.<raw body>">, keyed with the UTF-8 bytes of the whole secret.',
         },
+        CardAssignmentWebhookData: {
+          type: 'object',
+          required: ['cardId', 'cardNumber', 'title', 'listId', 'card', 'assignee', 'actor'],
+          properties: {
+            cardId: { type: 'string' },
+            cardNumber: { type: 'integer' },
+            title: { type: 'string' },
+            listId: { type: 'string' },
+            card: {
+              type: 'object',
+              required: ['id', 'number', 'title', 'boardId', 'listId'],
+              properties: {
+                id: { type: 'string' },
+                number: { type: 'integer' },
+                title: { type: 'string' },
+                boardId: { type: 'string' },
+                listId: { type: 'string' },
+              },
+            },
+            assignee: { type: 'object', required: ['id', 'name', 'isAgent'], properties: { id: { type: 'string' }, name: { type: 'string' }, isAgent: { type: 'boolean' } } },
+            actor: { type: 'object', required: ['id', 'name', 'isAgent'], properties: { id: { type: 'string' }, name: { type: 'string' }, isAgent: { type: 'boolean' } } },
+          },
+        },
         BoardWebhook: {
           type: 'object',
           properties: {
@@ -452,6 +519,7 @@ export function buildOpenApiSpec(serverUrl: string, version: string): Obj {
             preset: { type: 'string', enum: ['generic', 'slack', 'teams'] },
             signatureFormat: ref('WebhookSignatureFormat'),
             mentionedUserId: { type: ['string', 'null'] },
+            assignedUserId: { type: ['string', 'null'], description: 'Same person filter as mentionedUserId.' },
             events: { type: 'array', items: { type: 'string' } },
             enabled: { type: 'boolean' },
             hasSecret: { type: 'boolean' },

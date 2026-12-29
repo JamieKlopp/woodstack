@@ -16,7 +16,28 @@ const ALL_EVENTS: Array<{ value: WebhookEventType; label: string }> = [
   { value: 'intake.submitted', label: 'Intake form submitted' },
   { value: 'comment.created', label: 'Comment posted' },
   { value: 'mention.created', label: '@Mention in comment' },
+  { value: 'card.assigned', label: 'Card assigned' },
+  { value: 'card.unassigned', label: 'Card unassigned' },
 ]
+
+function hasPersonFilter(events: WebhookEventType[]): boolean {
+  return events.includes('mention.created') || events.includes('card.assigned') || events.includes('card.unassigned')
+}
+
+function personFilterLabel(events: WebhookEventType[]): string {
+  const mentions = events.includes('mention.created')
+  const assignments = events.includes('card.assigned') || events.includes('card.unassigned')
+  if (mentions && assignments) return 'Only deliver mentions and assignments for'
+  if (assignments) return 'Only deliver assignments for'
+  return 'Only deliver mentions of'
+}
+
+function personFilterAria(events: WebhookEventType[], name: string): string {
+  const assignments = events.includes('card.assigned') || events.includes('card.unassigned')
+  if (assignments && events.includes('mention.created')) return 'Mention and assignment filter for ' + name
+  if (assignments) return 'Assignment filter for ' + name
+  return 'Mention filter for ' + name
+}
 
 const PRESETS: Array<{ value: WebhookPreset; label: string }> = [
   { value: 'generic', label: 'Generic JSON' },
@@ -109,7 +130,7 @@ export function WebhooksModal({ boardId, onClose }: Props) {
           preset,
           events,
           signatureFormat,
-          ...(mentionedUserId && events.includes('mention.created') ? { mentionedUserId } : {}),
+          ...(mentionedUserId && hasPersonFilter(events) ? { mentionedUserId } : {}),
         }),
       })
       setCreatedSecret(res.secret)
@@ -281,8 +302,8 @@ export function WebhooksModal({ boardId, onClose }: Props) {
             </>
           )}
         </p>
-        {events.includes('mention.created') && (
-          <Field label="Only deliver mentions of">
+        {hasPersonFilter(events) && (
+          <Field label={personFilterLabel(events)}>
             <select value={mentionedUserId} onChange={(e) => setMentionedUserId(e.target.value)}>
               <option value="">Anyone</option>
               {members.map((m) => (
@@ -344,11 +365,11 @@ export function WebhooksModal({ boardId, onClose }: Props) {
                         <SignatureOptions />
                       </select>
                     </label>
-                    {(wh.events.includes('mention.created') || wh.mentionedUserId) && (
+                    {(hasPersonFilter(wh.events) || wh.mentionedUserId) && (
                       <label className="muted wh-ev-list" style={{ display: 'block', marginTop: 4 }}>
-                        Only deliver mentions of{' '}
+                        {personFilterLabel(wh.events)}{' '}
                         <select
-                          aria-label={'Mention filter for ' + wh.name}
+                          aria-label={personFilterAria(wh.events, wh.name)}
                           value={wh.mentionedUserId ?? ''}
                           onChange={(e) => void patchWebhook(wh, { mentionedUserId: e.target.value || null })}
                         >

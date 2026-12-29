@@ -1,3 +1,4 @@
+import { recordAssignmentChange } from './assignmentWebhooks'
 import type { Ctx } from '../context'
 import {
   assertNoWebhookSecretUpdate,
@@ -1131,6 +1132,20 @@ export function maybeGateApplyAiPlan(
   })
 }
 
+function webhookProposalDetails(ctx: Ctx, events: unknown, filter: string | null | undefined): string {
+  let text = ''
+  const list = Array.isArray(events) ? events : []
+  const assignment = list.includes('card.assigned') || list.includes('card.unassigned')
+  if (assignment) text += ' | Events: ' + list.filter((e): e is string => typeof e === 'string').join(', ')
+  if (filter !== undefined) {
+    const name = filter === null ? 'Everyone' :
+      (ctx.db.get<{ display_name: string }>('SELECT display_name FROM members WHERE id = ? AND workspace_id = ?', [filter, ctx.workspaceId])?.display_name ?? 'Unknown member')
+    const scope = assignment ? (list.includes('mention.created') ? 'Mentions and assignments' : 'Assignments') : 'Mentions'
+    text += ' | ' + scope + ': ' + name
+  }
+  return text
+}
+
 export function maybeGateCreateWebhook(
   ctx: Ctx,
   actor: Actor,
@@ -1147,7 +1162,7 @@ export function maybeGateCreateWebhook(
     cardId: null,
     actionType,
     operation: 'create_webhook',
-    summary: `Create outbound webhook "${name}" -> ${input.url}`,
+    summary: `Create outbound webhook "${name}" -> ${input.url}` + webhookProposalDetails(ctx, input.events, input.mentionedUserId),
     payload: { boardId, input },
     before: null,
     after: {
@@ -1160,6 +1175,15 @@ export function maybeGateCreateWebhook(
     ...(input.mentionedUserId !== undefined ? { mentionedUserId: input.mentionedUserId } : {}),
   },
   })
+}
+
+function parseStoredWebhookEvents(raw: string): unknown[] {
+  try {
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
 }
 
 export function maybeGateUpdateWebhook(
@@ -1183,9 +1207,10 @@ export function maybeGateUpdateWebhook(
     cardId: null,
     actionType,
     operation: 'update_webhook',
-    summary: `Update outbound webhook "${existing.name}"`,
+    summary: `Update outbound webhook "${existing.name}"` + (patch.mentionedUserId !== undefined || (Array.isArray(patch.events) && (patch.events.includes('card.assigned') || patch.events.includes('card.unassigned'))) ? webhookProposalDetails(ctx, patch.events ?? parseStoredWebhookEvents(existing.events_json), patch.mentionedUserId) : ''),
     payload: { boardId, webhookId, patch },
     before: {
+      ...(patch.mentionedUserId !== undefined || patch.events !== undefined ? { events: parseStoredWebhookEvents(existing.events_json) } : {}),
       name: existing.name,
       url: existing.url,
       preset: existing.preset,
@@ -1194,6 +1219,7 @@ export function maybeGateUpdateWebhook(
       ...(patch.mentionedUserId !== undefined ? { mentionedUserId: existing.mentioned_user_id } : {}),
     },
     after: {
+      ...(patch.mentionedUserId !== undefined || patch.events !== undefined ? { events: patch.events ?? parseStoredWebhookEvents(existing.events_json) } : {}),
       name: patch.name ?? existing.name,
       url: patch.url ?? existing.url,
       preset: patch.preset ?? existing.preset,
@@ -1993,7 +2019,8 @@ export function undoProposal(
         const memberIds = Array.isArray(undo.memberIds) ? (undo.memberIds as string[]) : []
         for (const mid of memberIds) {
           if (ctx.db.get('SELECT id FROM members WHERE id = ?', [mid])) {
-            ctx.db.run('INSERT OR IGNORE INTO card_members (card_id, member_id, added_at) VALUES (?, ?, ?)', [savedCard.id, mid, ctx.now().toISOString()])
+            const inserted = ctx.db.run('INSERT OR IGNORE INTO card_members (card_id, member_id, added_at) VALUES (?, ?, ?)', [savedCard.id, mid, ctx.now().toISOString()])
+            if (inserted.changes && !savedCard.archived_at) recordAssignmentChange(ctx, execActor, savedCard.id, mid, 'card.assigned')
           }
         }
         const labelIds = Array.isArray(undo.labelIds) ? (undo.labelIds as string[]) : []

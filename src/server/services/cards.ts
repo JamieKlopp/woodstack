@@ -1,6 +1,7 @@
 import { assignmentIsInactive, requireAssignableMember } from './assignments'
 import { evaluateBoardRules, evaluateDependencyUnblockedRules } from './rules'
 import { dispatchBoardWebhookEvent } from './webhooks'
+import { recordAssignmentChange } from './assignmentWebhooks'
 import type { Ctx } from '../context'
 import type { CardDetail, CardRef, CardRelation, CardSummary, Checklist, Comment, JiraLink } from '../../shared/types'
 import { newId } from '../util/ids'
@@ -683,6 +684,7 @@ export function copyCard(ctx: Ctx, actor: Actor, cardId: string, input: CopyCard
       at,
       labelMap,
       allowedMembers: allowed,
+      notifyAssignments: true,
       keepChecklists: input.keepChecklists !== false,
       keepAttachments: input.keepAttachments !== false,
     })
@@ -817,6 +819,7 @@ function addMemberInTx(ctx: Ctx, actor: Actor, card: CardRow, access: BoardAcces
     ctx.now().toISOString(),
   ])
   if (r.changes === 0) return false
+  recordAssignmentChange(ctx, actor, card.id, memberId, 'card.assigned')
   logActivity(ctx, {
     boardId: card.board_id,
     cardId: card.id,
@@ -870,6 +873,7 @@ export function removeCardMember(ctx: Ctx, actor: Actor, cardId: string, memberI
   ctx.db.tx(() => {
     const r = ctx.db.run('DELETE FROM card_members WHERE card_id = ? AND member_id = ?', [cardId, memberId])
     if (r.changes && m) {
+      recordAssignmentChange(ctx, actor, cardId, memberId, 'card.unassigned')
       logActivity(ctx, {
         boardId: card.board_id,
         cardId,

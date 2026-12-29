@@ -39,6 +39,10 @@ People who can see the board still see inactive assignees. Their name is shown w
 
 Assignees are stored separately from board membership, so they continue to appear on cards without an explicit board membership.
 
+## Assignment webhooks
+
+Board webhooks can subscribe to `card.assigned` and `card.unassigned`, optionally filtered to one person with `assignedUserId` (equivalent to `mentionedUserId`). See [Card assignment events](../ARCHITECTURE.md#card-assignment-events) for the payload and the operations that send or suppress these events.
+
 ## Reviewing existing memberships
 
 Earlier versions added assignees to workspace-visible boards as board members. This could give a read-only workspace viewer or observer edit access. Earlier imports also added every mapped person to each imported board as a member or admin. Copying a board with members could carry those memberships forward.

@@ -1,3 +1,4 @@
+import { recordAssignmentChange } from './assignmentWebhooks'
 import { requireAssignableMember } from './assignments'
 import type { Ctx } from '../context'
 import type { CardDependency, CardSummary, DependencyType } from '../../shared/types'
@@ -324,7 +325,8 @@ export function createTimelineTask(
     if (input.memberIds?.length) {
       for (const mid of input.memberIds) {
         requireAssignableMember(ctx, access.board.id, mid)
-        ctx.db.run('INSERT OR IGNORE INTO card_members (card_id, member_id, added_at) VALUES (?, ?, ?)', [id, mid, at])
+        const inserted = ctx.db.run('INSERT OR IGNORE INTO card_members (card_id, member_id, added_at) VALUES (?, ?, ?)', [id, mid, at])
+        if (inserted.changes) recordAssignmentChange(ctx, actor, id, mid, 'card.assigned')
       }
     }
 

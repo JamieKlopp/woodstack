@@ -800,6 +800,8 @@ export type WebhookEventType =
   | 'intake.submitted'
   | 'comment.created'
   | 'mention.created'
+  | 'card.assigned'
+  | 'card.unassigned'
   | 'webhook.test'
 
 export interface WebhookDelivery {
@@ -822,6 +824,8 @@ export interface BoardWebhook {
   preset: WebhookPreset
   signatureFormat: WebhookSignatureFormat
   mentionedUserId: string | null
+  /** Same person filter as mentionedUserId. */
+  assignedUserId?: string | null
   events: WebhookEventType[]
   enabled: boolean
   hasSecret: boolean

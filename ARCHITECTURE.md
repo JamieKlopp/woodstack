@@ -122,4 +122,59 @@ export function verifyWoodstackWebhook(rawBody, header, secret, toleranceSec = 3
 }
 ```
 
-**Mention filter.** Set the optional `mentionedUserId` to a member id to deliver `mention.created` only when that member is mentioned. The member must be active and have access to the board. Board admins can list eligible members with `GET /api/boards/:id/webhooks/mention-members`; the webhook settings dialog uses this list, which leaves out members without board access and deactivated or suspended members. Other events and test deliveries are not filtered. Set `mentionedUserId` to `null` to receive all mentions again.
+**Person filter for mentions and assignments.** Set the optional `assignedUserId` to a member id to deliver `card.assigned` and `card.unassigned` only for that person or AI agent. `assignedUserId` and the existing `mentionedUserId` are two names for the same stored filter. If both are supplied, they must match. Responses return both fields with the same value. The filter applies to `mention.created`, `card.assigned`, and `card.unassigned`, so an existing filtered mention webhook that later subscribes to assignment events is also limited to that person. Other events and test deliveries are not filtered.
+
+The member must be active and able to view the board when the webhook is created or changed, and again when an approval proposal is approved. Immediately before delivery, Woodstack checks again that the filtered member is still active, not suspended, and able to view the board; otherwise the delivery is skipped. Board admins can list eligible members with `GET /api/boards/:id/webhooks/mention-members`; the webhook settings dialog uses this list. Set either field to `null` to clear the filter.
+
+### Card assignment events
+
+Subscribe explicitly to `card.assigned` and/or `card.unassigned`. Each event describes one assignee.
+
+```json
+{
+  "name": "Wake Work Bot",
+  "url": "https://hooks.example.com/woodstack",
+  "preset": "generic",
+  "events": ["card.assigned", "card.unassigned"],
+  "assignedUserId": "ag_example"
+}
+```
+
+```json
+{
+  "event": "card.assigned",
+  "boardId": "bd_example",
+  "timestamp": "2026-12-29T23:00:00.000Z",
+  "data": {
+    "cardId": "cd_example",
+    "cardNumber": 4,
+    "title": "Prepare release",
+    "listId": "ls_example",
+    "card": {
+      "id": "cd_example",
+      "number": 4,
+      "title": "Prepare release",
+      "boardId": "bd_example",
+      "listId": "ls_example"
+    },
+    "assignee": { "id": "ag_example", "name": "Work Bot", "isAgent": true },
+    "actor": { "id": "mb_example", "name": "Avery Admin", "isAgent": false }
+  }
+}
+```
+
+`card.unassigned` uses the same payload with its own event name. The actor is the person who made the change. For an approved proposal or its undo, the actor is the person who approved or undid it, as with other card webhooks. The payload does not include email addresses or card descriptions. Slack and Teams webhooks receive a text summary.
+
+Events are sent only for an actual change, once per assignee, after the transaction commits. A rolled-back transaction sends nothing. These events cover:
+- Assigning and removing assignees through REST, the web app (including the timeline assignee control), and MCP assignment.
+- Creating cards with assignees, creating timeline tasks with assignees, and applying AI plans that create such tasks.
+- Creating a card from a template.
+- Copying an individual card, including each card in a selected set of cards. The event goes to the destination board.
+- Automation rules that assign a member.
+- Approved proposals and undo operations that add or remove an assignee, including restoring a deleted card with its active assignees.
+
+**Excluded to avoid flooding receivers.** Bulk imports from other tools and whole-board copies, including boards created from board templates, store assignments without sending assignment events. These operations create a new board; read that board after it is created if an integration needs its initial assignments. Later assignment changes on that board send events normally.
+
+**Other exclusions.** Changing board visibility, adding or removing board members, moving a card between boards, deactivating a member, and restoring access do not send assignment events. Removing an inactive assignee sends nothing, and restoring a stored inactive assignment sends nothing. If an assignee becomes inactive before delivery, the pending assignment event is skipped. Undoing a legacy board-member removal, which may restore assignments, is treated as restoring access and sends nothing. Checklist item assignments are separate from card assignments. Archiving or deleting a card, permanently deleting a workspace user, and undoing an import do not send these events. Saving a template does not send these events.
+
+Webhooks store an explicit list of event names; there is no wildcard subscription. Existing webhooks that selected every previously available event do not receive `card.assigned` or `card.unassigned` until those events are added. MCP's default events are unchanged. New filters reuse the existing `mentioned_user_id` column and require no database migration.

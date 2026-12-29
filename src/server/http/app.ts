@@ -2327,6 +2327,7 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
       enabled: boolField(body, 'enabled'),
       ...(body.signatureFormat !== undefined ? { signatureFormat: body.signatureFormat as any } : {}),
       ...(body.mentionedUserId !== undefined ? { mentionedUserId: body.mentionedUserId as any } : {}),
+      ...(body.assignedUserId !== undefined ? { assignedUserId: body.assignedUserId as any } : {}),
     })
     return c.json(created, 201, { 'cache-control': 'no-store' })
   })
@@ -2343,6 +2344,7 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
       enabled: boolField(body, 'enabled'),
       ...(body.signatureFormat !== undefined ? { signatureFormat: body.signatureFormat as any } : {}),
       ...(body.mentionedUserId !== undefined ? { mentionedUserId: body.mentionedUserId as any } : {}),
+      ...(body.assignedUserId !== undefined ? { assignedUserId: body.assignedUserId as any } : {}),
     })
     return c.json({ webhook })
   })

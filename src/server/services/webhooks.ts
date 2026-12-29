@@ -3,7 +3,7 @@ import type { Ctx } from '../context'
 import type { BoardWebhook, WebhookDelivery, WebhookEventType, WebhookPreset, WebhookSignatureFormat } from '../../shared/types'
 import { badRequest, HttpError, notFound } from '../util/errors'
 import { newId } from '../util/ids'
-import { accessFor, requireBoardAccess } from './permissions'
+import { accessFor, getBoardRow, requireBoardAccess } from './permissions'
 import { enforceGate, maybeGateCreateWebhook, maybeGateDeleteWebhook, maybeGateUpdateWebhook } from './approvals'
 import type { Actor, MemberRow } from './rows'
 import { decryptSecret, encryptSecret } from './aiProviders'
@@ -17,6 +17,8 @@ export const SUBSCRIBABLE_WEBHOOK_EVENTS: readonly WebhookEventType[] = [
   'card.moved',
   'card.updated',
   'card.completed',
+  'card.assigned',
+  'card.unassigned',
   'intake.submitted',
   'comment.created',
   'mention.created',
@@ -107,6 +109,7 @@ function webhookDto(row: BoardWebhookRow, lastDelivery?: WebhookDelivery | null)
     preset: WEBHOOK_PRESETS.includes(row.preset) ? row.preset : 'generic',
     signatureFormat: row.signature_format === 'stripe' ? 'stripe' : 'woodstack',
     mentionedUserId: row.mentioned_user_id ?? null,
+    assignedUserId: row.mentioned_user_id ?? null,
     events: parseEvents(row.events_json),
     enabled: !!row.enabled,
     hasSecret: !!row.secret_enc,
@@ -153,6 +156,21 @@ function accessMemberToBoard(ctx: Ctx, actor: Actor, boardId: string, value: unk
     throw badRequest('mentionedUserId must be an active member with access to this board')
   }
   return member.id
+}
+
+/** Both public field names refer to one stored person filter. */
+function normalizePersonFilter<T extends { mentionedUserId?: string | null; assignedUserId?: string | null }>(input: T): T {
+  if (input.assignedUserId === undefined) return input
+  const normalize = (v: unknown) => typeof v === 'string' ? v.trim() : v
+  if (input.mentionedUserId !== undefined && normalize(input.mentionedUserId) !== normalize(input.assignedUserId)) {
+    throw badRequest('assignedUserId and mentionedUserId must refer to the same member')
+  }
+  const canonical = { ...input, mentionedUserId: input.assignedUserId }
+  delete canonical.assignedUserId
+  if (input.mentionedUserId === undefined && typeof input.assignedUserId !== 'string' && input.assignedUserId !== null) {
+    throw badRequest('assignedUserId must be a member id or null')
+  }
+  return canonical
 }
 
 function cleanEvents(value: unknown): WebhookEventType[] {
@@ -220,6 +238,17 @@ function summarizeEvent(event: WebhookEventType, data: Record<string, unknown>):
         title: 'Card updated',
         text: `Card updated: ${label || 'Card'}${actor ? ` by ${actor}` : ''}`,
       }
+    case 'card.assigned':
+    case 'card.unassigned': {
+      const assignee = data.assignee as { name?: unknown } | undefined
+      const who = typeof assignee?.name === 'string' ? assignee.name : 'Someone'
+      const byActor = data.actor as { name?: unknown } | undefined
+      const by = typeof byActor?.name === 'string' ? ' by ' + byActor.name : ''
+      if (event === 'card.assigned') {
+        return { title: 'Card assigned', text: who + ' assigned to ' + (label || 'a card') + by }
+      }
+      return { title: 'Card unassigned', text: who + ' removed from ' + (label || 'a card') + by }
+    }
     case 'intake.submitted':
       return {
         title: 'Intake form submitted',
@@ -352,6 +381,8 @@ export interface CreateWebhookInput {
   enabled?: boolean
   signatureFormat?: WebhookSignatureFormat
   mentionedUserId?: string | null
+  /** Alias for mentionedUserId; both store the same person filter. */
+  assignedUserId?: string | null
 }
 
 export function createBoardWebhook(
@@ -361,6 +392,7 @@ export function createBoardWebhook(
   input: CreateWebhookInput,
 ): { webhook: BoardWebhook; secret: string } {
   requireBoardAccess(ctx, actor.member, boardId, 'admin')
+  input = normalizePersonFilter(input)
   if (input.secret !== undefined) validateWebhookSecret(input.secret)
   const signatureFormat = input.signatureFormat === undefined ? 'woodstack' : cleanSignatureFormat(input.signatureFormat)
   const mentionedUserId = input.mentionedUserId === undefined ? null : accessMemberToBoard(ctx, actor, boardId, input.mentionedUserId)
@@ -409,6 +441,8 @@ export interface UpdateWebhookInput {
   enabled?: boolean
   signatureFormat?: WebhookSignatureFormat
   mentionedUserId?: string | null
+  /** Alias for mentionedUserId; both store the same person filter. */
+  assignedUserId?: string | null
 }
 
 export function updateBoardWebhook(
@@ -419,6 +453,7 @@ export function updateBoardWebhook(
   patch: UpdateWebhookInput,
 ): BoardWebhook {
   requireBoardAccess(ctx, actor.member, boardId, 'admin')
+  patch = normalizePersonFilter(patch)
   assertNoWebhookSecretUpdate(patch)
   if (patch.signatureFormat !== undefined) cleanSignatureFormat(patch.signatureFormat)
   if (patch.mentionedUserId !== undefined) accessMemberToBoard(ctx, actor, boardId, patch.mentionedUserId)
@@ -528,13 +563,53 @@ function recordDelivery(
   return row
 }
 
+const SKIPPED_DELIVERY = Symbol('skipped webhook delivery')
+
+function isAssignmentEvent(event: WebhookEventType): boolean {
+  return event === 'card.assigned' || event === 'card.unassigned'
+}
+
+function assigneeId(data: Record<string, unknown>): string | null {
+  const assignee = data.assignee
+  if (!assignee || typeof assignee !== 'object') return null
+  const id = (assignee as { id?: unknown }).id
+  return typeof id === 'string' ? id : null
+}
+
+/** Recheck people immediately before sending, after any asynchronous DNS lookup. */
+function personDeliveryAllowed(ctx: Ctx, webhook: BoardWebhookRow, eventType: WebhookEventType, data: Record<string, unknown>): boolean {
+  const assignment = isAssignmentEvent(eventType)
+  if (eventType !== 'mention.created' && !assignment) return true
+  const current = ctx.db.get<BoardWebhookRow>('SELECT * FROM board_webhooks WHERE id = ?', [webhook.id])
+  if (assignment && (!current || !current.enabled || !parseEvents(current.events_json).includes(eventType))) return false
+  const filters = [webhook.mentioned_user_id, current?.mentioned_user_id ?? null].filter((id): id is string => !!id)
+  const people = new Set(filters)
+  if (assignment) {
+    const id = assigneeId(data)
+    if (!id || filters.some((filter) => filter !== id)) return false
+    people.add(id)
+    if (typeof data.cardId === 'string') {
+      const card = ctx.db.get<{ board_id: string }>('SELECT board_id FROM cards WHERE id = ?', [data.cardId])
+      if (!card || card.board_id !== webhook.board_id) return false
+    }
+  }
+  if (people.size === 0) return true
+  const board = getBoardRow(ctx, webhook.board_id)
+  if (!board) return false
+  for (const id of people) {
+    const member = ctx.db.get<MemberRow>('SELECT * FROM members WHERE id = ? AND workspace_id = ?', [id, board.workspace_id])
+    if (!member || !isEligibleMentionMember(ctx, member, board)) return false
+  }
+  return true
+}
+
 async function deliverSingleWebhook(
   ctx: Ctx,
   webhook: BoardWebhookRow,
   eventType: WebhookEventType,
   data: Record<string, unknown>,
   opts: WebhookDeliveryOptions = {},
-): Promise<WebhookDelivery> {
+): Promise<WebhookDelivery | typeof SKIPPED_DELIVERY> {
   const effectiveOpts = { ...(testTransportOverride ?? {}), ...opts }
   const deliveryId = newId('whd')
   const nowDate = ctx.now()
@@ -568,6 +643,7 @@ async function deliverSingleWebhook(
     if (webhook.signature_format === 'stripe') {
       headers['x-woodstack-stripe-signature'] = signStripeWebhookPayload(secret, Math.floor(ctx.now().getTime() / 1000), bodyBytes)
     }
+    if (!personDeliveryAllowed(ctx, webhook, eventType, data)) return SKIPPED_DELIVERY
     const fetchFn: WebhookFetchLike = effectiveOpts.fetchImpl ?? (fetch as unknown as WebhookFetchLike)
     const timeoutMs = effectiveOpts.timeoutMs ?? DEFAULT_TIMEOUT_MS
     const res = await fetchFn(webhook.url, {
@@ -634,7 +710,7 @@ export async function sendTestWebhook(
     [webhookId, boardId],
   )
   if (!existing) throw notFound('Webhook')
-  return deliverSingleWebhook(
+  return (await deliverSingleWebhook(
     ctx,
     existing,
     'webhook.test',
@@ -644,7 +720,7 @@ export async function sendTestWebhook(
       triggeredBy: actor.member.display_name,
     },
     opts,
-  )
+  )) as WebhookDelivery
 }
 
 export async function dispatchBoardWebhookEventAsync(
@@ -665,6 +741,9 @@ export async function dispatchBoardWebhookEventAsync(
   }
   const matching = rows.filter((row) => {
     if (!parseEvents(row.events_json).includes(eventType)) return false
+    if (isAssignmentEvent(eventType) && row.mentioned_user_id) {
+      return assigneeId(data) === row.mentioned_user_id
+    }
     if (eventType === 'mention.created' && row.mentioned_user_id) {
       const mentioned = data.mentionedMembers
       return Array.isArray(mentioned) && mentioned.some((m) => !!m && typeof m === 'object' && (m as { id?: unknown }).id === row.mentioned_user_id)
@@ -672,7 +751,8 @@ export async function dispatchBoardWebhookEventAsync(
     return true
   })
   if (matching.length === 0) return []
-  return Promise.all(matching.map((row) => deliverSingleWebhook(ctx, row, eventType, data, opts)))
+  const deliveries = await Promise.all(matching.map((row) => deliverSingleWebhook(ctx, row, eventType, data, opts)))
+  return deliveries.filter((delivery): delivery is WebhookDelivery => delivery !== SKIPPED_DELIVERY)
 }
 
 /** Fire-and-forget async webhook dispatch; never throws or blocks card mutations. */

@@ -64,6 +64,16 @@ export class Db {
   private db: DatabaseSync
   private cache = new Map<string, StatementSync>()
   private depth = 0
+  private commitHooks: Array<{ level: number; fn: () => void }> = []
+
+  /** Runs a callback after the outermost transaction commits; discarded on rollback. */
+  afterCommit(fn: () => void): void {
+    if (this.depth === 0) {
+      try { fn() } catch { /* callbacks must not fail an already committed write */ }
+      return
+    }
+    this.commitHooks.push({ level: this.depth, fn })
+  }
 
   constructor(path: string) {
     const { DatabaseSync } = loadDriver()
@@ -114,11 +124,27 @@ export class Db {
       this.depth--
       if (this.depth === 0) this.db.exec('COMMIT')
       else this.db.exec(`RELEASE ${name}`)
+      if (this.depth === 0) {
+        const hooks = this.commitHooks
+        this.commitHooks = []
+        for (const hook of hooks) {
+          try { hook.fn() } catch { /* callbacks must not fail an already committed write */ }
+        }
+      } else {
+        for (const hook of this.commitHooks) {
+          if (hook.level > this.depth) hook.level = this.depth
+        }
+      }
       return result
     } catch (err) {
       this.depth--
-      if (this.depth === 0) this.db.exec('ROLLBACK')
-      else this.db.exec(`ROLLBACK TO ${name}; RELEASE ${name}`)
+      if (this.depth === 0) {
+        this.commitHooks = []
+        this.db.exec('ROLLBACK')
+      } else {
+        this.commitHooks = this.commitHooks.filter((hook) => hook.level <= this.depth)
+        this.db.exec(`ROLLBACK TO ${name}; RELEASE ${name}`)
+      }
       throw err
     }
   }

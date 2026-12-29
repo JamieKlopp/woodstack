@@ -22,7 +22,7 @@ function credential(key: string): boolean {
 }
 
 const MEMBER_KEYS = new Set([
-  'memberid', 'memberids', 'mentioneduserid', 'userid', 'userids', 'assigneeid', 'assigneeids',
+  'memberid', 'memberids', 'mentioneduserid', 'assigneduserid', 'userid', 'userids', 'assigneeid', 'assigneeids',
 ])
 
 function internalId(key: string): boolean {
@@ -56,6 +56,7 @@ export function sanitizeReviewText(text: string): string {
 
 const memberLabel: Record<string, string> = {
   mentioneduserid: 'mentionedMember',
+  assigneduserid: 'mentionedMember',
 }
 
 export interface ReviewData {
@@ -82,7 +83,7 @@ export function homeProposalReview(p: AgentProposal, members: Member[] = []): Re
       const k = normalize(key)
       if (MEMBER_KEYS.has(k)) {
         if (item === null || item === '') {
-          entries.push([memberLabel[k] ?? (k.startsWith('assignee') ? 'assignee' : 'member'), k === 'mentioneduserid' ? 'Everyone' : null])
+          entries.push([memberLabel[k] ?? (k.startsWith('assignee') ? 'assignee' : 'member'), (k === 'mentioneduserid' || k === 'assigneduserid') ? 'Everyone' : null])
         } else if (Array.isArray(item)) {
           entries.push([k.startsWith('assignee') ? 'assignees' : 'members', item.map(memberName).join(', ')])
         } else {
@@ -113,6 +114,21 @@ export function homeProposalReview(p: AgentProposal, members: Member[] = []): Re
   const cleanObject = (v: unknown): Obj | null => isObj(v) ? clean(v) as Obj : null
   const before = cleanObject(p.before)
   const after = cleanObject(p.after)
+
+  if (p.operation === 'create_webhook' || p.operation === 'update_webhook') {
+    for (const [view, original] of [[before, p.before], [after, p.after]] as const) {
+      const rawEvents = original?.events ?? p.after?.events ?? p.before?.events
+      if (view && Array.isArray(rawEvents)) {
+        const events = rawEvents as unknown[]
+        const assignments = events.includes('card.assigned') || events.includes('card.unassigned')
+        if (assignments && 'mentionedMember' in view) {
+          const selected = view.mentionedMember
+          delete view.mentionedMember
+          view[events.includes('mention.created') ? 'mentionAndAssignmentFilter' : 'assignmentFilter'] = selected
+        }
+      }
+    }
+  }
   const payload = record(p.payload)
   const additional: Array<[string, unknown]> = []
 
@@ -134,6 +150,15 @@ export function homeProposalReview(p: AgentProposal, members: Member[] = []): Re
     if (isObj(data)) {
       for (const [key, value] of Object.entries(data)) {
         if (key === 'kind') continue
+        if ((p.operation === 'create_webhook' || p.operation === 'update_webhook') && (key === 'mentionedUserId' || key === 'assignedUserId')) {
+          const reviewEvents: unknown[] = Array.isArray(p.after?.events) ? p.after!.events as unknown[] : Array.isArray(data.events) ? data.events as unknown[] : []
+          if (reviewEvents.includes('card.assigned') || reviewEvents.includes('card.unassigned')) {
+            const label = reviewEvents.includes('mention.created') ? 'mentionAndAssignmentFilter' : 'assignmentFilter'
+            const selected = value === null || value === '' ? 'Everyone' : memberName(value)
+            if (!after || after[label] !== selected) additional.push([label, selected])
+            continue
+          }
+        }
         add(key, value)
       }
     }

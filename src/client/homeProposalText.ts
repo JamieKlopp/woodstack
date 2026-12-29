@@ -1,6 +1,18 @@
 import type { AgentProposal, BoardSummary, Member } from '../shared/types'
 import { parseDisplayDate } from './controlTowerFormat'
 
+const webhookEventNames: Record<string, string> = {
+  'card.created': 'card created',
+  'card.moved': 'card moved',
+  'card.updated': 'card updated',
+  'card.completed': 'card completed',
+  'card.assigned': 'card assigned',
+  'card.unassigned': 'card unassigned',
+  'intake.submitted': 'intake submitted',
+  'comment.created': 'comment posted',
+  'mention.created': 'mention in comment',
+}
+
 const DELETE_OPERATIONS = new Set(['delete_card', 'delete_list', 'delete_board'])
 
 export function isDestructiveProposal(p: AgentProposal): boolean {
@@ -271,9 +283,29 @@ export function proposalAction(p: AgentProposal, members?: Member[]): string | n
       return 'apply an AI plan' + (lists !== null && cards !== null ? ' with ' + plural(lists, 'list') + ' and ' + plural(cards, 'card') : '')
     }
     case 'create_webhook':
-      return 'create ' + named('a webhook', a.name, obj(payload.input).name)
-    case 'update_webhook':
-      return 'update ' + webhook
+    case 'update_webhook': {
+      const input = obj(p.operation === 'create_webhook' ? payload.input : payload.patch)
+      const base = p.operation === 'create_webhook'
+        ? 'create ' + named('a webhook', a.name, input.name)
+        : 'update ' + webhook
+      const events = Array.isArray(input.events) ? input.events : Array.isArray(a.events) ? a.events : []
+      const assignments = events.includes('card.assigned') || events.includes('card.unassigned')
+      const eventText = assignments
+        ? ' for ' + events.map((e) => webhookEventNames[String(e)] ?? plainProposalSummary(String(e))).join(', ')
+        : ''
+      const source = ['assignedUserId', 'mentionedUserId'].find((key) => key in input && input[key] !== undefined)
+      let filter = ''
+      if (source) {
+        const id = input[source]
+        const currentAssignments = assignments || (Array.isArray(a.events) && a.events.some((e) => e === 'card.assigned' || e === 'card.unassigned'))
+        const currentMentions = events.includes('mention.created') || (Array.isArray(a.events) && a.events.includes('mention.created'))
+        const scope = currentAssignments ? (currentMentions ? 'mentions and assignments' : 'assignments') : 'mentions'
+        filter = id === null || id === ''
+          ? ', delivering ' + scope + ' for everyone'
+          : ', delivering ' + scope + ' only for ' + (resolve ? resolve(id) : 'a selected member')
+      }
+      return base + eventText + filter
+    }
     case 'delete_webhook':
       return 'delete ' + webhook
     case 'create_rule':

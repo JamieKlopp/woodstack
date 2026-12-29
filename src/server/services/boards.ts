@@ -1,3 +1,4 @@
+import { recordAssignmentChange } from './assignmentWebhooks'
 import { assignmentIsInactive, canKeepAssignment } from './assignments'
 import type { Ctx } from '../context'
 import type { BoardJiraSettings, BoardSnapshot, BoardSummary, CardSummary, List, Role, Visibility } from '../../shared/types'
@@ -738,6 +739,8 @@ export interface CopyCardRowsOptions {
   labelMap: Map<string, string> | null
   /** Members allowed on the destination; null drops all card members. */
   allowedMembers: Set<string> | null
+  /** Individual card copies emit assignment events; whole-board copies do not. */
+  notifyAssignments?: boolean
   keepChecklists: boolean
   keepAttachments: boolean
   keepDescription?: boolean
@@ -775,7 +778,8 @@ export function copyCardRows(ctx: Ctx, actor: Actor, c: CardRow, o: CopyCardRows
   if (o.allowedMembers) {
     for (const m of ctx.db.all<{ member_id: string }>('SELECT member_id FROM card_members WHERE card_id = ?', [c.id])) {
       if (o.allowedMembers.has(m.member_id) && canKeepAssignment(ctx, o.boardId, m.member_id)) {
-        ctx.db.run('INSERT OR IGNORE INTO card_members (card_id, member_id, added_at) VALUES (?, ?, ?)', [id, m.member_id, o.at])
+        const inserted = ctx.db.run('INSERT OR IGNORE INTO card_members (card_id, member_id, added_at) VALUES (?, ?, ?)', [id, m.member_id, o.at])
+        if (inserted.changes && o.notifyAssignments) recordAssignmentChange(ctx, actor, id, m.member_id, 'card.assigned')
       }
     }
   }

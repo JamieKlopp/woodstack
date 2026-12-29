@@ -1,3 +1,4 @@
+import { recordAssignmentChange } from './assignmentWebhooks'
 import { canAssignMember } from './assignments'
 import type { Ctx } from '../context'
 import { rejectCredentialFields } from '../db/proposalSecrets'
@@ -542,7 +543,8 @@ export function evaluateBoardRules(
               [ctx.workspaceId, who, who],
             )
             if (member && canAssignMember(ctx, boardId, member.id)) {
-              ctx.db.run('INSERT OR IGNORE INTO card_members (card_id, member_id, added_at) VALUES (?, ?, ?)', [cardId, member.id, now])
+              const inserted = ctx.db.run('INSERT OR IGNORE INTO card_members (card_id, member_id, added_at) VALUES (?, ?, ?)', [cardId, member.id, now])
+              if (inserted.changes) recordAssignmentChange(ctx, actor, cardId, member.id, 'card.assigned')
               didRun = true
             }
           }
