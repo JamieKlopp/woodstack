@@ -7880,7 +7880,7 @@ body, .app, .board-page, .modal {
   top: 7px;
   height: 30px;
   border-radius: 6px;
-  border: 1px solid var(--ct-bar-accent, var(--ct-accent));
+  border: 1px solid var(--ws-accent);
   background: var(--ct-surface-alt);
   color: var(--ct-ink);
   display: inline-flex;
@@ -7895,7 +7895,7 @@ body, .app, .board-page, .modal {
 }
 
 .ct-bar-working {
-  background: color-mix(in srgb, var(--ct-bar-accent, var(--ws-accent)) 14%, var(--ct-surface));
+  background: color-mix(in srgb, var(--ws-accent) 14%, var(--ct-surface));
 }
 .ct-bar-waiting_gate {
   border-style: dashed;
@@ -9185,4 +9185,675 @@ tr.is-bulk-selected td {
     gap: 8px 12px;
     padding: 14px 16px;
   }
+}
+
+/* Single Control Tower telemetry/command strip, including global navigation. */
+.ct-root.ct-root .ct-topbar.is-unified {
+  position: relative;
+  z-index: 30;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  min-height: 54px;
+  padding: 6px 12px;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.ct-root.ct-root .is-unified > .ct-topbar-left,
+.ct-root.ct-root .is-unified > .ct-topbar-right,
+.ct-root .ct-global-left,
+.ct-root .ct-global-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.ct-root .ct-brand-link {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  text-decoration: none;
+  color: inherit;
+  border-radius: 4px;
+}
+.ct-root .ct-brand-link .ct-logo {
+  height: 28px;
+  font-size: 18px;
+  gap: 6px;
+}
+.ct-root .is-unified .ct-ws-label { max-width: 110px; font-size: 11px; }
+.ct-root .ct-global-left { order: 5; }
+.ct-root .ct-global-left:has(.ws-trigger) ~ .ct-ws-label,
+.ct-root .ct-topbar-left:has(.ws-trigger) .ct-ws-label { display: none; }
+.ct-root .ct-global-left .ws-trigger {
+  color: var(--ct-ink);
+  background: var(--ct-surface-alt);
+  border-color: var(--ct-border-strong);
+  max-width: 130px;
+  font-size: 11px;
+  padding: 2px 6px 2px 3px;
+  gap: 4px;
+}
+.ct-root .ct-global-left .ws-trigger:hover { background: var(--ct-surface-hover); }
+.ct-root .is-unified .top-nav {
+  margin: 0;
+  gap: 0;
+  padding-left: 6px;
+  border-left: 1px solid var(--ct-border);
+  flex: 0 0 auto;
+}
+.ct-root .is-unified .top-nav a {
+  color: var(--ct-ink-muted);
+  font-size: 12px;
+  line-height: 18px;
+  padding: 5px 6px;
+  white-space: nowrap;
+}
+.ct-root .is-unified .top-nav a:hover { background: var(--ct-surface-hover); color: var(--ct-ink); }
+.ct-root .is-unified .top-nav a[aria-current="page"] {
+  background: var(--ct-surface-hover);
+  color: var(--ct-ink);
+  box-shadow: inset 0 -2px 0 var(--ct-ink);
+}
+.ct-root.ct-root .is-unified .ct-cmd-wrap {
+  flex: 1 1 140px;
+  min-width: 100px;
+  max-width: none;
+}
+.ct-root .is-unified .ct-cmd-box { padding: 4px 8px; gap: 6px; }
+.ct-root .is-unified .ct-cmd-input { width: 100%; text-overflow: ellipsis; }
+.ct-root .is-unified .ct-cmd-menu { min-width: min(280px, calc(100vw - 40px)); }
+.ct-root .is-unified .ct-clock,
+.ct-root .is-unified .ct-pill {
+  padding: 2px 6px;
+  gap: 4px;
+  font-size: 11px;
+}
+.ct-root .is-unified .ct-btn-sm { padding: 4px 8px; white-space: nowrap; }
+.ct-root .is-unified .top-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding-left: 6px;
+  border-left: 1px solid var(--ct-border);
+}
+.ct-root .is-unified .top-search input {
+  display: block;
+  width: 120px;
+  height: 30px;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--ct-ink);
+  background: var(--ct-surface-alt);
+  border: 1px solid var(--ct-control-border);
+  margin-right: 2px;
+}
+.ct-root .is-unified .top-search input::placeholder { color: var(--ct-ink-muted); opacity: 1; }
+.ct-root .is-unified .top-search .icon-btn,
+.ct-root .is-unified .top-search .top-search-go {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  padding: 0;
+  color: var(--ct-ink);
+}
+.ct-root .is-unified .top-search .icon-btn:hover { background: var(--ct-surface-hover); }
+.ct-root .is-unified .top-feedback {
+  padding: 4px 7px;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--ct-ink);
+  border-color: var(--ct-control-border);
+  background: var(--ct-surface);
+  margin: 0 2px;
+}
+.ct-root .is-unified .top-feedback:hover { background: var(--ct-surface-hover); }
+.ct-root .is-unified .notif-badge { border-color: var(--ct-surface); }
+.ct-root .is-unified .menu-pop {
+  background: var(--ct-surface);
+  color: var(--ct-ink);
+  border-color: var(--ct-border-strong);
+  z-index: 60;
+  white-space: normal;
+}
+.ct-root .is-unified .menu-note,
+.ct-root .is-unified .menu-pop .muted { color: var(--ct-ink-muted); }
+.ct-root .is-unified .menu-item { color: var(--ct-ink); }
+.ct-root .is-unified .menu-item.danger { color: var(--ct-danger); }
+.ct-root .is-unified .menu-item:hover { background: var(--ct-surface-hover); }
+
+@media (max-width: 1679px) {
+  .ct-root .is-unified .top-search input {
+    display: block;
+    position: absolute;
+    top: calc(100% + 10px);
+    left: auto;
+    right: -4px;
+    width: min(280px, calc(100vw - 32px));
+    height: 38px;
+    padding: 8px 10px;
+    font-size: 13px;
+    background: var(--ct-surface);
+    box-shadow: var(--shadow);
+    z-index: 60;
+    visibility: hidden;
+  }
+  .ct-root .is-unified .top-search:has(input:focus) input {
+    display: block;
+    visibility: visible;
+  }
+  /* Keep the input keyboard-focusable while collapsed. */
+  .ct-root .is-unified .top-search input:not(:focus) {
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    top: 50%;
+    right: auto;
+    left: 0;
+    visibility: visible;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .ct-root .is-unified .top-feedback {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    justify-content: center;
+  }
+  .ct-root .is-unified .top-feedback > span:not(.top-feedback-icon) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
+
+.ct-root.ct-root .is-unified .ct-cmd-box {
+  height: 34px;
+  padding: 0 8px;
+}
+.ct-root.ct-root .is-unified .ct-cmd-input {
+  height: 30px;
+  padding: 0;
+  line-height: 20px;
+}
+.ct-root .is-unified .ct-ws-label { max-width: 135px; }
+
+@media (min-width: 1280px) and (max-width: 1439px) {
+  .ct-root.ct-root .ct-topbar.is-unified { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  .ct-root.ct-root .is-unified > :is(.ct-topbar-left, .ct-topbar-right) { gap: 4px; }
+  .ct-root .is-unified .ct-ws-label { max-width: 80px; }
+  .ct-root .is-unified .top-nav a { padding-left: 4px; padding-right: 4px; }
+}
+
+@media (max-width: 1279px) {
+  .ct-root.ct-root .ct-topbar.is-unified {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 8px;
+    padding: 6px 10px;
+  }
+  .ct-root.ct-root .is-unified > .ct-topbar-left {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .ct-root.ct-root .is-unified > .ct-global-right {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .ct-root.ct-root .is-unified > .ct-cmd-wrap {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+  }
+  .ct-root.ct-root .is-unified > .ct-topbar-right {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+  }
+}
+
+@media (max-width: 767px) {
+  .ct-root.ct-root .ct-topbar.is-unified {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .ct-root .is-unified > .ct-topbar-left {
+    display: contents;
+  }
+  .ct-root.ct-root .is-unified .ct-brand-link {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .ct-root.ct-root .is-unified > .ct-global-right {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .ct-root.ct-root .is-unified .ct-context-pill,
+  .ct-root.ct-root .is-unified .ct-ws-label {
+    display: none;
+  }
+  .ct-root.ct-root .is-unified .ct-global-left {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    flex-wrap: wrap;
+  }
+  .ct-root.ct-root .is-unified .top-nav {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .ct-root.ct-root .is-unified > .ct-cmd-wrap {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+  .ct-root.ct-root .is-unified > .ct-topbar-right {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    justify-self: stretch;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .ct-root.ct-root .is-unified .top-search { position: static; }
+  .ct-root.ct-root .is-unified .top-search input {
+    top: 100%;
+    left: 8px;
+    right: 8px;
+    width: auto;
+  }
+}
+
+@media (max-width: 899px) and (min-width: 768px) {
+  .ct-root.ct-root .is-unified > .ct-topbar-left {
+    display: flex;
+  }
+  .ct-root.ct-root .is-unified .ct-context-pill {
+    display: inline-block;
+    padding: 2px 6px;
+  }
+  .ct-root.ct-root .is-unified .ct-ws-label {
+    flex: 0 1 auto;
+    min-width: 80px;
+  }
+  .ct-root.ct-root .is-unified > .ct-topbar-left { gap: 4px; }
+  .ct-root.ct-root .is-unified .top-nav { padding-left: 4px; gap: 0; }
+  .ct-root.ct-root .is-unified .top-nav a { padding-left: 4px; padding-right: 4px; }
+  .ct-root.ct-root .is-unified .ct-brand-link .ct-logo .wp-word { font-size: 16px; }
+}
+
+@media (max-width: 767px) {
+  .ct-root.ct-root .is-unified > .ct-topbar-left {
+    display: contents;
+  }
+  .ct-root.ct-root .is-unified .ct-ws-label {
+    display: block;
+    grid-area: 2 / 2;
+    justify-self: end;
+    max-width: 100%;
+  }
+  .ct-root.ct-root .is-unified .ct-global-left {
+    grid-area: 2 / 1;
+  }
+  .ct-root.ct-root .is-unified > .ct-topbar-right {
+    gap: 3px;
+  }
+  .ct-root.ct-root .is-unified .ct-clock,
+  .ct-root.ct-root .is-unified .ct-pill {
+    padding-left: 4px;
+    padding-right: 4px;
+    gap: 3px;
+  }
+}
+
+@media (max-width: 599px) and (max-width: 767px) {
+  .ct-root.ct-root .ct-topbar.is-unified {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .ct-root.ct-root .is-unified .ct-global-left {
+    grid-area: 2 / 1 / 3 / -1;
+    flex-wrap: wrap;
+  }
+  .ct-root.ct-root .is-unified .ct-ws-label { display: none; }
+  .ct-root.ct-root .is-unified .top-nav { flex-wrap: wrap; }
+}
+
+@media (max-width: 359px) {
+  .ct-root.ct-root .is-unified .ct-brand-link .ct-logo .wp-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1279px) {
+  .ct-root.ct-root .ct-topbar.is-unified {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px 8px;
+  }
+  .ct-root.ct-root .is-unified > .ct-topbar-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 6px;
+  }
+  .ct-root.ct-root .is-unified > .ct-global-right {
+    order: 1;
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+  .ct-root.ct-root .is-unified > .ct-cmd-wrap {
+    order: 2;
+    flex: 1 1 180px;
+    min-width: 120px;
+  }
+  .ct-root.ct-root .is-unified > .ct-topbar-right {
+    order: 3;
+    flex: 0 1 auto;
+    margin-left: auto;
+  }
+  .ct-root.ct-root .is-unified .ct-topbar-left > * { flex-shrink: 0; }
+  .ct-root.ct-root .is-unified .ct-topbar-left > .ct-ws-label {
+    flex: 0 1 auto;
+    min-width: 48px;
+    max-width: 160px;
+  }
+  .ct-root.ct-root .is-unified .ct-global-left { margin-left: 4px; }
+}
+
+@media (min-width: 768px) and (max-width: 1279px) {
+  .ct-root.ct-root .ct-topbar.is-unified::after {
+    content: "";
+    order: 1;
+    flex: 0 0 100%;
+    height: 0;
+    margin-top: -6px;
+    margin-bottom: -6px;
+  }
+}
+
+/* Narrow Gantt bars: neutral trailing labels limited to the remaining track. */
+.ct-root .ct-bar.is-narrow {
+  min-width: 12px;
+}
+.ct-root .ct-bar.is-ultra-narrow {
+  padding: 0;
+}
+.ct-root .ct-bar.is-narrow > .avatar {
+  flex-shrink: 0;
+}
+.ct-root.ct-root .ct-bar-trailing {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 2px 6px 2px 4px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ct-surface) 92%, transparent);
+  color: var(--ct-ink-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: auto;
+  z-index: 4;
+}
+.ct-root .ct-bar-trailing-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+}
+.ct-root .ct-bar-trailing .avatar { flex-shrink: 0; }
+
+.gantt-trailing-label {
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  color: var(--ink, #111318);
+}
+.gantt-trailing-label > *,
+.gantt-trailing-label .gantt-trailing-title {
+  color: inherit;
+}
+.gantt-trailing-label > :is(.gantt-live-actor, .gantt-live-action, .gantt-trailing-title) {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gantt-trailing-label .gantt-ai-chip {
+  flex-shrink: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+.gantt-lane-trailing {
+  cursor: pointer;
+  pointer-events: auto;
+  background: color-mix(in srgb, var(--card, #ffffff) 92%, transparent);
+  z-index: 2;
+}
+.gantt-lane-trailing.done .gantt-trailing-title {
+  text-decoration: line-through;
+}
+
+/* Chromium snaps CSS borders to whole pixels. Draw the reduced-motion border
+   as an SVG stroke so its rendered width remains exactly 1.5px. */
+.ct-root .ct-bar-static-border {
+  display: none;
+  position: absolute;
+  top: 7px;
+  height: 30px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 4;
+  color: var(--ws-accent);
+}
+.ct-root .ct-bar-static-waiting_gate { color: var(--ct-accent); }
+.ct-root .ct-bar-static-blocked { color: var(--ct-danger); }
+.ct-root .ct-bar-static-border rect {
+  x: 0.75px;
+  y: 0.75px;
+  width: calc(100% - 1.5px);
+  height: calc(100% - 1.5px);
+  rx: 5.25px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5px;
+}
+.ct-root .ct-bar-static-waiting_gate rect {
+  stroke-dasharray: 4.5 3;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ct-root .ct-bar-static-border { display: block; }
+  .ct-root.ct-root .ct-bar.is-live-shimmer {
+    animation: none;
+    background-image: none;
+    border-color: transparent;
+  }
+}
+
+@media (forced-colors: active) and (prefers-reduced-motion: reduce) {
+  .ct-root .ct-bar-static-border rect { stroke: CanvasText; }
+}
+
+@media (max-width: 1679px) {
+  .ct-root.ct-root .is-unified .top-search:has(input:focus) {
+    position: static;
+  }
+  .ct-root.ct-root .is-unified .top-search input:focus {
+    top: calc(100% + 4px);
+    right: 8px;
+    left: auto;
+  }
+}
+
+/* Re-audit: Control Tower focus rings override the global accent UI rules. */
+:root .ct-root :is(input, textarea, select):focus {
+  outline-color: var(--ct-focus);
+}
+:root .ct-root[data-ct-mode='dark'] :is(input, textarea, select):focus {
+  outline-color: var(--ws-accent-dark);
+}
+:root .ct-root :is(input, textarea, select):focus-visible:not(.ct-cmd-input) {
+  outline: 2px solid var(--ct-focus);
+  outline-offset: 2px;
+}
+:root .ct-root[data-ct-mode='dark'] :is(input, textarea, select):focus-visible:not(.ct-cmd-input) {
+  outline-color: var(--ws-accent-dark);
+}
+.ct-root[data-ct-mode='dark'] :is(button, a, [tabindex], summary):focus-visible {
+  outline-color: var(--ws-accent-dark);
+}
+
+/* Board identity is carried by the board name beside a neutral marker. */
+.ct-root .ct-dot-board {
+  background: var(--ct-ink-subtle);
+}
+.ct-root .ct-bar {
+  border-color: var(--ws-accent);
+  background: var(--ct-surface-alt);
+}
+.ct-root .ct-bar.ct-bar-working,
+.ct-root .ct-bar.is-live-shimmer {
+  background-color: color-mix(in srgb, var(--ws-accent) 14%, var(--ct-surface));
+}
+.ct-root .ct-bar.ct-bar-waiting_gate {
+  border-color: var(--ws-accent);
+  border-style: dashed;
+  background-color: var(--ws-accent-soft);
+}
+.ct-root .ct-bar.ct-bar-blocked {
+  border-color: var(--ct-danger);
+  background-color: var(--ct-danger-bg);
+}
+
+/* Keep list rows intact and let text grow vertically instead of clipping. */
+.ct-root :is(.ct-gate-list, .ct-exc-list, .ct-tape-list) {
+  scroll-padding-block: 6px;
+  scroll-snap-type: y proximity;
+  padding-bottom: 10px;
+}
+.ct-root :is(.ct-gate-list, .ct-exc-list, .ct-tape-list) > * {
+  flex-shrink: 0;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.ct-root .ct-tape-row {
+  grid-template-columns: 68px minmax(0, max-content) minmax(0, 1fr);
+  line-height: 17px;
+  padding: 5px 4px;
+  align-items: start;
+}
+.ct-root .ct-tape-actor {
+  max-width: 120px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 17px;
+}
+.ct-root .ct-tape-time { line-height: 17px; }
+.ct-root .ct-tape-summary {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 17px;
+}
+.ct-root :is(.ct-exc-title, .ct-exc-detail, .ct-gate-summary, .ct-gate-meta) {
+  line-height: 18px;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+.ct-root .ct-exc-detail { line-height: 16px; }
+.ct-root :is(.ct-strip-key, .ct-strip-title) {
+  line-height: 18px;
+}
+.ct-root .ct-strip-title {
+  min-width: 0;
+}
+.ct-root .ct-strip-sub {
+  line-height: 16px;
+  margin-top: 1px;
+  overflow: visible;
+}
+.ct-root .ct-strip-sub > span {
+  min-width: 0;
+}
+.ct-root .ct-gantt-row {
+  min-height: 44px;
+}
+.ct-root .ct-gantt-label-col {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+/* Symmetric space around readback actions. */
+.ct-root .ct-readback-gate {
+  padding: 8px;
+}
+.ct-root .ct-readback-foot {
+  padding-top: 4px;
+}
+
+.ct-root .ct-strip-sub {
+  overflow: hidden;
+}
+.ct-root .ct-strip-sub > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 768px) and (max-width: 1279px) {
+  .ct-root.ct-root .ct-topbar.is-unified { row-gap: 0; }
+  .ct-root.ct-root .ct-topbar.is-unified::after { margin: 0; }
+  .ct-root.ct-root .is-unified > :is(.ct-cmd-wrap, .ct-topbar-right) { margin-top: 6px; }
+
+}
+
+/* Keep audit timestamps on one line and truncate combined Gantt subtitles only once. */
+.ct-root .ct-tape-row {
+  grid-template-columns: 86px minmax(0, max-content) minmax(0, 1fr);
+}
+.ct-root .ct-tape-time { white-space: nowrap; }
+.ct-root .ct-strip-sub {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ct-root .ct-strip-sub > span {
+  display: inline;
+  overflow: visible;
+}
+.ct-root .ct-strip-sub > span + span { margin-left: 4px; }
+
+@media (max-width: 480px) {
+  .ct-root .ct-tape-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+  }
+  .ct-root .ct-tape-summary { grid-column: 1 / -1; }
+  .ct-root .ct-tape-actor { grid-column: 1; grid-row: 1; max-width: none; }
+  .ct-root .ct-tape-time { grid-column: 2; grid-row: 1; }
 }

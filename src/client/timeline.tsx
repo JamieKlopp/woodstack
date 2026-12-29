@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ganttLabelLayout } from './ganttLabels'
 import type { ActiveWorkSession, BaselineEntry, BoardBaseline, BoardSnapshot, CardDependency, CardSummary, DependencyType, Label, List, Member, ScheduleRepairOption, ScheduleRepairProposal } from '../shared/types'
 import { addDays, cardTimeBounds, dayDiff, formatShortDateTime, formatShortDay, formatShortTime, isWeekend, localDay, parseDay, snapMsToMinutes, todayKey } from '../shared/schedule'
 import {
@@ -2479,7 +2480,18 @@ export function ScheduleTimeline({
                         )}
                             </div>
                             {isNarrow && (
-                              <div className="gantt-trailing-label" title={liveTooltip}>
+                              <div
+                                className="gantt-trailing-label"
+                                title={liveTooltip}
+                                style={{
+                                  ...(ganttLabelLayout(timelineWidth, geom.left, geom.width).placement === 'leading'
+                                    ? { left: 'auto', right: 'calc(100% + 8px)' }
+                                    : { left: 'calc(100% + 8px)' }),
+                                  maxWidth: Math.max(0, ganttLabelLayout(timelineWidth, geom.left, geom.width).placement === 'leading'
+                                    ? geom.left - 8
+                                    : timelineWidth - (geom.left + geom.width + 8)),
+                                }}
+                              >
                                 {isLive ? (
                                   <>
                                     {isUltraNarrow && (

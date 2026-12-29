@@ -18,6 +18,7 @@ import {
   type ScheduleZoom,
 } from '../shared/schedule'
 import { Avatar } from './ui'
+import { ganttLabelLayout } from './ganttLabels'
 import { AssigneeCell, ColumnHeader, useColumnLayout, type ColumnLayoutApi } from './columnControls'
 import { GANTT_COLUMNS, gridTemplate, totalColumnsWidth } from './columnLayout'
 
@@ -236,6 +237,8 @@ function BarLane({
       const isSingleDay = bounds.start === bounds.end
       const pct = entry.progress !== null ? Math.round(entry.progress * 100) : null
       const tip = `${entry.title} (${formatShortDay(bounds.start)}${isSingleDay ? '' : ` – ${formatShortDay(bounds.end)}`})`
+      const labelLayout = ganttLabelLayout(totalWidth, leftPx, widthPx)
+      const narrow = labelLayout.placement !== 'inside'
       barNode = (
         <div
           className={`gantt-bar${slim ? ' slim' : ''}${entry.completed ? ' done' : ''}${isSingleDay ? ' milestone' : ''}`}
@@ -271,10 +274,12 @@ function BarLane({
               }}
             />
           )}
-          <span className="gantt-bar-label">
-            {entry.kind === 'check' ? '☑ ' : ''}
-            {entry.title}
-          </span>
+          {!narrow && (
+            <span className="gantt-bar-label">
+              {entry.kind === 'check' ? '☑ ' : ''}
+              {entry.title}
+            </span>
+          )}
           {canEdit && (
             <span
               className="handle right"
@@ -288,6 +293,39 @@ function BarLane({
             />
           )}
         </div>
+      )
+    }
+  }
+
+  let trailingLabel: React.ReactNode = null
+  if (barNode && bounds) {
+    const rawFrom = dayDiff(axis.startDay, bounds.start)
+    const rawTo = dayDiff(axis.startDay, bounds.end)
+    const leftPx = Math.max(0, rawFrom) * axis.dayWidth + 2
+    const widthPx = Math.max(
+      Math.min(axis.dayWidth, 24),
+      (Math.min(axis.days.length - 1, rawTo) - Math.max(0, rawFrom) + 1) * axis.dayWidth - 4,
+    )
+    const labelLayout = ganttLabelLayout(totalWidth, leftPx, widthPx)
+    if (labelLayout.placement !== 'inside' && labelLayout.maxWidth > 0) {
+      const title = `${entry.title} (${formatShortDay(bounds.start)}${bounds.start === bounds.end ? '' : ` – ${formatShortDay(bounds.end)}`})`
+      trailingLabel = (
+        <span
+          className={`gantt-trailing-label gantt-lane-trailing${entry.completed ? ' done' : ''}`}
+          title={title}
+          style={{
+            ...(labelLayout.placement === 'leading'
+              ? { left: 'auto', right: totalWidth - labelLayout.labelLeft }
+              : { left: labelLayout.labelLeft }),
+            maxWidth: labelLayout.maxWidth,
+          }}
+          onClick={() => onOpen(entry.cardId)}
+        >
+          <span className="gantt-trailing-title">
+            {entry.kind === 'check' ? '☑ ' : ''}
+            {entry.title}
+          </span>
+        </span>
       )
     }
   }
@@ -339,6 +377,7 @@ function BarLane({
         />
       )}
       {barNode}
+      {trailingLabel}
     </div>
   )
 }

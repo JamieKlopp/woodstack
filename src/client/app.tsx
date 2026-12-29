@@ -1,3 +1,5 @@
+import { createPortal } from 'react-dom'
+import { ControlTowerHeaderProvider, useControlTowerHeaderSlots } from './controlTowerHeader'
 import { brandTitle, getBranding } from '../shared/branding'
 import { useBranding } from './logotype'
 const appName = () => getBranding().appName
@@ -357,6 +359,7 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
   const showToast = useStore((s) => s.showToast)
   const loadSession = useStore((s) => s.loadSession)
   const [query, setQuery] = useState('')
+  const headerSlots = useControlTowerHeaderSlots()
   const searchRef = useRef<HTMLInputElement>(null)
   const [switching, setSwitching] = useState(false)
   const [changingPassword, setChangingPassword] = useState(false)
@@ -384,6 +387,119 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
   const shellTheme = boardThemeAttr(shellRaw, shellCustom, shellRaw)
   // Accent palette v2: the W-Joinery Monogram's signal beam (and accent UI on accent themes) follows the active board theme.
   useRootAccent(shellRaw, shellCustom)
+  const globalHeaderLeft = (
+    <>
+    <WorkspaceSwitcherButton onOpen={onSwitchServer} />
+    <nav className="top-nav">
+      <a href="/" aria-current={route.name === 'home' ? 'page' : undefined} onClick={(event) => { event.preventDefault(); go('') }}>
+        Boards
+      </a>
+      <a href="/my-work" aria-current={route.name === 'my-work' ? 'page' : undefined} onClick={(event) => { event.preventDefault(); go('my-work') }}>
+        My Work
+      </a>
+      <a href="/search" aria-current={route.name === 'search' ? 'page' : undefined} onClick={(event) => { event.preventDefault(); go('search') }}>
+        Search
+      </a>
+      {me?.role === 'admin' && (
+        <a href="/admin" className="top-admin" aria-current={route.name === 'admin' ? 'page' : undefined} onClick={(event) => { event.preventDefault(); go('admin') }}>
+          Admin
+        </a>
+      )}
+    </nav>
+    </>
+  )
+  const globalHeaderRight = (
+    <>
+    <form
+      className="top-search"
+      onSubmit={(event) => {
+        event.preventDefault()
+        go(`search?q=${encodeURIComponent(query.trim())}`)
+      }}
+    >
+      <input
+        ref={searchRef}
+        aria-label="Search cards"
+        placeholder="Search cards"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      <button
+        type="button"
+        className="icon-btn top-search-go"
+        aria-label="Search"
+        title="Search"
+        onMouseDown={(event) => {
+          // Keep focus where it is so the click can tell whether the user was typing in the box.
+          event.preventDefault()
+        }}
+        onClick={() => {
+          const input = searchRef.current
+          // On phones the search box is hidden, so this button opens the Search page.
+          if (!input || input.offsetParent === null) {
+            go(query.trim() ? `search?q=${encodeURIComponent(query.trim())}` : 'search')
+            return
+          }
+          // Not typing in the box yet: put the cursor there.
+          if (document.activeElement !== input) {
+            input.focus()
+            return
+          }
+          // Already in the box with text: act like Enter.
+          if (query.trim()) go(`search?q=${encodeURIComponent(query.trim())}`)
+        }}
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+          <circle cx="10.5" cy="10.5" r="6.5" />
+          <path d="M15.5 15.5 21 21" />
+        </svg>
+      </button>
+      <button type="button" className="top-feedback" onClick={() => setFeedbackOpen(true)} aria-haspopup="dialog" title="Feedback, Requests, and Bug Report Form">
+        <span aria-hidden="true" className="top-feedback-icon">✎</span>
+        <span>Feedback</span>
+      </button>
+      <Notifications />
+      {me && (
+        <Menu align="right" label={<Avatar person={me} />}>
+          <div className="menu-note">
+            Working as {me.displayName}
+            <div className="muted">@{me.username}</div>
+          </div>
+          <MenuItem onClick={() => go('profile')}>Profile</MenuItem>
+          <MenuItem onClick={() => go('people')}>People</MenuItem>
+          {me.role === 'admin' && <MenuItem onClick={() => setManagingInvites(true)}>People &amp; Invites</MenuItem>}
+          {me.role === 'admin' && <MenuItem onClick={() => go('admin')}>Admin Console</MenuItem>}
+          <MenuItem onClick={() => go('import')}>Import a board</MenuItem>
+          <MenuItem onClick={() => setAiConnectorsOpen(true)}>AI Connectors</MenuItem>
+          {session?.jira && me.role === 'admin' && <MenuItem onClick={() => go('jira')}>Jira</MenuItem>}
+          {session?.authMode === 'password' && (
+            <MenuItem onClick={() => setChangingPassword(true)}>
+              {me.hasPassword ? 'Change password' : 'Set personal password'}
+            </MenuItem>
+          )}
+          {session?.authMode === 'password' && me.role === 'admin' && (
+            <MenuItem onClick={() => setSwitching(true)}>Switch person</MenuItem>
+          )}
+          {session?.authMode === 'password' && (
+            <MenuItem
+              onClick={() => {
+                void api('logout', { method: 'POST' }).then(() => loadSession())
+              }}
+            >
+              Sign out
+            </MenuItem>
+          )}
+          {isNativeApp() && (
+            <MenuItem onClick={onSwitchServer}>
+              Switch workspace
+            </MenuItem>
+          )}
+        </Menu>
+      )}
+    </form>
+    </>
+  )
+
   return (
     <div
       className="app"
@@ -392,117 +508,26 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
       data-theme-kind={customThemeKind(shellCustom)}
       style={customThemeStyle(shellCustom) as CSSProperties}
     >
-      <header className="topbar">
-        <a className="brand" href={href('')} onClick={(event) => { event.preventDefault(); go('') }}>
-          <WaypointLogotype tone="light" randomSpin />
-        </a>
-        <WorkspaceSwitcherButton onOpen={onSwitchServer} />
-        <nav className="top-nav">
-          <a href="/" aria-current={route.name === 'home' ? 'page' : undefined} onClick={(event) => { event.preventDefault(); go('') }}>
-            Boards
-          </a>
-          <a href="/my-work" aria-current={route.name === 'my-work' ? 'page' : undefined} onClick={(event) => { event.preventDefault(); go('my-work') }}>
-            My Work
-          </a>
-          <a href="/search" aria-current={route.name === 'search' ? 'page' : undefined} onClick={(event) => { event.preventDefault(); go('search') }}>
-            Search
-          </a>
-          {me?.role === 'admin' && (
-            <a href="/admin" className="top-admin" aria-current={route.name === 'admin' ? 'page' : undefined} onClick={(event) => { event.preventDefault(); go('admin') }}>
-              Admin
+      {route.name === 'home' ? (
+        <>
+          {headerSlots.left && createPortal(globalHeaderLeft, headerSlots.left)}
+          {headerSlots.right && createPortal(globalHeaderRight, headerSlots.right)}
+        </>
+      ) : (
+        <header className="topbar">
+            <a className="brand" href={href('')} onClick={(event) => { event.preventDefault(); go('') }}>
+              <WaypointLogotype tone="light" randomSpin />
             </a>
-          )}
-        </nav>
-        <form
-          className="top-search"
-          onSubmit={(event) => {
-            event.preventDefault()
-            go(`search?q=${encodeURIComponent(query.trim())}`)
-          }}
-        >
-          <input
-            ref={searchRef}
-            aria-label="Search cards"
-            placeholder="Search cards"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          <button
-            type="button"
-            className="icon-btn top-search-go"
-            aria-label="Search"
-            title="Search"
-            onMouseDown={(event) => {
-              // Keep focus where it is so the click can tell whether the user was typing in the box.
-              event.preventDefault()
-            }}
-            onClick={() => {
-              const input = searchRef.current
-              // On phones the search box is hidden, so this button opens the Search page.
-              if (!input || input.offsetParent === null) {
-                go(query.trim() ? `search?q=${encodeURIComponent(query.trim())}` : 'search')
-                return
-              }
-              // Not typing in the box yet: put the cursor there.
-              if (document.activeElement !== input) {
-                input.focus()
-                return
-              }
-              // Already in the box with text: act like Enter.
-              if (query.trim()) go(`search?q=${encodeURIComponent(query.trim())}`)
-            }}
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-              <circle cx="10.5" cy="10.5" r="6.5" />
-              <path d="M15.5 15.5 21 21" />
-            </svg>
-          </button>
-          <button type="button" className="top-feedback" onClick={() => setFeedbackOpen(true)} aria-haspopup="dialog" title="Feedback, Requests, and Bug Report Form">
-            <span aria-hidden="true" className="top-feedback-icon">✎</span>
-            <span>Feedback</span>
-          </button>
-          <Notifications />
-          {me && (
-            <Menu align="right" label={<Avatar person={me} />}>
-              <div className="menu-note">
-                Working as {me.displayName}
-                <div className="muted">@{me.username}</div>
-              </div>
-              <MenuItem onClick={() => go('profile')}>Profile</MenuItem>
-              <MenuItem onClick={() => go('people')}>People</MenuItem>
-              {me.role === 'admin' && <MenuItem onClick={() => setManagingInvites(true)}>People &amp; Invites</MenuItem>}
-              {me.role === 'admin' && <MenuItem onClick={() => go('admin')}>Admin Console</MenuItem>}
-              <MenuItem onClick={() => go('import')}>Import a board</MenuItem>
-              <MenuItem onClick={() => setAiConnectorsOpen(true)}>AI Connectors</MenuItem>
-              {session?.jira && me.role === 'admin' && <MenuItem onClick={() => go('jira')}>Jira</MenuItem>}
-              {session?.authMode === 'password' && (
-                <MenuItem onClick={() => setChangingPassword(true)}>
-                  {me.hasPassword ? 'Change password' : 'Set personal password'}
-                </MenuItem>
-              )}
-              {session?.authMode === 'password' && me.role === 'admin' && (
-                <MenuItem onClick={() => setSwitching(true)}>Switch person</MenuItem>
-              )}
-              {session?.authMode === 'password' && (
-                <MenuItem
-                  onClick={() => {
-                    void api('logout', { method: 'POST' }).then(() => loadSession())
-                  }}
-                >
-                  Sign out
-                </MenuItem>
-              )}
-              {isNativeApp() && (
-                <MenuItem onClick={onSwitchServer}>
-                  Switch workspace
-                </MenuItem>
-              )}
-            </Menu>
-          )}
-        </form>
-      </header>
+          {globalHeaderLeft}
+          {globalHeaderRight}
+        </header>
+      )}
       <main className="main">
-        {route.name === 'home' && <HomePage />}
+        {route.name === 'home' && (
+          <ControlTowerHeaderProvider value={headerSlots}>
+            <HomePage />
+          </ControlTowerHeaderProvider>
+        )}
         {route.name === 'my-work' && <MyWorkPage />}
         {route.name === 'search' && <SearchPage />}
         {route.name === 'people' && <PeoplePage />}

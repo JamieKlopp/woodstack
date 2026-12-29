@@ -27,7 +27,7 @@ const FIELD_LABELS: Record<string, string> = {
   delete_card: 'Delete / Archive',
   bulk_update: 'Bulk update',
   agent_write: 'Agent write',
-  all_call: 'All-call broadcast',
+  all_call: 'Everyone',
   wipLimit: 'WIP limit',
   url: 'URL',
   id: 'ID',
@@ -176,4 +176,56 @@ export function formatDiffTitle(value: unknown, field = '', opts: TimeFormatOpti
 
 export function diffValuesChanged(before: unknown, after: unknown): boolean {
   return JSON.stringify(before) !== JSON.stringify(after)
+}
+
+/** Compact overdue label: "Overdue · just now" during the first minute, then "Overdue · 3m". */
+export function formatOverdue(value: string | null | undefined, opts: TimeFormatOptions = {}): string {
+  if (!value) return 'Overdue'
+  const d = parseDisplayDate(value)
+  if (!d) return 'Overdue'
+  const elapsed = Math.max(0, (opts.now ?? Date.now()) - d.getTime())
+  const minutes = Math.floor(elapsed / 60_000)
+  if (minutes < 1) return 'Overdue · just now'
+  if (minutes < 60) return 'Overdue · ' + minutes + 'm'
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return 'Overdue · ' + hours + 'h'
+  return 'Overdue · ' + Math.floor(hours / 24) + 'd'
+}
+
+const AUDIT_VERBS = /^(created|updated|moved|archived|restored|deleted|commented|added|removed|applied|proposed|approved|rejected|held|cancelled|canceled|started|stopped|completed|assigned|uploaded|changed|sent|mentioned|imported|joined|left|set|scheduled|marked|paused|resumed|dispatched|declined|edited|transmitted|broadcast|reopened|closed)\b/i
+
+/** Remove the actor already shown in its own audit-tape column and use plain action labels. */
+export function formatAuditSummary(summary: string, actorName: string): string {
+  let text = summary.trim()
+  const actor = actorName.trim()
+  let removed = false
+  if (actor) {
+    for (let i = 0; i < 2; i++) {
+      if (!text.toLowerCase().startsWith(actor.toLowerCase())) break
+      const rest = text.slice(actor.length)
+      const colon = /^\s*:\s+/.exec(rest)
+      if (colon && rest.slice(colon[0].length).trim()) {
+        text = rest.slice(colon[0].length).trim()
+        removed = true
+      } else if (/^\s+/.test(rest) && AUDIT_VERBS.test(rest.trimStart())) {
+        text = rest.trimStart()
+        removed = true
+      } else {
+        break
+      }
+    }
+  }
+  const fallback = /^card (start|due|complete)(?=\s|$)/i.exec(text)
+  if (removed && fallback) {
+    const labels: Record<string, string> = {
+      start: 'changed start date',
+      due: 'changed due date',
+      complete: 'changed completion',
+    }
+    text = labels[fallback[1].toLowerCase()] + text.slice(fallback[0].length)
+  }
+  // Normalize previously stored system-generated audit messages for display only.
+  if (text.startsWith('[ALL-CALL]')) text = '[Everyone]' + text.slice('[ALL-CALL]'.length)
+  if (text.startsWith('Readback from ')) text = 'Confirm from ' + text.slice('Readback from '.length)
+  return removed && text ? text.charAt(0).toUpperCase() + text.slice(1) : text
 }

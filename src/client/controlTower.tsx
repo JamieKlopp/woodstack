@@ -25,18 +25,21 @@ import type {
   ControlTowerWorkStrip,
   Member,
   } from '../shared/types'
-import { api } from './api'
+import { api, href } from './api'
+import { useControlTowerHeader } from './controlTowerHeader'
 import { DiffPreview } from './approvalsDrawer'
-import { ACCENT_KEYS, ACCENTS, isAccentKey } from '../shared/accents'
 import {
+  formatAuditSummary,
   formatFieldLabel,
   formatFullTimestamp,
+  formatOverdue,
   formatRelativeTime,
   formatSummaryText,
   formatSummaryTitle,
   parseDisplayDate,
 } from './controlTowerFormat'
 import { WaypointLogotype } from './logotype'
+import { ganttLabelLayout } from './ganttLabels'
 import { boardPath, go } from './route'
 import { memberName, useStore, type ActiveReadbackGate, type QueuedReadback } from './store'
 import { Avatar, Dialog, memberById, messageOf } from './ui'
@@ -77,17 +80,20 @@ function getTabletSnapshot(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(TABLET_QUERY).matches
 }
 
-/** Resolve a board's own accent for the Control Tower mode without changing the stored value. */
-function boardAccentVar(key: string | undefined, fallback: string): string {
-  const resolved = isAccentKey(key) ? key : ACCENT_KEYS.find((k) => ACCENTS[k].light.accent.toLowerCase() === (fallback || '').toLowerCase())
-  return resolved ? 'var(--ct-board-' + resolved + ')' : fallback || 'var(--ws-accent)'
-}
-
 function RelativeTime({ value, className }: { value: string; className?: string }) {
   const valid = parseDisplayDate(value)
   return (
     <time className={className} dateTime={valid ? value : undefined} title={formatFullTimestamp(value)}>
       {formatRelativeTime(value)}
+    </time>
+  )
+}
+
+function OverdueTime({ value }: { value: string }) {
+  const d = parseDisplayDate(value)
+  return (
+    <time dateTime={d ? d.toISOString() : undefined} title={formatFullTimestamp(value)}>
+      {formatOverdue(value)}
     </time>
   )
 }
@@ -870,15 +876,15 @@ export function ControlTower({ onNewBoard, templates, archived, renderTile }: Co
       {isBrandNewWorkspace ? (
         <section className="ct-empty-cockpit" aria-label="Control Tower Welcome">
           <div className="ct-empty-card">
-            <span className="ct-zone-label">CONTROL TOWER · AIRSPACE CLEAR</span>
+            <span className="ct-zone-label">CONTROL TOWER · ALL QUIET</span>
             <h2>Ready for launch</h2>
             <p>
-              Create your first board sector or start from a template. As humans and MCP agents begin working, live
-              flight strips, approval gates, and real-time comms will appear here automatically.
+              Create your first board or start from a template. As humans and MCP agents begin working, live
+              work, approval gates, and real-time messages will appear here automatically.
             </p>
             <div className="ct-empty-actions">
               <button type="button" className="ct-btn-accent" onClick={onNewBoard}>
-                + New Board Sector
+                + New Board
               </button>
               {templates.length > 0 && (
                 <button type="button" className="ct-btn-ghost" onClick={() => setTemplatesOpen(true)}>
@@ -903,7 +909,7 @@ export function ControlTower({ onNewBoard, templates, archived, renderTile }: Co
               className={mobileTab === 'sectors' ? 'is-active' : ''}
               onClick={() => setMobileTab('sectors')}
             >
-              Sectors ({sectors.length})
+              Boards ({sectors.length})
             </button>
             <button
               type="button"
@@ -1042,6 +1048,7 @@ function TelemetryTopBar({
   templatesCount: number
   onNewBoard: () => void
 }) {
+  const globalHeader = useControlTowerHeader()
   const q = cmdQuery.trim().toLowerCase()
 
   const matches = useMemo(() => {
@@ -1110,13 +1117,27 @@ function TelemetryTopBar({
   const pendingCount = telemetry?.pendingGatesCount ?? 0
 
   return (
-    <header className="ct-topbar" aria-label="Control Tower telemetry and command bar">
+    <header className={'ct-topbar' + (globalHeader ? ' is-unified' : '')} aria-label="Control Tower telemetry and command bar">
       <div className="ct-topbar-left">
-        <WaypointLogotype tone={ctMode === 'dark' ? 'light' : 'dark'} className="ct-logo" />
+        {globalHeader ? (
+          <a
+            className="ct-brand-link"
+            href={href('')}
+            onClick={(event) => {
+              event.preventDefault()
+              go('')
+            }}
+          >
+            <WaypointLogotype tone={ctMode === 'dark' ? 'light' : 'dark'} className="ct-logo" />
+          </a>
+        ) : (
+          <WaypointLogotype tone={ctMode === 'dark' ? 'light' : 'dark'} className="ct-logo" />
+        )}
         <span className="ct-context-pill">Control Tower</span>
         <span className="ct-ws-label" title={workspaceName}>
           {workspaceName}
         </span>
+        {globalHeader && <div className="ct-global-left" ref={globalHeader.setLeft} />}
       </div>
 
       <div className="ct-cmd-wrap">
@@ -1144,7 +1165,7 @@ function TelemetryTopBar({
           <div className="ct-cmd-menu" role="listbox">
             {matches.matchedAgents.length > 0 && (
               <div className="ct-cmd-group">
-                <div className="ct-cmd-group-label">Dispatch Agent on Comms</div>
+                <div className="ct-cmd-group-label">Message an Agent</div>
                 {matches.matchedAgents.map((a) => (
                   <button
                     key={a.memberId}
@@ -1166,7 +1187,7 @@ function TelemetryTopBar({
             )}
             {matches.matchedSectors.length > 0 && (
               <div className="ct-cmd-group">
-                <div className="ct-cmd-group-label">Board Sectors</div>
+                <div className="ct-cmd-group-label">Boards</div>
                 {matches.matchedSectors.map((s) => (
                   <button
                     key={s.id}
@@ -1178,7 +1199,7 @@ function TelemetryTopBar({
                       go(boardPath(s.id))
                     }}
                   >
-                    <span className="ct-dot" style={{ background: boardAccentVar(s.accentKey, s.accent) }} />
+                    <span className="ct-dot ct-dot-board" aria-hidden="true" />
                     <span>{s.title}</span>
                     <span className="ct-cmd-meta">{s.wip} WIP</span>
                   </button>
@@ -1187,7 +1208,7 @@ function TelemetryTopBar({
             )}
             {matches.matchedCards.length > 0 && (
               <div className="ct-cmd-group">
-                <div className="ct-cmd-group-label">Active Airspace Cards</div>
+                <div className="ct-cmd-group-label">Live Work Cards</div>
                 {matches.matchedCards.map((c) => (
                   <button
                     key={c.cardId}
@@ -1215,7 +1236,7 @@ function TelemetryTopBar({
                   onNewBoard()
                 }}
               >
-                <span>+ Create new board sector</span>
+                <span>+ Create new board</span>
               </button>
             </div>
           </div>
@@ -1223,7 +1244,7 @@ function TelemetryTopBar({
       </div>
 
       <div className="ct-topbar-right">
-        <span className="ct-clock ct-mono" title="Local cockpit clock">
+        <span className="ct-clock ct-mono" title="Local clock">
           <span className="ct-heartbeat" aria-hidden="true" />
           {formatClock(nowDate)}
         </span>
@@ -1259,6 +1280,7 @@ function TelemetryTopBar({
           {ctMode === 'dark' ? '☀' : '☾'}
         </button>
       </div>
+      {globalHeader && <div className="ct-global-right" ref={globalHeader.setRight} />}
     </header>
   )
 }
@@ -1312,17 +1334,35 @@ function ActiveAirspaceGantt({
   }, [windowStartMs, spanMs, zoom])
 
   const isAllCall = commsFrequency.kind === 'all'
+  const [trackElement, setTrackElement] = useState<HTMLDivElement | null>(null)
+  const [trackWidth, setTrackWidth] = useState(0)
+  useLayoutEffect(() => {
+    if (!trackElement) return
+    const measure = () => {
+      const border = parseFloat(getComputedStyle(trackElement).borderLeftWidth) || 0
+      const width = Math.max(0, trackElement.getBoundingClientRect().width - border)
+      setTrackWidth((previous) => (Math.abs(previous - width) < 0.01 ? previous : width))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure)
+      return () => window.removeEventListener('resize', measure)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(trackElement)
+    return () => observer.disconnect()
+  }, [trackElement])
 
   return (
     <section
       className={`ct-panel ct-airspace${isAllCall ? ' is-all-call' : ''}`}
-      aria-label="Active Airspace Cross-Board Live Gantt"
+      aria-label="Live Work Cross-Board Gantt"
     >
       <div className="ct-panel-head">
         <div className="ct-panel-title-row">
-          <span className="ct-zone-label">Z2 · ACTIVE AIRSPACE</span>
-          <span className="ct-count ct-mono">{strips.length} strips</span>
-          {isAllCall && <span className="ct-all-call-tag">ALL-CALL</span>}
+          <span className="ct-zone-label">Z2 · LIVE WORK</span>
+          <span className="ct-count ct-mono">{strips.length} items</span>
+          {isAllCall && <span className="ct-all-call-tag">Everyone</span>}
         </div>
         <div className="ct-zoom-seg" role="group" aria-label="Timeline zoom">
           {(['minute', 'hour', 'day'] as AirspaceZoom[]).map((z, idx) => (
@@ -1342,10 +1382,7 @@ function ActiveAirspaceGantt({
       {strips.length === 0 ? (
         <div className="ct-airspace-empty">
           <p>
-            Airspace clear —{' '}
-            {isSoloWorkspace
-              ? 'dispatch your first task with ⌘K or open a Board Sector below.'
-              : 'no active work sessions or scheduled flights in window.'}
+            All quiet — dispatch your first task with ⌘K or open a board
           </p>
           <button type="button" className="ct-btn-ghost ct-btn-sm" onClick={onFocusCommand}>
             Open ⌘K Command Bar
@@ -1354,8 +1391,8 @@ function ActiveAirspaceGantt({
       ) : (
         <div className="ct-gantt-scroll">
           <div className="ct-gantt-axis">
-            <div className="ct-gantt-label-col ct-mono">SECTOR / FLIGHT</div>
-            <div className="ct-gantt-track-col">
+            <div className="ct-gantt-label-col ct-mono">BOARD / TASK</div>
+            <div className="ct-gantt-track-col" ref={setTrackElement}>
               {ticks.map((t, i) => (
                 <span
                   key={i}
@@ -1386,7 +1423,17 @@ function ActiveAirspaceGantt({
               const clampedEnd = Math.max(clampedStart + spanMs * 0.04, Math.min(windowEndMs, eMs))
               const leftPct = ((clampedStart - windowStartMs) / spanMs) * 100
               const widthPct = Math.max(4, ((clampedEnd - clampedStart) / spanMs) * 100)
-              const isNarrow = widthPct < 24
+              const labelLayout = ganttLabelLayout(
+                trackWidth,
+                (trackWidth * leftPct) / 100,
+                (trackWidth * widthPct) / 100,
+              )
+              const isNarrow = labelLayout.placement !== 'inside'
+              const isUltraNarrow = labelLayout.compact === 'ultra'
+              const narrowTitle = [
+                strip.cardKey + ': ' + strip.cardTitle,
+                ...(strip.actionText && strip.actionText !== strip.cardTitle ? [formatSummaryTitle(strip.actionText)] : []),
+              ].join(' — ')
               const isLive = strip.status === 'working' && Boolean(strip.session)
               const onFreq = frequencyMatchesStrip(commsFrequency, strip)
               const selected = idx === selectedIndex
@@ -1402,7 +1449,7 @@ function ActiveAirspaceGantt({
                 >
                   <div className="ct-gantt-label-col">
                     <div className="ct-strip-top">
-                      <span className="ct-dot" style={{ background: boardAccentVar(strip.boardAccentKey, strip.boardAccentHex) }} />
+                      <span className="ct-dot ct-dot-board" aria-hidden="true" />
                       <span className="ct-strip-key ct-mono">{strip.cardKey}</span>
                       <span className="ct-strip-title" title={strip.cardTitle}>
                         {strip.cardTitle}
@@ -1410,7 +1457,7 @@ function ActiveAirspaceGantt({
                     </div>
                     <div className="ct-strip-sub">
                       <span>{strip.boardTitle}</span>
-                      {onFreq && <span className="ct-on-freq-sub">· On comms with {meName.split(' ')[0]}</span>}
+                      {onFreq && <span className="ct-on-freq-sub">· Talking with {meName.split(' ')[0]}</span>}
                     </div>
                   </div>
 
@@ -1418,29 +1465,57 @@ function ActiveAirspaceGantt({
                     <div className="ct-now-line" style={{ left: `${nowPct}%` }} aria-hidden="true" />
                     <button
                       type="button"
-                      className={`ct-bar ct-bar-${strip.status}${isLive ? ' is-live-shimmer' : ''}${onFreq ? ' is-on-freq' : ''}`}
+                      className={`ct-bar ct-bar-${strip.status}${isLive ? ' is-live-shimmer' : ''}${onFreq ? ' is-on-freq' : ''}${isNarrow ? ' is-narrow' : ''}${isUltraNarrow ? ' is-ultra-narrow' : ''}`}
                       style={{
                         left: `${leftPct}%`,
                         width: `${widthPct}%`,
-                        ['--ct-bar-accent' as string]: boardAccentVar(strip.boardAccentKey, strip.boardAccentHex),
                       }}
                       onClick={(e) => {
                         e.stopPropagation()
                         onSelectStrip(idx, strip)
                         onQuickPeek(strip.cardId)
                       }}
-                      title={`${strip.cardKey}: ${formatSummaryTitle(strip.actionText)}`}
+                      title={isNarrow ? narrowTitle : `${strip.cardKey}: ${formatSummaryTitle(strip.actionText)}`}
                     >
-                      {actorMember && <Avatar person={actorMember} size={18} />}
-                      {strip.actorType === 'agent' && <span className="ct-ai-badge">✦ AI</span>}
-                      {!isNarrow && <span className="ct-bar-text">{formatSummaryText(strip.actionText)}</span>}
+                      {actorMember && !isUltraNarrow && <Avatar person={actorMember} size={18} />}
+                      {!isNarrow && (
+                        <>
+                          {strip.actorType === 'agent' && <span className="ct-ai-badge">✦ AI</span>}
+                          <span className="ct-bar-text">{formatSummaryText(strip.actionText)}</span>
+                        </>
+                      )}
                     </button>
+                    {isLive && (
+                      <svg
+                        className={`ct-bar-static-border ct-bar-static-${strip.status}`}
+                        aria-hidden="true"
+                        focusable="false"
+                        style={{
+                          left: `${leftPct}%`,
+                          width: `${widthPct}%`,
+                          ...(isNarrow ? { minWidth: 12 } : {}),
+                        }}
+                      >
+                        <rect />
+                      </svg>
+                    )}
                     {isNarrow && (
                       <span
                         className="ct-bar-trailing"
-                        style={{ left: `${Math.min(82, leftPct + widthPct + 1.2)}%` }}
+                        title={narrowTitle}
+                        style={{
+                          ...(labelLayout.placement === 'leading'
+                            ? { left: 'auto', right: 'calc(100% - ' + leftPct + '% + 8px)' }
+                            : { left: 'calc(' + leftPct + '% + ' + widthPct + '% + ' + (Math.max(0, 12 - (trackWidth * widthPct) / 100) + 8) + 'px)' }),
+                          maxWidth: labelLayout.maxWidth,
+                          display: labelLayout.maxWidth > 0 ? undefined : 'none',
+                        }}
                       >
-                        {formatSummaryText(strip.actionText)}
+                        {actorMember && isUltraNarrow && <Avatar person={actorMember} size={18} />}
+                        <span className="ct-bar-trailing-text">
+                          {strip.actorType === 'agent' ? '✦ AI · ' : ''}
+                          {formatSummaryText(strip.actionText)}
+                        </span>
                       </span>
                     )}
                   </div>
@@ -1581,16 +1656,16 @@ function ExceptionsRadar({
   }
 
   return (
-    <section className="ct-panel ct-exceptions" aria-label="Exceptions and Overdue Radar">
+    <section className="ct-panel ct-exceptions" aria-label="Exceptions and Overdue Work">
       <div className="ct-panel-head">
-        <span className="ct-zone-label">Z3B · EXCEPTIONS RADAR</span>
+        <span className="ct-zone-label">Z3B · EXCEPTIONS</span>
         <span className="ct-count ct-mono">{exceptions.length}</span>
       </div>
 
       {exceptions.length === 0 ? (
         <div className="ct-nominal-bar">
           <span className="ct-sage-dot" aria-hidden="true" />
-          <span>All sectors nominal</span>
+          <span>No exceptions</span>
         </div>
       ) : (
         <ul className="ct-exc-list">
@@ -1612,10 +1687,11 @@ function ExceptionsRadar({
                 )}
                 <span className="ct-exc-detail">
                   {exc.boardTitle} ·{' '}
-                  {(exc.kind === 'overdue' || exc.kind === 'due_soon') && parseDisplayDate(exc.timestampIso) ? (
+                  {exc.kind === 'overdue' && parseDisplayDate(exc.timestampIso) ? (
+                    <OverdueTime value={exc.timestampIso} />
+                  ) : exc.kind === 'due_soon' && parseDisplayDate(exc.timestampIso) ? (
                     <>
-                      {exc.kind === 'overdue' ? 'Overdue since ' : 'Due '}
-                      <RelativeTime value={exc.timestampIso} />
+                      Due <RelativeTime value={exc.timestampIso} />
                     </>
                   ) : (
                     <span title={formatSummaryTitle(exc.detail)}>{formatSummaryText(exc.detail)}</span>
@@ -1655,8 +1731,8 @@ function CommsAuditTape({ entries }: { entries: AuditLogEntry[] }) {
                 {e.actorType === 'agent' ? '✦ ' : ''}
                 {e.actorName}
               </span>
-              <span className="ct-tape-summary" title={formatSummaryTitle(e.summary)}>
-                {formatSummaryText(e.summary)}
+              <span className="ct-tape-summary" title={formatSummaryTitle(formatAuditSummary(e.summary, e.actorName))}>
+                {formatSummaryText(formatAuditSummary(e.summary, e.actorName))}
               </span>
             </li>
           ))}
@@ -1682,10 +1758,10 @@ function BoardSectorMatrix({
   onNewBoard: () => void
 }) {
   return (
-    <section className="ct-panel ct-sectors" aria-label="Board Sectors">
+    <section className="ct-panel ct-sectors" aria-label="Boards">
       <div className="ct-panel-head">
         <div className="ct-panel-title-row">
-          <span className="ct-zone-label">Z4A · BOARD SECTORS</span>
+          <span className="ct-zone-label">Z4A · BOARDS</span>
           <span className="ct-count ct-mono">{sectors.length} active</span>
         </div>
         <button type="button" className="ct-btn-ghost ct-btn-xs" onClick={onNewBoard}>
@@ -1697,14 +1773,14 @@ function BoardSectorMatrix({
         <table className="ct-sector-table">
           <thead>
             <tr>
-              <th>Sector</th>
+              <th>Board</th>
               <th>Crew</th>
               <th className="num">WIP</th>
               <th className="num">Blocked</th>
               <th className="num">Done</th>
               <th>Progress</th>
               <th className="num">Next Target</th>
-              <th aria-label="Frequency" />
+              <th aria-label="Channel" />
             </tr>
           </thead>
           <tbody>
@@ -1718,7 +1794,7 @@ function BoardSectorMatrix({
                 >
                   <td>
                     <span className="ct-sector-name">
-                      <span className="ct-dot" style={{ background: boardAccentVar(s.accentKey, s.accent) }} />
+                      <span className="ct-dot ct-dot-board" aria-hidden="true" />
                       {s.starred ? '★ ' : ''}
                       {s.title}
                     </span>
@@ -1744,13 +1820,13 @@ function BoardSectorMatrix({
                     <button
                       type="button"
                       className={`ct-freq-mini${onFreq ? ' is-active' : ''}`}
-                      title={`Tune Live Comms to #${s.title}`}
+                      title={`Switch Live Comms to #${s.title}`}
                       onClick={(e) => {
                         e.stopPropagation()
                         onTuneBoard(s.id)
                       }}
                     >
-                      {onFreq ? 'ON FREQ' : 'FREQ'}
+                      {onFreq ? 'In conversation' : 'Channel'}
                     </button>
                   </td>
                 </tr>
@@ -1809,7 +1885,7 @@ function McpFleetStrip({
               <div className="ct-agent-top">
                 <span className="ct-agent-name">✦ {ag.displayName}</span>
                 {onFreq ? (
-                  <span className="ct-on-freq-pill">ON FREQ</span>
+                  <span className="ct-on-freq-pill">In conversation</span>
                 ) : (
                   <span className={`ct-agent-state ct-state-${ag.state}`}>
                     {ag.state === 'waiting_gate'
@@ -1946,10 +2022,10 @@ function LiveCommsDock({
     frequency.kind === 'directed'
       ? `@${activeAgent?.username ?? 'agent'}${activeAgent?.activeCardKey ? ` · ${activeAgent.activeCardKey}` : ''}`
       : frequency.kind === 'sector'
-        ? `#${activeSector?.title ?? 'sector'}`
-        : 'ALL · Tower Broadcast'
+        ? `#${activeSector?.title ?? 'board'}`
+        : 'Everyone'
 
-  const stateLabel = pttActive ? 'TX' : readbackGate ? 'RX · READBACK GATE' : transcript.length > 0 ? 'RX · STANDBY' : 'IDLE'
+  const stateLabel = pttActive ? 'TX' : readbackGate ? 'RX · CONFIRM' : transcript.length > 0 ? 'RX · STANDBY' : 'IDLE'
 
   const meterBars = useMemo(() => {
     const out: number[] = []
@@ -1961,16 +2037,27 @@ function LiveCommsDock({
   }, [pttActive, micLevel])
 
   const handleDockKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
-    if (e.key === 'Tab' && !isEditableTarget(e.target)) {
-      e.preventDefault()
-      onCycleFrequency(e.shiftKey ? -1 : 1)
+    // Tab and Shift+Tab retain the browser's normal focus navigation.
+    if (e.key === 'Escape') {
+      if (document.activeElement instanceof HTMLElement && e.currentTarget.contains(document.activeElement)) {
+        document.activeElement.blur()
+      }
+      return
     }
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return
+    const target = e.target
+    const inSelector = target instanceof HTMLElement && Boolean(target.closest('.ct-freq-bar'))
+    if (!e.altKey && !inSelector) return
+    e.preventDefault()
+    e.stopPropagation()
+    onCycleFrequency(e.key === 'ArrowUp' ? -1 : 1)
   }
 
   return (
     <section
       className={`ct-comms-dock${expanded ? ' is-expanded' : ''}${readbackGate ? ' has-readback' : ''}${pttActive ? ' is-tx' : ''}`}
-      aria-label="Live Comms ATC Frequency Dock"
+      aria-label="Live Comms Channel Dock"
       onKeyDown={handleDockKeyDown}
     >
       <div className="ct-comms-head">
@@ -1979,8 +2066,14 @@ function LiveCommsDock({
           <span className={`ct-tx-lamp${pttActive ? ' is-tx' : ''}`}>{stateLabel}</span>
         </button>
 
-        <div className="ct-freq-bar" role="group" aria-label="Active frequency selector">
-          <span className="ct-freq-caption ct-mono">FREQ</span>
+        <div
+          className="ct-freq-bar"
+          role="group"
+          aria-label="Active channel selector"
+          aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+          title="Alt+↑/↓ switches channels"
+        >
+          <span className="ct-freq-caption ct-mono">CHANNEL</span>
           {agentFleet.slice(0, 3).map((ag) => {
             const active = frequency.kind === 'directed' && frequency.agentMemberId === ag.memberId
             return (
@@ -2016,7 +2109,7 @@ function LiveCommsDock({
           })}
           <select
             className="ct-freq-select"
-            aria-label="Active frequency"
+            aria-label="Active channel"
             title={freqLabel}
             value={
               frequency.kind === 'directed'
@@ -2037,7 +2130,7 @@ function LiveCommsDock({
               }
             }}
           >
-            <option value="all">ALL · Tower Broadcast</option>
+            <option value="all">Everyone</option>
             {agentFleet.length > 0 && (
               <optgroup label="Agents">
                 {agentFleet.map((ag) => (
@@ -2063,7 +2156,7 @@ function LiveCommsDock({
             className={`ct-freq-pill ct-freq-all${frequency.kind === 'all' ? ' is-active' : ''}`}
             onClick={() => onSelectFrequency({ kind: 'all' })}
           >
-            ALL · Tower
+            Everyone
           </button>
         </div>
 
@@ -2075,14 +2168,14 @@ function LiveCommsDock({
           </div>
 
           {/* Restrained audio mode toggle front and center in the dock header */}
-          <div className="ct-voice-seg" role="group" aria-label="Voice readback mode">
+          <div className="ct-voice-seg" role="group" aria-label="Voice confirmation mode">
             <button
               type="button"
               className={voiceMode === 'full' ? 'is-active' : ''}
               onClick={() => onVoiceModeChange('full')}
-              title="Speak directed agent readbacks (M)"
+              title="Speak directed agent confirmations (M)"
             >
-              Full readback
+              Confirm all
             </button>
             <button
               type="button"
@@ -2099,7 +2192,7 @@ function LiveCommsDock({
           )}
 
           {canReplay && (
-            <button type="button" className="ct-btn-ghost ct-btn-xs" onClick={onReplay} title="Replay last readback (R)">
+            <button type="button" className="ct-btn-ghost ct-btn-xs" onClick={onReplay} title="Replay last confirmation (R)">
               Replay [R]
             </button>
           )}
@@ -2128,9 +2221,9 @@ function LiveCommsDock({
                 if (!expanded) onToggleExpanded()
                 setTimeout(() => inputRef.current?.focus(), 0)
               }}
-              title="Type on active frequency (T)"
+              title="Type on active channel (T)"
             >
-              Type on freq · T
+              Type on channel · T
             </button>
           )}
         </div>
@@ -2143,7 +2236,7 @@ function LiveCommsDock({
               {transcript.slice(-3).map((tx) => (
                 <div key={tx.id} className={`ct-tx-line ct-tx-${tx.direction}`}>
                   <span className="ct-tx-tag ct-mono">
-                    {tx.direction === 'tx' ? `${meInitials} · YOU · TX` : `✦ ${tx.senderName.toUpperCase()} · READBACK`}
+                    {tx.direction === 'tx' ? `${meInitials} · YOU · TX` : `✦ ${tx.senderName.toUpperCase()} · CONFIRM`}
                   </span>
                   <span className="ct-tx-text" title={formatSummaryTitle(tx.transcript)}>{formatSummaryText(tx.transcript)}</span>
                 </div>
@@ -2179,7 +2272,7 @@ function LiveCommsDock({
                 value={textValue}
                 onChange={(e) => onTextChange(e.target.value)}
                 placeholder={`Transmit on ${freqLabel}… (Press T to focus, Enter to send)`}
-                aria-label="Typed frequency transmission"
+                aria-label="Typed channel message"
                 disabled={sending}
               />
               <button type="submit" className="ct-btn-accent ct-btn-sm" disabled={sending || !textValue.trim()}>
@@ -2189,12 +2282,12 @@ function LiveCommsDock({
           </div>
 
           {readbackGate && (
-            <aside className="ct-readback-gate" aria-live="assertive" aria-label="Readback Gate Confirm Intent">
+            <aside className="ct-readback-gate" aria-live="assertive" aria-label="Confirm intent">
               <div className="ct-readback-head">
-                <span className="ct-readback-title">READBACK GATE · CONFIRM INTENT</span>
+                <span className="ct-readback-title">CONFIRM INTENT</span>
                 <span className="ct-gate-type" title={readbackGate.intent}>{formatFieldLabel(readbackGate.intent)}</span>
               </div>
-              <div className="ct-readback-content" tabIndex={0} role="region" aria-label="Readback details">
+              <div className="ct-readback-content" tabIndex={0} role="region" aria-label="Confirmation details">
                 <div className="ct-readback-summary" title={formatSummaryTitle(readbackGate.proposal.summary)}>
                   <strong>✦ {readbackGate.agentName}:</strong> {formatSummaryText(readbackGate.proposal.summary)}
                 </div>

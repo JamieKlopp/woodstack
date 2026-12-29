@@ -75,7 +75,7 @@ export function classifyCommsIntent(text: string, frequency: CommsFrequency): Co
 function normalizeFrequency(input: SendCommsInput): CommsFrequency {
   if (input.frequency) {
     if (input.frequency.kind === 'directed') {
-      if (!input.frequency.agentMemberId) throw badRequest('targetAgentId is required for directed frequency')
+      if (!input.frequency.agentMemberId) throw badRequest('targetAgentId is required for directed channel')
       return {
         kind: 'directed',
         agentMemberId: input.frequency.agentMemberId,
@@ -83,7 +83,7 @@ function normalizeFrequency(input: SendCommsInput): CommsFrequency {
       }
     }
     if (input.frequency.kind === 'sector') {
-      if (!input.frequency.boardId) throw badRequest('boardId is required for sector frequency')
+      if (!input.frequency.boardId) throw badRequest('boardId is required for board channel')
       return { kind: 'sector', boardId: input.frequency.boardId }
     }
     return { kind: 'all' }
@@ -91,7 +91,7 @@ function normalizeFrequency(input: SendCommsInput): CommsFrequency {
   const kind = input.frequencyType ?? (input.targetAgentId ? 'directed' : input.boardId ? 'sector' : 'all')
   if (kind === 'agent' || kind === 'directed') {
     const agentId = (input.targetAgentId ?? '').trim()
-    if (!agentId) throw badRequest('targetAgentId is required for directed agent frequency')
+    if (!agentId) throw badRequest('targetAgentId is required for directed agent channel')
     return {
       kind: 'directed',
       agentMemberId: agentId,
@@ -100,7 +100,7 @@ function normalizeFrequency(input: SendCommsInput): CommsFrequency {
   }
   if (kind === 'board' || kind === 'sector') {
     const boardId = (input.boardId ?? '').trim()
-    if (!boardId) throw badRequest('boardId is required for board sector frequency')
+    if (!boardId) throw badRequest('boardId is required for board channel')
     return { kind: 'sector', boardId }
   }
   return { kind: 'all' }
@@ -258,7 +258,7 @@ export function sendCommsTransmission(ctx: Ctx, actor: Actor, input: SendCommsIn
       ? `@${targetAgentHandle ?? targetAgentId}`
       : frequency.kind === 'sector'
         ? `#${boardId}`
-        : 'ALL-CALL'
+        : 'Everyone'
 
   recordAudit(ctx, {
     actor,
@@ -304,8 +304,8 @@ export function sendCommsTransmission(ctx: Ctx, actor: Actor, input: SendCommsIn
 
 export function ingestCommsReadback(ctx: Ctx, actor: Actor, input: IngestReadbackInput): IngestReadbackResult {
   const text = (input.text ?? '').trim()
-  if (!text) throw badRequest('Readback text cannot be empty')
-  if (text.length > 4000) throw badRequest('Readback text is too long (max 4000 chars)')
+  if (!text) throw badRequest('Confirmation text cannot be empty')
+  if (text.length > 4000) throw badRequest('Confirmation text is too long (max 4000 chars)')
 
   const agentMember = input.agentMemberId
     ? getMember(ctx, input.agentMemberId)
@@ -378,7 +378,7 @@ export function ingestCommsReadback(ctx: Ctx, actor: Actor, input: IngestReadbac
     cardId,
     proposalId: proposal?.id ?? null,
     actionType: 'comms.readback',
-    summary: `Readback from ${agentMember.display_name}: ${text.slice(0, 140)}`,
+    summary: `Confirm from ${agentMember.display_name}: ${text.slice(0, 140)}`,
     after: {
       transmissionId: id,
       parentTransmissionId: parentTxId,
