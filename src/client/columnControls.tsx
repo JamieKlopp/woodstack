@@ -308,6 +308,7 @@ export function AssigneeCell({
   cardId,
   cardTitle,
   memberIds,
+  inactiveMemberIds,
   members,
   people,
   canEdit,
@@ -317,6 +318,7 @@ export function AssigneeCell({
   cardId: string
   cardTitle: string
   memberIds: string[]
+  inactiveMemberIds?: string[]
   members: Member[]
   people: Map<string, Member>
   canEdit: boolean
@@ -408,7 +410,7 @@ export function AssigneeCell({
               ))}
               {assigned.length > 3 && <span className="pm-more-who">+{assigned.length - 3}</span>}
             </span>
-            <span className="assignee-names">{label}</span>
+            <span className="assignee-names">{label}{inactiveMemberIds?.some((id) => memberIds.includes(id)) ? ' (no access)' : ''}</span>
           </>
         )}
       </button>

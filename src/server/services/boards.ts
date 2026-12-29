@@ -1,4 +1,4 @@
-import { canKeepAssignment } from './assignments'
+import { assignmentIsInactive, canKeepAssignment } from './assignments'
 import type { Ctx } from '../context'
 import type { BoardJiraSettings, BoardSnapshot, BoardSummary, CardSummary, List, Role, Visibility } from '../../shared/types'
 import { themeFallbackCanvas } from '../../shared/branding'
@@ -118,7 +118,11 @@ export function getSnapshot(ctx: Ctx, member: MemberRow, boardId: string): Board
     cards: buildCardSummaries(ctx, cards),
     members: members.map((m) => ({ memberId: m.member_id, role: m.role })),
     labels: labels.map((l) => ({ id: l.id, boardId: l.board_id, name: l.name, color: l.color })),
-    checks: checks.map((row) => ({ ...row, checked: !!row.checked })),
+    checks: checks.map((row) => ({
+      ...row,
+      checked: !!row.checked,
+      ...(row.assigneeId && assignmentIsInactive(ctx, boardId, row.assigneeId) ? { assigneeInactive: true } : {}),
+    })),
     templates: templates.map((row) => ({ id: row.id, boardId, title: row.title })),
     jira: boardJiraSettings(ctx, boardId),
     dependencies: ctx.db
@@ -400,26 +404,7 @@ export function updateBoard(ctx: Ctx, actor: Actor, boardId: string, patch: Upda
        WHERE id = ?`,
       [next.title, next.description, next.visibility, next.color, next.miro_url, next.is_template, next.default_view ?? null, next.view_preset ?? null, at, boardId],
     )
-    if (changes.visibility && next.visibility === 'private') {
-      const assigned = ctx.db.all<{ card_id: string; member_id: string }>(
-        'SELECT cm.card_id, cm.member_id FROM card_members cm JOIN cards c ON c.id = cm.card_id WHERE c.board_id = ?',
-        [boardId],
-      )
-      for (const row of assigned) {
-        if (!canKeepAssignment(ctx, boardId, row.member_id)) {
-          ctx.db.run('DELETE FROM card_members WHERE card_id = ? AND member_id = ?', [row.card_id, row.member_id])
-        }
-      }
-      const items = ctx.db.all<{ id: string; assignee_id: string }>(
-        'SELECT ci.id, ci.assignee_id FROM check_items ci JOIN checklists cl ON cl.id = ci.checklist_id JOIN cards c ON c.id = cl.card_id WHERE c.board_id = ? AND ci.assignee_id IS NOT NULL',
-        [boardId],
-      )
-      for (const item of items) {
-        if (!canKeepAssignment(ctx, boardId, item.assignee_id)) {
-          ctx.db.run('UPDATE check_items SET assignee_id = NULL WHERE id = ?', [item.id])
-        }
-      }
-    }
+    // Assignments stay stored when visibility changes. People who lose access keep an inactive assignment.
     if (Object.keys(changes).length) {
       logActivity(ctx, { boardId, memberId: actor.member.id, type: 'board_updated', data: changes })
     }
@@ -590,12 +575,7 @@ export function removeBoardMember(ctx: Ctx, actor: Actor, boardId: string, membe
   )
   ctx.db.tx(() => {
     ctx.db.run('DELETE FROM board_members WHERE board_id = ? AND member_id = ?', [boardId, memberId])
-    if (access.board.visibility === 'private') {
-      ctx.db.run(
-        `DELETE FROM card_members WHERE member_id = ? AND card_id IN (SELECT id FROM cards WHERE board_id = ?)`,
-        [memberId, boardId],
-      )
-    }
+    // Keep card assignments stored but inactive while the person cannot view the board.
     logActivity(ctx, {
       boardId,
       memberId: actor.member.id,

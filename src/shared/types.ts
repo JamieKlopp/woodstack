@@ -209,6 +209,8 @@ export interface CardSummary {
   hasDescription: boolean
   miroUrl: string | null
   memberIds: string[]
+  /** Assignees in memberIds who cannot currently view the board. Stored, but inactive. */
+  inactiveMemberIds?: string[]
   labelIds: string[]
   cover: CoverImage | null
   coverSize: 'banner' | 'compact'
@@ -246,6 +248,7 @@ export interface DatedCheck {
   startAt: string | null
   dueAt: string | null
   assigneeId: string | null
+  assigneeInactive?: boolean
   checked: boolean
 }
 
@@ -301,6 +304,8 @@ export interface CheckItem {
   checkedAt: string | null
   checkedBy: string | null
   assigneeId: string | null
+  /** True when the stored assignee cannot currently view the board. */
+  assigneeInactive?: boolean
   startAt: string | null
   dueAt: string | null
 }

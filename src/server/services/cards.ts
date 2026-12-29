@@ -1,4 +1,4 @@
-import { requireAssignableMember } from './assignments'
+import { assignmentIsInactive, requireAssignableMember } from './assignments'
 import { evaluateBoardRules, evaluateDependencyUnblockedRules } from './rules'
 import { dispatchBoardWebhookEvent } from './webhooks'
 import type { Ctx } from '../context'
@@ -220,6 +220,7 @@ export function getCardDetail(ctx: Ctx, member: MemberRow, cardId: string): Card
             checkedAt: i.checked_at,
             checkedBy: i.checked_by,
             assigneeId: i.assignee_id,
+            ...(i.assignee_id && assignmentIsInactive(ctx, card.board_id, i.assignee_id) ? { assigneeInactive: true } : {}),
             startAt: i.start_at ?? null,
             dueAt: i.due_at,
           })),
@@ -536,7 +537,7 @@ export function moveCard(ctx: Ctx, actor: Actor, cardId: string, input: MoveCard
         cardId,
       ])
       remapLabelsForBoard(ctx, cardId, card.board_id, target.board_id)
-      dropMembersWithoutAccess(ctx, cardId, targetAccess.board)
+      // Keep assignments stored. They are inactive on the destination until the person can view it.
       logActivity(ctx, {
         boardId: card.board_id,
         cardId,
@@ -612,23 +613,6 @@ function remapLabelsForBoard(ctx: Ctx, cardId: string, fromBoard: string, toBoar
       l.color,
     ])
     if (match) ctx.db.run('INSERT OR IGNORE INTO card_labels (card_id, label_id) VALUES (?, ?)', [cardId, match.id])
-  }
-}
-
-function dropMembersWithoutAccess(ctx: Ctx, cardId: string, board: BoardRow) {
-  for (const r of ctx.db.all<{ member_id: string }>('SELECT member_id FROM card_members WHERE card_id = ?', [cardId])) {
-    const m = getMember(ctx, r.member_id)
-    if (!m || !accessFor(ctx, m, board).canView) {
-      ctx.db.run('DELETE FROM card_members WHERE card_id = ? AND member_id = ?', [cardId, r.member_id])
-    }
-  }
-  const items = ctx.db.all<{ id: string; assignee_id: string }>(
-    'SELECT ci.id, ci.assignee_id FROM check_items ci JOIN checklists cl ON cl.id = ci.checklist_id WHERE cl.card_id = ? AND ci.assignee_id IS NOT NULL',
-    [cardId],
-  )
-  for (const item of items) {
-    const m = getMember(ctx, item.assignee_id)
-    if (!m || !accessFor(ctx, m, board).canView) ctx.db.run('UPDATE check_items SET assignee_id = NULL WHERE id = ?', [item.id])
   }
 }
 
@@ -824,6 +808,8 @@ export async function deleteCard(ctx: Ctx, actor: Actor, cardId: string): Promis
 }
 
 function addMemberInTx(ctx: Ctx, actor: Actor, card: CardRow, access: BoardAccess, memberId: string): boolean {
+  // Re-sending someone already stored, including an inactive assignee, is a no-op.
+  if (ctx.db.get('SELECT 1 FROM card_members WHERE card_id = ? AND member_id = ?', [card.id, memberId])) return false
   const m = requireAssignableMember(ctx, card.board_id, memberId)
   const r = ctx.db.run('INSERT OR IGNORE INTO card_members (card_id, member_id, added_at) VALUES (?, ?, ?)', [
     card.id,

@@ -438,8 +438,11 @@ function Detail({
                         }}
                       >
                         <option value="">No owner</option>
+                        {item.assigneeId && item.assigneeInactive && !members.some((member) => member.id === item.assigneeId) && (
+                          <option value={item.assigneeId}>Assigned person (no access)</option>
+                        )}
                         {members.filter((member) => !member.deactivated).map((member) => (
-                          <option key={member.id} value={member.id}>{member.displayName}{member.memberType === 'agent' ? ' [AGENT]' : ''}</option>
+                          <option key={member.id} value={member.id}>{member.displayName}{member.memberType === 'agent' ? ' [AGENT]' : ''}{item.assigneeId === member.id && item.assigneeInactive ? ' (no access)' : ''}</option>
                         ))}
                       </select>
                       {canEdit && (
@@ -592,7 +595,7 @@ function Detail({
                 if (!person) return null
                 return (
                   <div key={id} className="split">
-                    <span className="row"><Avatar person={person} size={24} /> {person.displayName}{person.memberType === 'agent' && <AgentBadge />}</span>
+                    <span className={card.inactiveMemberIds?.includes(id) ? 'row inactive-assignee' : 'row'}><Avatar person={person} size={24} /> {person.displayName}{person.memberType === 'agent' && <AgentBadge />}{card.inactiveMemberIds?.includes(id) ? ' (no access)' : ''}</span>
                     {canEdit && (
                       <button type="button" className="text-btn" onClick={() => void api(`api/cards/${card.id}/members/${id}`, { method: 'DELETE' }).then(onRefresh).catch((err) => onError(messageOf(err)))}>
                         Remove

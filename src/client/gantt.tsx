@@ -641,6 +641,7 @@ export function GanttBoard(props: {
                       cardId={entry.cardId}
                       cardTitle={entry.title}
                       memberIds={entry.memberIds}
+                      inactiveMemberIds={entry.card?.inactiveMemberIds ?? (entry.check?.assigneeInactive && entry.check.assigneeId ? [entry.check.assigneeId] : undefined)}
                       members={assignableMembers}
                       people={props.people}
                       canEdit={props.canEdit}

@@ -9901,3 +9901,11 @@ tr.is-bulk-selected td {
     0 calc(100% - 24px)
   );
 }
+
+.inactive-assignee {
+  opacity: 0.55;
+}
+.inactive-assignee .avatar,
+span.inactive-assignee {
+  filter: grayscale(0.8);
+}

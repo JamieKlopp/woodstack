@@ -1,4 +1,4 @@
-import { canKeepAssignment } from './assignments'
+import { assignmentIsInactive } from './assignments'
 import type { Ctx } from '../context'
 import type { CheckItem, Checklist } from '../../shared/types'
 import { newId } from '../util/ids'
@@ -31,16 +31,22 @@ function cleanItem(raw: string): string {
   return t
 }
 
-function checklistDto(cl: ChecklistRow, items: CheckItemRow[]): Checklist {
+function checklistDto(ctx: Ctx, cl: ChecklistRow, items: CheckItemRow[]): Checklist {
   return {
     id: cl.id,
     cardId: cl.card_id,
     title: cl.title,
-    items: items.map(itemDto),
+    items: items.map((item) => itemDto(ctx, item)),
   }
 }
 
-function itemDto(i: CheckItemRow): CheckItem {
+function itemDto(ctx: Ctx, i: CheckItemRow): CheckItem {
+  const board = i.assignee_id
+    ? ctx.db.get<{ board_id: string }>(
+        'SELECT c.board_id FROM checklists cl JOIN cards c ON c.id = cl.card_id WHERE cl.id = ?',
+        [i.checklist_id],
+      )
+    : null
   return {
     id: i.id,
     checklistId: i.checklist_id,
@@ -49,6 +55,7 @@ function itemDto(i: CheckItemRow): CheckItem {
     checkedAt: i.checked_at,
     checkedBy: i.checked_by,
     assigneeId: i.assignee_id ?? null,
+    ...(i.assignee_id && board && assignmentIsInactive(ctx, board.board_id, i.assignee_id) ? { assigneeInactive: true } : {}),
     startAt: i.start_at ?? null,
     dueAt: i.due_at ?? null,
   }
@@ -128,7 +135,7 @@ export function createChecklist(ctx: Ctx, actor: Actor, cardId: string, input: {
     return cl
   })
   publish(ctx, actor, card.board_id, cardId)
-  return checklistDto(row, [])
+  return checklistDto(ctx, row, [])
 }
 
 export function updateChecklist(ctx: Ctx, actor: Actor, checklistId: string, input: { title?: string; index?: number }): Checklist {
@@ -169,7 +176,7 @@ export function updateChecklist(ctx: Ctx, actor: Actor, checklistId: string, inp
   })
   publish(ctx, actor, card.board_id, card.id)
   const items = ctx.db.all<CheckItemRow>('SELECT * FROM check_items WHERE checklist_id = ? ORDER BY position', [checklistId])
-  return checklistDto(getChecklist(ctx, checklistId), items)
+  return checklistDto(ctx, getChecklist(ctx, checklistId), items)
 }
 
 export interface CheckItemSnapshot {
@@ -232,7 +239,7 @@ function insertItemSnapshot(ctx: Ctx, checklistId: string, s: CheckItemSnapshot)
       memberExists(ctx, s.checkedBy) ? s.checkedBy : null,
       s.sourceId,
       s.createdAt,
-      s.assigneeId && checklistBoard && canKeepAssignment(ctx, checklistBoard.board_id, s.assigneeId) ? s.assigneeId : null,
+      s.assigneeId && checklistBoard && memberExists(ctx, s.assigneeId) ? s.assigneeId : null,
       s.startAt,
       s.dueAt,
     ],
@@ -366,7 +373,7 @@ export function restoreChecklist(ctx: Ctx, actor: Actor, cardId: string, raw: un
   })
   publish(ctx, actor, card.board_id, cardId)
   const rows = ctx.db.all<CheckItemRow>('SELECT * FROM check_items WHERE checklist_id = ? ORDER BY position', [id])
-  return checklistDto(getChecklist(ctx, id), rows)
+  return checklistDto(ctx, getChecklist(ctx, id), rows)
 }
 
 /** Undo a checklist item deletion: re-inserts the item with its original id, text, state, owner, dates and position. */
@@ -398,7 +405,7 @@ export function restoreCheckItem(ctx: Ctx, actor: Actor, checklistId: string, ra
     })
   })
   publish(ctx, actor, card.board_id, card.id)
-  return itemDto(getItem(ctx, snap.id))
+  return itemDto(ctx, getItem(ctx, snap.id))
 }
 
 export function createCheckItem(
@@ -453,7 +460,7 @@ export function createCheckItem(
     return item
   })
   publish(ctx, actor, card.board_id, card.id)
-  return itemDto(row)
+  return itemDto(ctx, row)
 }
 
 export function updateCheckItem(
@@ -510,7 +517,10 @@ export function updateCheckItem(
     let assigneeId = item.assignee_id
     if (input.assigneeId !== undefined) {
       if (input.assigneeId === null || input.assigneeId === '') assigneeId = null
-      else {
+      else if (input.assigneeId === item.assignee_id) {
+        // Keeping the stored assignee, even while that assignment is inactive, must not fail the edit.
+        assigneeId = item.assignee_id
+      } else {
         const person = requireMember(ctx, input.assigneeId)
         if (person.deactivated_at) throw badRequest('That person is deactivated')
         if (!accessFor(ctx, person, access.board).canView) throw badRequest('That person cannot see this board')
@@ -579,7 +589,7 @@ export function updateCheckItem(
     ctx.db.run('UPDATE cards SET updated_at = ? WHERE id = ?', [at, card.id])
   })
   publish(ctx, actor, card.board_id, card.id)
-  return itemDto(getItem(ctx, itemId))
+  return itemDto(ctx, getItem(ctx, itemId))
 }
 
 export function deleteCheckItem(ctx: Ctx, actor: Actor, itemId: string): CheckItemSnapshot {

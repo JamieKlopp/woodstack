@@ -32,3 +32,8 @@ export function requireAssignableMember(ctx: Ctx, boardId: string, memberId: str
   }
   return member
 }
+
+/** Stored assignment whose person cannot currently view the board. */
+export function assignmentIsInactive(ctx: Ctx, boardId: string, memberId: string): boolean {
+  return !canKeepAssignment(ctx, boardId, memberId)
+}

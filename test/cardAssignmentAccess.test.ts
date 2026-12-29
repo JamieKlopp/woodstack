@@ -15,6 +15,7 @@ import {
 } from '../src/server/services/cards'
 import { createCheckItem, createChecklist, deleteCheckItem, restoreCheckItem, updateCheckItem } from '../src/server/services/checklists'
 import { applyDeferredWrite, undoDeferredWrite } from '../src/server/services/deferredWrites'
+import { runDueJob } from '../src/server/services/notifications'
 import { createMember, getMember, memberDto } from '../src/server/services/members'
 import { accessFor, getBoardRow } from '../src/server/services/permissions'
 import type { Actor, MemberRow } from '../src/server/services/rows'
@@ -258,7 +259,7 @@ describe('assigning cards preserves board access', () => {
     const back = copyCard(t.ctx, admin, copied.id, { listId: board.list })
     expect(assigned(back.id)).toEqual(ids(viewer, teammate))
     moveCard(t.ctx, admin, source.id, { listId: priv.list, index: 0 })
-    expect(assigned(source.id)).toEqual(ids(viewer, teammate))
+    expect(assigned(source.id)).toEqual(ids(viewer, teammate, outsider))
     expect(memberships(priv.id)).toEqual(privateBefore)
     expect(memberships(board.id)).toEqual(publicBefore)
     expect(access(viewer, priv.id).boardRole).toBe('viewer')
@@ -271,7 +272,7 @@ describe('assigning cards preserves board access', () => {
     const copies = bulkCopyCards(t.ctx, admin, board.id, { cardIds: [a.id, b.id], targetListId: priv.list })
     expect(copies.cards.map((c) => assigned(c.id))).toEqual([[viewer.id], [teammate.id]])
     bulkMoveCards(t.ctx, admin, board.id, { cardIds: [a.id, b.id], targetListId: priv.list })
-    expect(assigned(a.id)).toEqual([viewer.id])
+    expect(assigned(a.id)).toEqual(ids(viewer, outsider))
     expect(assigned(b.id)).toEqual([teammate.id])
     expect(memberships(priv.id)).toEqual(before)
   })
@@ -399,12 +400,12 @@ describe('assigning cards preserves board access', () => {
     expect(t.ctx.db.all('SELECT * FROM card_members')).toEqual([])
   })
 
-  it('changing a board to private drops assignments only for people who lose access', () => {
+  it('changing a board to private keeps assignments, including people who lose access', () => {
     createCard(t.ctx, admin, board.list, { title: 'Visibility', memberIds: [viewer.id, explicitViewer.id] })
     const card = t.ctx.db.get<{ id: string }>("SELECT id FROM cards WHERE title = 'Visibility'")!
     const before = memberships(board.id)
     updateBoard(t.ctx, admin, board.id, { visibility: 'private' })
-    expect(assigned(card.id)).toEqual([explicitViewer.id])
+    expect(assigned(card.id)).toEqual(ids(viewer, explicitViewer))
     expect(memberships(board.id)).toEqual(before)
     expect(access(viewer, board.id).canView).toBe(false)
   })
@@ -505,11 +506,12 @@ describe('proposals and undo preserve board access', () => {
     before = memberships(priv.id)
     undoProposal(t.ctx, admin, deleteId)
     expect(t.ctx.db.get('SELECT id FROM cards WHERE id = ?', [card.id])).toBeTruthy()
-    expect(assigned(card.id)).toEqual([])
+    expect(assigned(card.id)).toEqual([viewer.id])
+    expect(access(viewer, priv.id).canView).toBe(false)
     expect(memberships(priv.id)).toEqual(before)
   })
 
-  it('restoring checklist items and undoing board removal keep only valid assignments', async () => {
+  it('restoring checklist items and undoing board removal keep stored assignments', async () => {
     const card = createCard(t.ctx, admin, board.list, { title: 'Checklist', memberIds: [viewer.id] })
     const checklist = createChecklist(t.ctx, admin, card.id, { title: 'Checks' })
     const first = createCheckItem(t.ctx, admin, checklist.id, { text: 'First' })
@@ -520,7 +522,7 @@ describe('proposals and undo preserve board access', () => {
     const snap2 = deleteCheckItem(t.ctx, admin, second.id)
     updateBoard(t.ctx, admin, board.id, { visibility: 'private' })
     const before = memberships(board.id)
-    expect(restoreCheckItem(t.ctx, admin, checklist.id, snap1).assigneeId).toBeNull()
+    expect(restoreCheckItem(t.ctx, admin, checklist.id, snap1).assigneeId).toBe(viewer.id)
     expect(restoreCheckItem(t.ctx, admin, checklist.id, snap2).assigneeId).toBe(explicitViewer.id)
     expect(memberships(board.id)).toEqual(before)
 
@@ -591,5 +593,91 @@ describe('reviewing memberships created by earlier versions', () => {
       'src/server/services/boards.ts': 5,
       'src/server/services/deferredWrites.ts': 4,
     })
+  })
+})
+
+describe('inactive assignments survive visibility changes', () => {
+  function checklistAssignee(cardId: string): string | null {
+    return t.ctx.db.get<{ assignee_id: string | null }>(
+      'SELECT ci.assignee_id FROM check_items ci JOIN checklists cl ON cl.id = ci.checklist_id WHERE cl.card_id = ?',
+      [cardId],
+    )?.assignee_id ?? null
+  }
+
+  it('keeps card and checklist assignments inactive until visibility returns', async () => {
+    const card = createCard(t.ctx, admin, board.list, { title: 'Kept assignment', memberIds: [viewer.id, explicitViewer.id] })
+    const checklist = createChecklist(t.ctx, admin, card.id, { title: 'Checks' })
+    const item = createCheckItem(t.ctx, admin, checklist.id, { text: 'Own it' })
+    updateCheckItem(t.ctx, admin, item.id, { assigneeId: viewer.id })
+    const before = memberships(board.id)
+
+    updateBoard(t.ctx, admin, board.id, { visibility: 'private' })
+    expect(assigned(card.id)).toEqual(ids(viewer, explicitViewer))
+    expect(checklistAssignee(card.id)).toBe(viewer.id)
+    expect(access(viewer, board.id).canView).toBe(false)
+    expect(memberships(board.id)).toEqual(before)
+
+    const summary = getSnapshot(t.ctx, admin.member, board.id).cards.find((c) => c.id === card.id)!
+    expect([...summary.memberIds].sort()).toEqual(ids(viewer, explicitViewer))
+    expect(summary.inactiveMemberIds).toEqual([viewer.id])
+
+    const mine = await api(t.app, viewerCookie, '/api/my-work')
+    expect(mine.status, mine.text).toBe(200)
+    expect(JSON.stringify(mine.data)).not.toContain(card.id)
+    const search = await api(t.app, viewerCookie, '/api/search?q=' + encodeURIComponent('Kept assignment'))
+    expect(search.status, search.text).toBe(200)
+    expect(JSON.stringify(search.data)).not.toContain(card.id)
+
+    addCardMember(t.ctx, admin, card.id, viewer.id)
+    expect(assigned(card.id)).toEqual(ids(viewer, explicitViewer))
+    expect(() => addCardMember(t.ctx, admin, card.id, outsider.id)).toThrow(/Oscar Outsider/)
+    updateCheckItem(t.ctx, admin, item.id, { assigneeId: viewer.id, text: 'Own it still' })
+    expect(checklistAssignee(card.id)).toBe(viewer.id)
+    expect(() => updateCheckItem(t.ctx, admin, item.id, { assigneeId: outsider.id })).toThrow()
+
+    updateBoard(t.ctx, admin, board.id, { visibility: 'workspace' })
+    const back = getSnapshot(t.ctx, admin.member, board.id).cards.find((c) => c.id === card.id)!
+    expect([...back.memberIds].sort()).toEqual(ids(viewer, explicitViewer))
+    expect(back.inactiveMemberIds ?? []).toEqual([])
+    expect(access(viewer, board.id).canView).toBe(true)
+    const mineAgain = await api(t.app, viewerCookie, '/api/my-work')
+    expect(JSON.stringify(mineAgain.data)).toContain(card.id)
+  })
+
+  it('keeps assignments when a private board member is removed and reactivates when they are added back', () => {
+    const card = createCard(t.ctx, admin, priv.list, { title: 'Private kept', memberIds: [viewer.id, teammate.id] })
+    const checklist = createChecklist(t.ctx, admin, card.id, { title: 'Checks' })
+    const item = createCheckItem(t.ctx, admin, checklist.id, { text: 'Private item' })
+    updateCheckItem(t.ctx, admin, item.id, { assigneeId: viewer.id })
+
+    removeBoardMember(t.ctx, admin, priv.id, viewer.id)
+    expect(assigned(card.id)).toEqual(ids(viewer, teammate))
+    expect(checklistAssignee(card.id)).toBe(viewer.id)
+    expect(access(viewer, priv.id).canView).toBe(false)
+    expect(getSnapshot(t.ctx, admin.member, priv.id).cards.find((c) => c.id === card.id)!.inactiveMemberIds).toEqual([viewer.id])
+
+    removeCardMember(t.ctx, admin, card.id, viewer.id)
+    expect(assigned(card.id)).toEqual([teammate.id])
+    expect(() => addCardMember(t.ctx, admin, card.id, viewer.id)).toThrow(/Vera Viewer/)
+
+    addBoardMember(t.ctx, admin, priv.id, viewer.id, 'viewer' as Role)
+    const kept = createCard(t.ctx, admin, priv.list, { title: 'Will remove again', memberIds: [viewer.id] })
+    removeBoardMember(t.ctx, admin, priv.id, viewer.id)
+    expect(assigned(kept.id)).toEqual([viewer.id])
+    expect(getSnapshot(t.ctx, admin.member, priv.id).cards.find((c) => c.id === kept.id)!.inactiveMemberIds).toEqual([viewer.id])
+    addBoardMember(t.ctx, admin, priv.id, viewer.id, 'viewer' as Role)
+    expect(access(viewer, priv.id).canView).toBe(true)
+    expect(getSnapshot(t.ctx, admin.member, priv.id).cards.find((c) => c.id === kept.id)!.inactiveMemberIds ?? []).toEqual([])
+    expect(assigned(kept.id)).toEqual([viewer.id])
+  })
+
+  it('does not notify a person whose assignment is inactive', () => {
+    const card = createCard(t.ctx, admin, board.list, { title: 'Quiet', memberIds: [viewer.id] })
+    updateBoard(t.ctx, admin, board.id, { visibility: 'private' })
+    t.ctx.db.run('UPDATE cards SET due_at = ? WHERE id = ?', [new Date(Date.now() - 3600_000).toISOString(), card.id])
+    const before = t.ctx.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM notifications WHERE member_id = ?', [viewer.id])!.n
+    runDueJob(t.ctx)
+    const after = t.ctx.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM notifications WHERE member_id = ?', [viewer.id])!.n
+    expect(after).toBe(before)
   })
 })

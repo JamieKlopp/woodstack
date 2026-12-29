@@ -1,4 +1,3 @@
-import { canKeepAssignment } from './assignments'
 import type { Ctx } from '../context'
 import {
   assertNoWebhookSecretUpdate,
@@ -1993,8 +1992,8 @@ export function undoProposal(
         )
         const memberIds = Array.isArray(undo.memberIds) ? (undo.memberIds as string[]) : []
         for (const mid of memberIds) {
-          if (canKeepAssignment(ctx, savedCard.board_id, mid)) {
-            ctx.db.run('INSERT OR IGNORE INTO card_members (card_id, member_id) VALUES (?, ?)', [savedCard.id, mid])
+          if (ctx.db.get('SELECT id FROM members WHERE id = ?', [mid])) {
+            ctx.db.run('INSERT OR IGNORE INTO card_members (card_id, member_id, added_at) VALUES (?, ?, ?)', [savedCard.id, mid, ctx.now().toISOString()])
           }
         }
         const labelIds = Array.isArray(undo.labelIds) ? (undo.labelIds as string[]) : []

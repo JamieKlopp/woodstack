@@ -6,6 +6,7 @@ import { stageForListTitle } from '../../shared/stages'
 import { boardTheme } from '../../shared/palette'
 import { backgroundThemeTokensFor, thumbnailThemeTokensFor } from './thumbnailTheme'
 import { accessFor } from './permissions'
+import { assignmentIsInactive } from './assignments'
 import type { AttachmentRow, BoardRow, CardRow, ListRow, MemberRow } from './rows'
 
 const INLINE_IMAGE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'image/bmp', 'image/svg+xml'])
@@ -127,6 +128,7 @@ export function buildCardSummaries(ctx: Ctx, cards: CardRow[]): CardSummary[] {
     customValuesByCard.set(r.card_id, rec)
   }
 
+  const inactiveCache = new Map<string, boolean>()
   return cards.map((c) => {
     const cover = c.cover_attachment_id ? covers.get(c.cover_attachment_id) : undefined
     const coverOk = cover && cover.kind === 'file' && cover.storage_key && isImageMime(cover.mime_type)
@@ -143,6 +145,7 @@ export function buildCardSummaries(ctx: Ctx, cards: CardRow[]): CardSummary[] {
       hasDescription: c.description.trim().length > 0,
       miroUrl: c.miro_url,
       memberIds: memberMap.get(c.id) ?? [],
+      ...inactiveMembers(ctx, c.board_id, memberMap.get(c.id) ?? [], inactiveCache),
       labelIds: labelMap.get(c.id) ?? [],
       cover: coverOk
         ? { attachmentId: cover.id, url: `files/${cover.id}/thumb`, width: cover.width, height: cover.height }
@@ -271,4 +274,23 @@ export function thumbnailUrlFor(b: Pick<BoardRow, 'id' | 'thumbnail_key'>): stri
   if (isLinkedThumbnailKey(b.thumbnail_key)) return linkedThumbnailUrl(b.thumbnail_key)
   const version = b.thumbnail_key.replace(/[^a-z0-9]/gi, '').slice(-12)
   return 'files/board-thumbnails/' + encodeURIComponent(b.id) + '?v=' + version
+}
+
+function inactiveMembers(
+  ctx: Ctx,
+  boardId: string,
+  memberIds: string[],
+  cache: Map<string, boolean>,
+): { inactiveMemberIds?: string[] } {
+  const inactive: string[] = []
+  for (const memberId of memberIds) {
+    const key = boardId + ':' + memberId
+    let flag = cache.get(key)
+    if (flag === undefined) {
+      flag = assignmentIsInactive(ctx, boardId, memberId)
+      cache.set(key, flag)
+    }
+    if (flag) inactive.push(memberId)
+  }
+  return inactive.length ? { inactiveMemberIds: inactive } : {}
 }

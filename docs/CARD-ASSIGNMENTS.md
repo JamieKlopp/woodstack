@@ -17,11 +17,25 @@ A board admin changes access separately through the board's member settings.
 
 Direct assignments and direct creation reject the request with an error naming the person. Creating a card with an invalid assignee rolls back the whole card. Approving or undoing a pending proposal checks access again at the time it runs.
 
-Imports skip assignments for people without access and report a warning while importing the rest of the cards. Templates, automation, copying, moving, and restoring a deleted card skip assignees who do not have access to the destination board. Existing assignments retain deactivated people's history when copied or restored, as long as those people can still view the board; new assignments require an active person.
+Imports skip assignments for people without access and report a warning while importing the rest of the cards. Templates, automation, and copying skip assignees who do not have access to the destination board, because those operations create new assignments. Moving a card to another board keeps its stored assignments. Restoring a deleted card or checklist item also keeps the stored assignments, including people who cannot currently view the board. Those restored assignments stay inactive until the person can view the board again. Existing assignments retain deactivated people's history when copied, as long as those people can still view the board; new assignments require an active person.
 
 Imports add only the importing user as an explicit board member. On a workspace-visible imported board, other workspace members can still be assigned through their existing access. On a private imported board, a board admin must add collaborators separately before assigning them.
 
-Templates and board copies preserve assignees with implicit workspace access. Copying a board transfers existing explicit board memberships, with the same roles, only when **keep members** is selected. Making a board private removes card and checklist assignments for people who lose access.
+Templates and board copies preserve assignees with implicit workspace access. Copying a board transfers existing explicit board memberships, with the same roles, only when **keep members** is selected.
+
+## Inactive assignments
+
+Changing a board's visibility never deletes card or checklist assignments. Removing someone from a private board also leaves their assignments stored. An assignment is inactive while that person cannot currently view the board. Inactivity is computed from current access, so it is not a stored flag and needs no migration.
+
+While an assignment is inactive:
+
+- It grants no board access.
+- It sends that person no notifications, including assignment notices, mentions, comment notices, due reminders, digests, emails, and webhooks aimed at them. Notification delivery already skips people who cannot view the board.
+- It does not appear in that person's My Work, search, Control Tower, or other personal views, because those views only include boards the person can see.
+
+The assignment becomes active again automatically when access returns, either because visibility changes back to workspace or because the person is added to the board.
+
+People who can see the board still see inactive assignees. Their name is shown with "(no access)", and the avatar is dimmed. Inactive assignees stay in the card's assignee list, so a client that resends the full list does not drop them. Re-sending an assignee who is already stored is a no-op, even if that assignment is inactive. Assigning someone who is not already stored and cannot view the board is still rejected. An editor can remove an inactive assignee. Saving a checklist item with its current inactive owner leaves that owner in place; choosing a different person without access is rejected, and choosing no owner clears it.
 
 Assignees are stored separately from board membership, so they continue to appear on cards without an explicit board membership.
 

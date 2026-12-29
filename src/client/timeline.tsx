@@ -1878,6 +1878,7 @@ export function ScheduleTimeline({
                           cardId={card.id}
                           cardTitle={card.title}
                           memberIds={card.memberIds}
+                          inactiveMemberIds={card.inactiveMemberIds}
                           members={assignableMembers}
                           people={people}
                           canEdit={canEdit}

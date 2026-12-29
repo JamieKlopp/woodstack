@@ -1088,7 +1088,9 @@ function CardFace({
           {card.miroUrl && <span className="chip">Miro</span>}
           <span className="avatar-stack">
             {people.map((person) => (
-              <Avatar key={person.id} person={person} size={22} />
+              <span key={person.id} className={card.inactiveMemberIds?.includes(person.id) ? 'inactive-assignee' : undefined} title={card.inactiveMemberIds?.includes(person.id) ? person.displayName + ' (no access)' : person.displayName}>
+                <Avatar person={person} size={22} />
+              </span>
             ))}
           </span>
         </div>

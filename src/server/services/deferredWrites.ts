@@ -1,4 +1,3 @@
-import { canKeepAssignment } from './assignments'
 import type { Ctx } from '../context'
 import { badRequest } from '../util/errors'
 import {
@@ -488,7 +487,7 @@ export function undoDeferredWrite(ctx: Ctx, actor: Actor, operation: string, pay
         const ids = Array.isArray(undo.removedCardMemberIds) ? (undo.removedCardMemberIds as string[]) : []
         for (const cardId of ids) {
           const restoredCard = ctx.db.get<{ board_id: string }>('SELECT board_id FROM cards WHERE id = ?', [cardId])
-          if (restoredCard && canKeepAssignment(ctx, restoredCard.board_id, str(payload.memberId))) {
+          if (restoredCard && restoredCard.board_id === str(payload.boardId)) {
             ctx.db.run('INSERT OR IGNORE INTO card_members (card_id, member_id, added_at) VALUES (?, ?, ?)', [cardId, str(payload.memberId), new Date().toISOString()])
           }
         }
