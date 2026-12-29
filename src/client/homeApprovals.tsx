@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import type { AgentProposal } from '../shared/types'
+import type { AgentProposal, Member } from '../shared/types'
 import { api } from './api'
 import { DiffPreview } from './approvalsDrawer'
 import { ago } from './format'
 import { useStore } from './store'
 import { Dialog } from './ui'
-import { canDecideProposal, isDestructiveProposal, plainProposalSummary, proposalMetadata, proposalSentence } from './homeProposalText'
+import { formatReviewDetail, homeProposalReview, sanitizeReviewText } from './homeProposalReview'
+import { formatFieldLabel } from './controlTowerFormat'
+import { canApproveProposalInline, canDecideProposal, plainProposalSummary, proposalMetadata, proposalSentence } from './homeProposalText'
 
 function available(el: HTMLElement | null | undefined): el is HTMLElement {
   return !!el && el.isConnected && !el.matches(':disabled') && el.getClientRects().length > 0
@@ -117,6 +119,48 @@ function HomeProposalDialog({
 
 function endpoint(p: AgentProposal, action: 'approve' | 'reject' | 'undo') {
   return 'api/proposals/' + encodeURIComponent(p.id) + '/' + action
+}
+
+function reviewSummary(summary: string): string {
+  return sanitizeReviewText(summary)
+    .split(/(https?:\/\/[^\s"<>“”]+)/g)
+    .map((part) => /^https?:\/\//.test(part) ? part : part.replace(/\S+|\s+/g, (chunk) => {
+      const leading = chunk.match(/^\s*/)?.[0] ?? ''
+      const trailing = chunk.match(/\s*$/)?.[0] ?? ''
+      const word = chunk.trim()
+      if (!word) return chunk
+      return leading + plainProposalSummary(word) + trailing
+    }))
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function readableDiff(data: Record<string, unknown> | null): Record<string, unknown> | null {
+  if (!data) return null
+  return Object.fromEntries(Object.entries(data).map(([key, value]) => [
+    key, value !== null && typeof value === 'object' ? formatReviewDetail(value) : value,
+  ]))
+}
+
+function HomeReviewDetails({ proposal, members }: { proposal: AgentProposal; members: Member[] }) {
+  const review = homeProposalReview(proposal, members)
+  const additional = Object.entries(review.additional)
+  return (
+    <div className="home-review-content">
+      <DiffPreview before={readableDiff(review.before)} after={readableDiff(review.after)} />
+      {additional.length > 0 && (
+        <dl className="home-review-details" aria-label="Additional proposed details">
+          {additional.map(([key, value]) => (
+            <div className="home-review-detail" key={key}>
+              <dt>{formatFieldLabel(key)}</dt>
+              <dd>{formatReviewDetail(value)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  )
 }
 
 export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
@@ -309,7 +353,7 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
 
   const actions = (p: AgentProposal, fullDetail: boolean) => {
     const disabled = !!busy[p.id]
-    if (isDestructiveProposal(p) && !fullDetail) {
+    if (!canApproveProposalInline(p) && !fullDetail) {
       return (
         <button type="button" className="home-btn home-secondary" disabled={disabled} onClick={(event) => openDetail(p, event.currentTarget)}>
           Review
@@ -391,9 +435,9 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
       {detail && (
         <HomeProposalDialog proposalId={detail.id} opener={detailOpener} resolved={detailResolved} onClose={closeDetail}>
             <p><strong>{proposalSentence(detail)}</strong></p>
-            <p className="home-approval-meta">{plainProposalSummary(detail.summary)}</p>
+            <p className="home-approval-meta">{reviewSummary(detail.summary || '')}</p>
             <p className="home-approval-meta">{proposalMetadata(detail, ago(detail.createdAt))}</p>
-            <DiffPreview before={detail.before} after={detail.after} />
+            <HomeReviewDetails proposal={detail} members={session?.members ?? []} />
             {errors[detail.id] && <p className="home-approval-error" role="alert">{errors[detail.id]}</p>}
             <div className="home-detail-actions">
               {actions(detail, true)}

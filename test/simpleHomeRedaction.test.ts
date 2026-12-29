@@ -89,6 +89,18 @@ describe('Simple Home with redacted webhook proposals', () => {
       expect(await page.content()).not.toContain(secret)
       await strip.getByRole('button', { name: 'Needs your approval, 2 items', exact: true }).click()
       expect(await strip.locator('.home-approval').count()).toBe(2)
+      for (const id of [approved.id, rejected.id]) {
+        const actions = page.locator('[data-proposal-id="' + id + '"] .home-approval-actions')
+        expect(await actions.getByRole('button').allTextContents()).toEqual(['Review'])
+        expect(await page.locator('[data-proposal-id="' + id + '"] .home-approval-sentence').innerText()).toContain('wants to create a webhook')
+      }
+      await page.locator('[data-proposal-id="' + approved.id + '"]').getByRole('button', { name: 'Review' }).click()
+      const initialReview = page.getByRole('dialog', { name: 'Review proposed change' })
+      await initialReview.waitFor()
+      expect(await initialReview.innerText()).toContain('https://hooks.example.com/receive')
+      expect(await page.content()).not.toContain(secret)
+      await initialReview.locator('.home-detail-close').click()
+      await initialReview.waitFor({ state: 'hidden' })
       expect(await page.content()).not.toContain(secret)
 
       const dialog = page.getByRole('dialog', { name: 'Review proposed change' })

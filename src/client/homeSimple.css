@@ -450,7 +450,9 @@
   border-color: #A1A1AA;
 }
 .app .home-proposal-detail {
-  overflow-wrap: anywhere;
+  min-width: 0;
+  word-break: normal;
+  overflow-wrap: break-word;
   font-family: Geist, var(--sans, sans-serif);
 }
 .app .home-detail-actions { margin-top: 16px; }
@@ -508,4 +510,62 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .app .simple-home .home-approvals-action svg { transition: none; }
+}
+
+.app .home-proposal-detail .home-review-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 12px;
+}
+.app .home-proposal-detail :is(.proposal-diff-key, .proposal-diff-before, .proposal-diff-after, .home-review-detail dt, .home-review-detail dd) {
+  min-width: 0;
+  word-break: normal;
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+.app .home-proposal-detail .proposal-diff-head,
+.app .home-proposal-detail .proposal-diff-row {
+  grid-template-columns: minmax(90px, 140px) minmax(0, 1fr) minmax(0, 1fr);
+}
+.app .home-proposal-detail .home-review-details {
+  margin: 0;
+  border: 1px solid var(--wp-border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  font-size: 12px;
+  background: var(--wp-surface);
+}
+.app .home-proposal-detail .home-review-detail {
+  display: grid;
+  grid-template-columns: minmax(90px, 140px) minmax(0, 1fr);
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--wp-border);
+  color: #111318;
+}
+.app .home-proposal-detail .home-review-detail:last-child { border-bottom: 0; }
+.app .home-proposal-detail .home-review-detail dt { color: #52525B; }
+.app .home-proposal-detail .home-review-detail dd { margin: 0; white-space: pre-wrap; }
+
+@media (max-width: 599px) {
+  .app .home-proposal-detail .proposal-diff-head { display: none; }
+  .app .home-proposal-detail .proposal-diff-row {
+    display: block;
+    padding: 8px 10px;
+  }
+  .app .home-proposal-detail .proposal-diff-key {
+    display: block;
+    margin-bottom: 3px;
+  }
+  .app .home-proposal-detail :is(.proposal-diff-before, .proposal-diff-after) {
+    display: block;
+  }
+  .app .home-proposal-detail .proposal-diff-before::before { content: "Before: "; }
+  .app .home-proposal-detail .proposal-diff-after::before { content: "After: "; }
+  .app .home-proposal-detail .home-review-detail {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
 }

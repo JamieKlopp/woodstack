@@ -7,6 +7,42 @@ export function isDestructiveProposal(p: AgentProposal): boolean {
   return DELETE_OPERATIONS.has(p.operation) || (p.actionType === 'delete_card' && p.operation !== 'archive_card')
 }
 
+/** Only these known content operations may be approved directly from a home row. */
+const ONE_CLICK_OPERATIONS = new Set([
+  'update_card', 'move_card', 'archive_card', 'create_card', 'copy_card',
+  'bulk_update', 'bulk_move_cards', 'bulk_copy_cards', 'apply_schedule',
+  'create_dependency', 'delete_dependency', 'replace_predecessors',
+])
+
+const ONE_CLICK_CHANGES = new Set([
+  'add_card_member', 'remove_card_member', 'set_card_label',
+  'create_checklist', 'update_checklist', 'restore_checklist',
+  'create_check_item', 'update_check_item', 'restore_check_item', 'add_checklist_item_new',
+  'create_list', 'update_list', 'move_list',
+  'create_label', 'update_label',
+  'create_custom_field', 'update_custom_field', 'set_custom_value',
+  'create_saved_view', 'create_baseline', 'restore_cards',
+  'add_file', 'restore_attachment', 'add_card_link', 'remove_card_link',
+  'save_card_template', 'create_card_from_template', 'create_timeline_task', 'edit_comment',
+])
+
+function hasIntegrationLink(value: unknown, depth = 0): boolean {
+  if (!value || typeof value !== 'object') return false
+  if (depth > 20) return true
+  if (Array.isArray(value)) return value.some((item) => hasIntegrationLink(item, depth + 1))
+  return Object.entries(value).some(([key, item]) => key === 'miroUrl' || hasIntegrationLink(item, depth + 1))
+}
+
+export function canApproveProposalInline(p: AgentProposal): boolean {
+  if (isDestructiveProposal(p)) return false
+  if (!['schedule_shift', 'move_done_blocked', 'delete_card', 'bulk_update', 'agent_write'].includes(p.actionType)) return false
+  if (hasIntegrationLink(p.payload) || hasIntegrationLink(p.after)) return false
+  if (p.operation === 'agent_change') {
+    return typeof p.payload?.kind === 'string' && ONE_CLICK_CHANGES.has(p.payload.kind)
+  }
+  return ONE_CLICK_OPERATIONS.has(p.operation)
+}
+
 export function canDecideProposal(p: AgentProposal, me: Member | null | undefined, boards: BoardSummary[]): boolean {
   if (!me || me.memberType === 'agent' || me.deactivated || me.status === 'suspended') return false
   if (me.role === 'viewer' || me.role === 'observer') return false
@@ -93,48 +129,187 @@ function countCards(p: AgentProposal): number | null {
 
 const quote = (value: string) => '“' + plainProposalSummary(value) + '”'
 
+type Obj = Record<string, unknown>
+const obj = (v: unknown): Obj => v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {}
+const named = (noun: string, ...names: unknown[]) => {
+  const name = str(...names)
+  const clean = name ? plainProposalSummary(name) : ''
+  return noun + (clean ? ' “' + clean + '”' : '')
+}
+const plural = (n: number | null, noun: string) => n === null ? noun + 's' : String(n) + ' ' + noun + (n === 1 ? '' : 's')
+
+function genericAction(p: AgentProposal): string | null {
+  const b = obj(p.before), a = obj(p.after), payload = obj(p.payload)
+  const input = obj(payload.input ?? payload.patch)
+  const card = str(p.cardTitle, b.cardTitle, a.cardTitle)
+  const onCard = card ? ' on “' + plainProposalSummary(card) + '”' : ' on a card'
+  const toCard = card ? ' to “' + plainProposalSummary(card) + '”' : ' to a card'
+  const fromCard = card ? ' from “' + plainProposalSummary(card) + '”' : ' from a card'
+  const n = (noun: string) => named(noun, b.name, b.title, b.checklist, b.text, a.name, a.title, a.checklist, a.text, input.name, input.title, input.text)
+  const created = (noun: string) => named(noun, a.name, a.title, a.checklist, a.text, input.name, input.title, input.text, payload.name, payload.text)
+  const kind = typeof payload.kind === 'string' ? payload.kind : ''
+  const actions: Record<string, () => string> = {
+    add_card_member: () => 'assign a member' + toCard,
+    remove_card_member: () => 'remove an assignee' + fromCard,
+    set_card_label: () => (payload.on === false ? 'remove a label' + fromCard : 'add a label' + toCard),
+    create_checklist: () => 'add ' + created('a checklist') + toCard,
+    update_checklist: () => 'update ' + n('the checklist') + (card ? onCard : ''),
+    delete_checklist: () => 'delete ' + n('the checklist') + (card ? onCard : ''),
+    restore_checklist: () => 'restore a checklist' + onCard,
+    restore_check_item: () => 'restore a checklist item' + onCard,
+    add_checklist_item_new: () => 'add ' + created('a checklist item') + toCard,
+    create_check_item: () => 'add ' + created('a checklist item') + toCard,
+    update_check_item: () => 'update ' + n('the checklist item') + (card ? onCard : ''),
+    delete_check_item: () => 'delete ' + n('the checklist item') + (card ? onCard : ''),
+    create_list: () => 'create ' + created('a list'),
+    update_list: () => 'update ' + n('the list'),
+    move_list: () => 'move ' + n('the list'),
+    create_label: () => 'create ' + created('a label'),
+    update_label: () => 'update ' + n('the label'),
+    delete_label: () => 'delete ' + n('a label'),
+    create_custom_field: () => 'create ' + created('a custom field'),
+    update_custom_field: () => 'update ' + n('the custom field'),
+    delete_custom_field: () => 'delete ' + n('the custom field'),
+    set_custom_value: () => 'update a custom field' + onCard,
+    create_saved_view: () => 'create ' + created('a saved view'),
+    delete_saved_view: () => 'delete a saved view',
+    create_baseline: () => 'create ' + created('a baseline'),
+    delete_baseline: () => 'delete a baseline',
+    create_board: () => 'create ' + created('a board'),
+    create_timeline_task: () => 'create ' + created('a timeline task'),
+    remove_board_member: () => 'remove a member from ' + named('the board', p.boardTitle),
+    save_card_template: () => 'save ' + (card ? '“' + plainProposalSummary(card) + '”' : 'a card') + ' as a template',
+    update_board: () => 'update settings for ' + named('the board', b.title, p.boardTitle),
+    copy_board: () => 'copy ' + named('the board', b.title, p.boardTitle),
+    add_board_member: () => 'add a member to ' + named('the board', p.boardTitle),
+    update_board_member: () => 'change a member’s access to ' + named('the board', p.boardTitle),
+    restore_cards: () => 'restore ' + plural(Array.isArray(payload.cardIds) ? payload.cardIds.length : null, 'archived card'),
+    add_file: () => 'attach ' + named('a file', a.file, payload.name) + toCard,
+    add_link: () => 'attach a link' + toCard,
+    remove_attachment: () => 'remove an attachment' + fromCard,
+    restore_attachment: () => 'restore an attachment' + onCard,
+    add_card_link: () => 'add a link' + toCard,
+    remove_card_link: () => 'remove a link between cards',
+    create_card_from_template: () => 'create ' + created('a card') + ' from a template',
+    upsert_intake_form: () => 'configure the intake form for ' + named('the board', p.boardTitle),
+    edit_comment: () => 'edit a comment' + onCard,
+    delete_comment: () => 'delete a comment' + onCard,
+  }
+  return Object.prototype.hasOwnProperty.call(actions, kind) ? actions[kind]() : null
+}
+
+export function proposalAction(p: AgentProposal): string | null {
+  const b = obj(p.before), a = obj(p.after), payload = obj(p.payload)
+  const safe = { ...p, before: b, after: a, payload, summary: p.summary || '' } as AgentProposal
+  const card = str(p.cardTitle, b.cardTitle, a.cardTitle, b.title)
+  const cardText = card ? quote(card) : 'a card'
+  const list = str(b.listTitle, a.listTitle, b.title, payload.title)
+  const board = str(b.boardTitle, a.boardTitle, p.boardTitle)
+  const target = str(a.targetListTitle, a.listTitle, payload.targetListTitle)
+  const targetText = target ? ' to “' + plainProposalSummary(target) + '”' : ''
+  const webhook = named('the webhook', b.name, a.name, obj(payload.input).name)
+  const rule = named('the automation rule', b.name, a.name, obj(payload.input).name)
+  const archive = p.payload?.archived === false || p.after?.archived === false ? 'restore ' : 'archive '
+
+  switch (p.operation) {
+    case 'update_card': {
+      if (p.actionType === 'schedule_shift') {
+        const hasStart = payloadDateChange(p, 'startAt')
+        const hasDue = payloadDateChange(p, 'dueAt')
+        if (hasStart && hasDue) return 'change the start and due dates on ' + cardText
+        if (hasStart) return 'move the start date on ' + cardText
+        if (hasDue) return 'move the due date on ' + cardText
+        return 'update the schedule of ' + cardText
+      }
+      if (p.actionType === 'move_done_blocked') return 'update the progress of ' + cardText
+      return 'update ' + cardText
+    }
+    case 'move_card':
+      return 'move ' + cardText + (targetText || ' to another stage')
+    case 'archive_card':
+      return archive + cardText
+    case 'delete_card':
+      return 'delete ' + cardText
+    case 'archive_list_cards': {
+      const n = typeof b.openCardCount === 'number' ? b.openCardCount : Array.isArray(b.cardIds) ? b.cardIds.length : null
+      return 'archive ' + (n === null ? 'all cards' : plural(n, 'card')) + ' in ' + named('the list', list)
+    }
+    case 'archive_list':
+      return archive + named('the list', list)
+    case 'delete_list':
+      return 'delete ' + named('the list', list)
+    case 'archive_board':
+      return archive + named('the board', board)
+    case 'delete_board':
+      return 'delete ' + named('the board', board)
+    case 'apply_ai_plan': {
+      const lists = typeof a.listCount === 'number' ? a.listCount : null
+      const cards = typeof a.cardCount === 'number' ? a.cardCount : null
+      return 'apply an AI plan' + (lists !== null && cards !== null ? ' with ' + plural(lists, 'list') + ' and ' + plural(cards, 'card') : '')
+    }
+    case 'create_webhook':
+      return 'create ' + named('a webhook', a.name, obj(payload.input).name)
+    case 'update_webhook':
+      return 'update ' + webhook
+    case 'delete_webhook':
+      return 'delete ' + webhook
+    case 'create_rule':
+      return 'create ' + named('an automation rule', a.name, obj(payload.input).name)
+    case 'update_rule':
+      return 'update ' + rule
+    case 'delete_rule':
+      return 'delete ' + rule
+    case 'create_dependency': {
+      const pred = str(a.predecessor), succ = str(a.successor, p.cardTitle)
+      return pred && succ ? 'add a dependency between ' + quote(pred) + ' and ' + quote(succ) : 'add a dependency to ' + cardText
+    }
+    case 'delete_dependency': {
+      const pred = str(b.predecessor), succ = str(b.successor, p.cardTitle)
+      return pred && succ ? 'remove the dependency between ' + quote(pred) + ' and ' + quote(succ) : 'remove a dependency from ' + cardText
+    }
+    case 'replace_predecessors':
+      return 'replace the predecessors of ' + cardText
+    case 'apply_schedule': {
+      const n = Array.isArray(payload.changes) ? payload.changes.length : Array.isArray(a.cards) ? a.cards.length : typeof a.count === 'number' ? a.count : null
+      return 'apply schedule changes to ' + plural(n, 'card')
+    }
+    case 'bulk_update':
+      return 'update ' + plural(countCards(safe), 'card')
+    case 'create_card':
+      return 'create ' + named('a card', a.title, obj(payload.input).title) + (a.listTitle ? ' in ' + quote(String(a.listTitle)) : '')
+    case 'copy_card':
+      return 'copy ' + cardText + targetText
+    case 'bulk_move_cards':
+      return 'move ' + plural(countCards(safe), 'card') + targetText
+    case 'bulk_copy_cards':
+      return 'copy ' + plural(countCards(safe), 'card') + targetText
+    case 'agent_change':
+      return genericAction(p)
+    default:
+      return null
+  }
+}
+
+function payloadDateChange(p: AgentProposal, field: 'startAt' | 'dueAt'): boolean {
+  const patch = obj(p.payload?.patch)
+  if (Object.keys(patch).length > 0) return field in patch
+  if (p.after && field in p.after) {
+    if (p.before && field in p.before) return p.before[field] !== p.after[field]
+    return true
+  }
+  return false
+}
+
 export function proposalSentence(p: AgentProposal): string {
   const agent = p.agentName || 'An agent'
-  const card = str(p.cardTitle, p.before?.cardTitle, p.after?.cardTitle, p.before?.title)
-  const cardText = card ? quote(card) : 'a card'
-
-  if (p.operation === 'delete_list') {
-    const name = str(p.before?.listTitle, p.before?.title, p.payload.title)
-    return agent + ' wants to delete the list ' + (name ? quote(name) : 'on this board')
-  }
-  if (p.operation === 'delete_board') {
-    const name = str(p.before?.boardTitle, p.boardTitle)
-    return agent + ' wants to delete the board ' + (name ? quote(name) : 'and its contents')
-  }
-  if (p.operation === 'delete_card' || (p.actionType === 'delete_card' && p.operation !== 'archive_card')) {
-    return agent + ' wants to delete ' + cardText
-  }
-  if (p.operation === 'archive_card') {
-    return agent + ' wants to ' + (p.after?.archived === false || p.payload.archived === false ? 'restore ' : 'archive ') + cardText
-  }
-  if (p.actionType === 'schedule_shift') {
-    if ('startAt' in (p.after ?? {}) && !('dueAt' in (p.after ?? {}))) {
-      return agent + ' wants to move the start date on ' + cardText
-    }
-    return agent + ' wants to move the due date on ' + cardText
-  }
-  if (p.actionType === 'move_done_blocked') {
-    const target = str(p.after?.listTitle, p.after?.targetListTitle, p.payload.targetListTitle)
-    return agent + ' wants to move ' + cardText + ' to ' + (target ? plainProposalSummary(target) : 'another stage')
-  }
-  if (p.actionType === 'bulk_update') {
-    const n = countCards(p)
-    if (n !== null) return agent + ' wants to update ' + String(n) + (n === 1 ? ' card' : ' cards')
-    return agent + ' wants to update several cards'
-  }
-  const summary = plainProposalSummary(p.summary || '')
-  if (!summary) return agent + ' asks to update ' + cardText
-  return agent + ' asks to ' + summary.charAt(0).toLowerCase() + summary.slice(1)
+  const action = proposalAction(p)
+  return action ? agent + ' wants to ' + action : agent + ' wants to perform an unrecognized action'
 }
 
 export function proposalMetadata(p: AgentProposal, time: string): string {
   let detail = ''
-  if (p.actionType === 'schedule_shift') {
+  const hasDates = !!(p.before && ('dueAt' in p.before || 'startAt' in p.before) || p.after && ('dueAt' in p.after || 'startAt' in p.after))
+  if (p.operation === 'update_card' && p.actionType === 'schedule_shift' && hasDates) {
     const field = p.before && !('dueAt' in p.before) && ('startAt' in p.before) || (p.after && !('dueAt' in p.after) && 'startAt' in p.after)
       ? 'startAt'
       : 'dueAt'
@@ -150,7 +325,30 @@ export function proposalMetadata(p: AgentProposal, time: string): string {
     const after = str(p.after?.listTitle)
     detail = before && after ? plainProposalSummary(before) + ' → ' + plainProposalSummary(after) : 'Move card'
   } else {
-    detail = p.operation === 'agent_change' ? 'Proposed change' : p.operation.replace(/_/g, ' ')
+    if (p.operation === 'agent_change') {
+      const kind = p.payload?.kind
+      const labels: Record<string, string> = {
+        add_card_member: 'Assign member', remove_card_member: 'Remove assignee', set_card_label: 'Change label',
+        add_checklist_item_new: 'Add checklist item', create_check_item: 'Add checklist item',
+        update_check_item: 'Update checklist item', delete_check_item: 'Delete checklist item', restore_check_item: 'Restore checklist item',
+        set_custom_value: 'Update custom field', add_file: 'Attach file', add_link: 'Attach link',
+        add_board_member: 'Add board member', update_board_member: 'Change board access', remove_board_member: 'Remove board member',
+        update_board: 'Update board settings', upsert_intake_form: 'Configure intake form',
+      }
+      detail = typeof kind === 'string' && proposalAction(p)
+        ? (Object.prototype.hasOwnProperty.call(labels, kind) ? labels[kind] : kind.replace(/_/g, ' '))
+        : 'Unrecognized action'
+    } else if (proposalAction(p) === null) {
+      detail = 'Unrecognized action'
+    } else if (p.operation === 'create_rule' || p.operation === 'update_rule' || p.operation === 'delete_rule') {
+      detail = p.operation.replace('_rule', ' automation rule').replace(/_/g, ' ')
+    } else if (p.operation === 'apply_ai_plan') {
+      detail = 'Apply AI plan'
+    } else if (p.operation === 'bulk_update') {
+      detail = 'Update cards'
+    } else {
+      detail = p.operation.replace(/_/g, ' ')
+    }
     detail = detail.charAt(0).toUpperCase() + detail.slice(1)
   }
   return [plainProposalSummary(p.boardTitle || (p.boardId ? 'Board' : 'Workspace')), detail, time].filter(Boolean).join(' · ')

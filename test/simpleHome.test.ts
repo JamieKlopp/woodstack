@@ -6,7 +6,7 @@ import { chromium, type Browser } from 'playwright-core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { AgentProposal } from '../src/shared/types'
 import { resolveHomeView } from '../src/client/homeView'
-import { proposalMetadata, proposalSentence } from '../src/client/homeProposalText'
+import { plainProposalSummary, proposalMetadata, proposalSentence } from '../src/client/homeProposalText'
 import { ACCENT_THEME_KEYS } from '../src/shared/accents'
 import { BOARD_THEMES } from '../src/shared/palette'
 import { api, asUser, json, makeApp, type TestApp } from './helpers'
@@ -30,7 +30,7 @@ describe('Home view resolution', () => {
       before: null,
       after: null,
     } as AgentProposal
-    const text = proposalSentence(p)
+    const text = plainProposalSummary(p.summary)
     expect(text).toContain('Dec 30')
     expect(text).not.toContain('cd_abc123')
     expect(text).not.toContain('2026-12-30')
@@ -40,7 +40,7 @@ describe('Home view resolution', () => {
 describe('Home proposal schedule changes', () => {
   const schedule = (before: unknown, after: unknown, field = 'dueAt') => proposalMetadata({
     actionType: 'schedule_shift',
-    operation: 'agent_change',
+    operation: 'update_card',
     boardTitle: 'Board',
     payload: {},
     before: { [field]: before },
@@ -475,7 +475,7 @@ describe('Simple Home in Chromium', () => {
         await context.addCookies([{ name, value: rest.join('='), url: base }])
         const page = await context.newPage()
         const fixtures = [
-          { ...sample, id: 'same-day', actionType: 'schedule_shift', operation: 'agent_change', createdAt: new Date().toISOString(), before: { dueAt: '2026-12-30T09:00:00-08:00' }, after: { dueAt: '2026-12-30T14:00:00-08:00' } },
+          { ...sample, id: 'same-day', actionType: 'schedule_shift', operation: 'update_card', createdAt: new Date().toISOString(), before: { dueAt: '2026-12-30T09:00:00-08:00' }, after: { dueAt: '2026-12-30T14:00:00-08:00' } },
         ]
         if (locale === 'en-US') {
           fixtures.push({ ...fixtures[0], id: 'cross-day', createdAt: new Date(Date.now() - 1000).toISOString(), after: { dueAt: '2026-12-31T14:00:00-08:00' } })
@@ -512,7 +512,7 @@ describe('Simple Home in Chromium', () => {
         id: 'focus-' + String(i),
         status: 'pending',
         actionType: i === 1 ? 'delete_card' : 'schedule_shift',
-        operation: i === 1 ? 'delete_card' : 'agent_change',
+        operation: i === 1 ? 'delete_card' : 'update_card',
         cardTitle: 'Focus card ' + String(i),
         createdAt: new Date(Date.now() - i * 1000).toISOString(),
         before: i === 1 ? { title: 'Focus card 1' } : { dueAt: '2026-12-30T09:00:00-08:00' },
@@ -615,7 +615,7 @@ describe('Simple Home in Chromium', () => {
         id: 'collapse-' + String(i),
         status: 'pending',
         actionType: 'schedule_shift',
-        operation: 'agent_change',
+        operation: 'update_card',
         cardTitle: 'Collapse card ' + String(i),
         createdAt: new Date(Date.now() - i * 1000).toISOString(),
       })
