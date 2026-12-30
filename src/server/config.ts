@@ -39,6 +39,8 @@ export interface Config {
   encryptionKey: string | null
   /** Commercial Enterprise feature gate for OIDC SSO (WOODSTACK_SSO_ENABLED / WAYPOINT_SSO_ENABLED). */
   ssoEnabled: boolean
+  /** Optional Trello API key (WOODSTACK_TRELLO_API_KEY) enabling 1-click OAuth redirect import from Trello. */
+  trelloApiKey: string | null
   /** API/MCP rate limits (WOODSTACK_RATE_*). See docs/RATE-LIMITS.md. */
   rateLimits: RateLimitConfig
   jira: {
@@ -193,6 +195,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     publicUrl: envGet(env, 'PUBLIC_URL')?.trim().replace(/\/+$/, '') || null,
     encryptionKey: envGet(env, 'ENCRYPTION_KEY')?.trim() || null,
     ssoEnabled: bool(envGet(env, 'SSO_ENABLED'), false),
+    trelloApiKey: envGet(env, 'TRELLO_API_KEY')?.trim() || null,
     jira: jiraConfig(env),
     rateLimits: loadRateLimitConfig(env),
     ...overrides,
