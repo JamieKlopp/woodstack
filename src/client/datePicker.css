@@ -273,7 +273,20 @@
 .date-picker-icon { flex: none; }
 .date-picker-trigger { cursor: pointer; min-width: 0; }
 .date-picker-field { flex-wrap: wrap; min-width: 0; outline: none; }
-.date-picker-field.is-compact .date-picker-trigger { padding: 2px 4px; font-size: 12px; gap: 4px; min-height: 30px; }
+.date-picker-field.is-compact .date-picker-trigger {
+  padding: 2px 5px;
+  font-size: 12px;
+  gap: 4px;
+  min-height: 30px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.date-picker-field.is-compact .date-picker-trigger > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .date-picker-field.is-compact .date-picker-icon { width: 13px; height: 13px; }
 .cal-quick-form .cal-quick-date { display: grid; gap: 4px; font-size: 12px; min-width: 0; }
 

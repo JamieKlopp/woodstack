@@ -1858,6 +1858,7 @@ export function ScheduleTimeline({
                           />
                           <select
                             aria-label={`List for ${card.title}`}
+                            title={list?.title ?? ''}
                             className="pm-list-select"
                             value={card.listId}
                             onChange={(e) => void moveCardToList(card, e.target.value)}
