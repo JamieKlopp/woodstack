@@ -1,10 +1,9 @@
 const appName = () => getBranding().appName
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { getBranding, themeFallbackCanvas } from '../shared/branding'
 import { BOARD_THEMES } from '../shared/palette'
 import { boardHex, boardTheme, labelHex, onColor } from '../shared/palette'
 import { ThemePicker } from './themePicker'
-import { ThemeDesigner } from './themeDesigner'
 import { boardThemeAttr, customThemeDark, customThemeKind, customThemeStyle, resolveBoardTheme, useRootAccent, useRootCustomTheme } from './customThemeView'
 import type { CustomTheme } from '../shared/customTheme'
 import { isCustomThemeKey } from '../shared/customTheme'
@@ -14,23 +13,25 @@ import { cardMatches, sortCards, type BoardFilters, type CardSort } from '../sha
 import type { DueState } from '../shared/due'
 import type { ActivityEntry, BoardSummary, CardSummary, List, SavedView, Visibility } from '../shared/types'
 import { dueOf, formatWhen } from './format'
-import { ActivityFeed } from './activityFeed'
 import { api, asset } from './api'
-import { CardSheet } from './card'
-import { MiroEmbedSection } from './embedAdmin'
-import { ScheduleView } from './schedule'
-import { TableView } from './table'
-import { RulesDrawer } from './rulesDrawer'
-import { ApprovalsModal } from './approvalsDrawer'
-import { BoardAuditLogModal } from './auditLogPanel'
-import { IntakeFormModal } from './intakeForm'
-import { WorkloadView } from './workload'
-import { WebhooksModal } from './webhooksModal'
 import { boardPath, go } from './route'
 import { viewPresetLabels } from '../shared/viewPresets'
 import { EMPTY_ACTIVE_WORK, EMPTY_CUSTOM_THEMES, EMPTY_MEMBERS, EMPTY_TEMPLATES, memberName, useStore } from './store'
 import { Avatar, Dialog, memberById, Menu, MENU_OPEN_EVENT, MenuItem, messageOf } from './ui'
 import { BulkActionBar, useBulkSelection } from './bulkSelection'
+
+const ThemeDesigner = lazy(() => import('./themeDesigner').then((m) => ({ default: m.ThemeDesigner })))
+const ActivityFeed = lazy(() => import('./activityFeed').then((m) => ({ default: m.ActivityFeed })))
+const CardSheet = lazy(() => import('./card').then((m) => ({ default: m.CardSheet })))
+const MiroEmbedSection = lazy(() => import('./embedAdmin').then((m) => ({ default: m.MiroEmbedSection })))
+const ScheduleView = lazy(() => import('./schedule').then((m) => ({ default: m.ScheduleView })))
+const TableView = lazy(() => import('./table').then((m) => ({ default: m.TableView })))
+const RulesDrawer = lazy(() => import('./rulesDrawer').then((m) => ({ default: m.RulesDrawer })))
+const ApprovalsModal = lazy(() => import('./approvalsDrawer').then((m) => ({ default: m.ApprovalsModal })))
+const BoardAuditLogModal = lazy(() => import('./auditLogPanel').then((m) => ({ default: m.BoardAuditLogModal })))
+const IntakeFormModal = lazy(() => import('./intakeForm').then((m) => ({ default: m.IntakeFormModal })))
+const WorkloadView = lazy(() => import('./workload').then((m) => ({ default: m.WorkloadView })))
+const WebhooksModal = lazy(() => import('./webhooksModal').then((m) => ({ default: m.WebhooksModal })))
 
 type Drag =
   | { kind: 'card'; id: string; width: number; offsetX: number; offsetY: number; x: number; y: number; overList: string; overIndex: number }
@@ -800,24 +801,30 @@ export function BoardPage({ boardId, view, cardId }: { boardId: string; view: Bo
       ) : view === 'activity' ? (
         <ActivityView boardId={boardId} />
       ) : scheduleView ? (
-        <ScheduleView
-          snapshot={current}
-          mode={view}
-          filters={filters}
-          onOpen={(id) => go(boardPath(boardId, `/${view}?card=${encodeURIComponent(id)}`))}
-        />
+        <Suspense fallback={<div className="muted" style={{ padding: 24 }}>Loading view…</div>}>
+          <ScheduleView
+            snapshot={current}
+            mode={view}
+            filters={filters}
+            onOpen={(id) => go(boardPath(boardId, `/${view}?card=${encodeURIComponent(id)}`))}
+          />
+        </Suspense>
       ) : view === 'table' ? (
-        <TableView
-          snapshot={current}
-          members={members}
-          filterCard={visibleCard}
-          onOpen={(id) => go(boardPath(boardId, '/table?card=' + encodeURIComponent(id)))}
-          selectable={board.canEdit && !board.archivedAt}
-          selectedIds={bulk.selectedIds}
-          onToggleSelect={bulk.toggle}
-        />
+        <Suspense fallback={<div className="muted" style={{ padding: 24 }}>Loading table…</div>}>
+          <TableView
+            snapshot={current}
+            members={members}
+            filterCard={visibleCard}
+            onOpen={(id) => go(boardPath(boardId, '/table?card=' + encodeURIComponent(id)))}
+            selectable={board.canEdit && !board.archivedAt}
+            selectedIds={bulk.selectedIds}
+            onToggleSelect={bulk.toggle}
+          />
+        </Suspense>
       ) : view === 'workload' ? (
-        <WorkloadView snapshot={current} members={members} filterCard={visibleCard} onOpen={(id) => go(boardPath(boardId, `/workload?card=${encodeURIComponent(id)}`))} onRefresh={() => loadBoard(boardId)} />
+        <Suspense fallback={<div className="muted" style={{ padding: 24 }}>Loading workload…</div>}>
+          <WorkloadView snapshot={current} members={members} filterCard={visibleCard} onOpen={(id) => go(boardPath(boardId, `/workload?card=${encodeURIComponent(id)}`))} onRefresh={() => loadBoard(boardId)} />
+        </Suspense>
       ) : (
         <div className="board-scroll">
           {renderLists()}
@@ -838,11 +845,13 @@ export function BoardPage({ boardId, view, cardId }: { boardId: string; view: Bo
         />
       )}
       {sheetId && view !== 'archive' && view !== 'activity' && (
-        <CardSheet
-          cardId={sheetId}
-          boardId={boardId}
-          onClose={() => go(boardPath(boardId, view === 'card' || view === 'board' ? '' : `/${view}`))}
-        />
+        <Suspense fallback={null}>
+          <CardSheet
+            cardId={sheetId}
+            boardId={boardId}
+            onClose={() => go(boardPath(boardId, view === 'card' || view === 'board' ? '' : `/${view}`))}
+          />
+        </Suspense>
       )}
       {draggingCard && drag?.kind === 'card' && (
         <div className="drag-ghost card" style={{ width: drag.width, left: drag.x - drag.offsetX, top: drag.y - drag.offsetY }}>
@@ -851,27 +860,29 @@ export function BoardPage({ boardId, view, cardId }: { boardId: string; view: Bo
       )}
       {help && <Help onClose={() => setHelp(false)} />}
       {settings && <BoardSettings board={board} onClose={() => setSettings(false)} />}
-      {rulesOpen && <RulesDrawer boardId={boardId} canEdit={board.canEdit && !board.archivedAt} onClose={() => setRulesOpen(false)} />}
-      {intakeOpen && snapshot && <IntakeFormModal boardId={boardId} lists={snapshot.lists} customFields={snapshot.customFields ?? []} onClose={() => setIntakeOpen(false)} />}
-      {webhooksOpen && snapshot && <WebhooksModal boardId={boardId} onClose={() => setWebhooksOpen(false)} />}
-      {approvalsOpen && (
-        <ApprovalsModal
-          boardId={boardId}
-          canEdit={board.canEdit && !board.archivedAt}
-          canAdmin={board.canAdmin && !board.archivedAt}
-          onClose={() => setApprovalsOpen(false)}
-          onBoardChanged={() => {
-            void loadBoard(boardId)
-          }}
-        />
-      )}
-      {auditLogOpen && (
-        <BoardAuditLogModal
-          boardId={boardId}
-          members={members}
-          onClose={() => setAuditLogOpen(false)}
-        />
-      )}
+      <Suspense fallback={null}>
+        {rulesOpen && <RulesDrawer boardId={boardId} canEdit={board.canEdit && !board.archivedAt} onClose={() => setRulesOpen(false)} />}
+        {intakeOpen && snapshot && <IntakeFormModal boardId={boardId} lists={snapshot.lists} customFields={snapshot.customFields ?? []} onClose={() => setIntakeOpen(false)} />}
+        {webhooksOpen && snapshot && <WebhooksModal boardId={boardId} onClose={() => setWebhooksOpen(false)} />}
+        {approvalsOpen && (
+          <ApprovalsModal
+            boardId={boardId}
+            canEdit={board.canEdit && !board.archivedAt}
+            canAdmin={board.canAdmin && !board.archivedAt}
+            onClose={() => setApprovalsOpen(false)}
+            onBoardChanged={() => {
+              void loadBoard(boardId)
+            }}
+          />
+        )}
+        {auditLogOpen && (
+          <BoardAuditLogModal
+            boardId={boardId}
+            members={members}
+            onClose={() => setAuditLogOpen(false)}
+          />
+        )}
+      </Suspense>
     </div>
   )
 
@@ -1638,7 +1649,9 @@ function BoardSettings({ board, onClose }: { board: BoardSummary; onClose: () =>
       <BackgroundControls board={board} onError={setError} />
       <BoardJiraMap boardId={board.id} />
       <BoardPeople boardId={board.id} canAdmin={board.canAdmin} members={members} />
-      <MiroEmbedSection boardId={board.id} canAdmin={board.canAdmin} />
+      <Suspense fallback={null}>
+        <MiroEmbedSection boardId={board.id} canAdmin={board.canAdmin} />
+      </Suspense>
       {error && <p className="banner bad">{error}</p>}
       {board.canAdmin && !board.archivedAt && (
         <div className="row">
@@ -1954,20 +1967,22 @@ function BackgroundControls({ board, onError }: { board: BoardSummary; onError: 
         showAutoTheme
       />
       {designer && (
-        <ThemeDesigner
-          editing={designer.editing}
-          startFrom={theme}
-          thumbnailTokens={board.thumbnailThemeTokens ?? null}
-          backgroundTokens={board.backgroundThemeTokens ?? null}
-          canApply={canDesign}
-          onClose={() => setDesigner(null)}
-          onSaved={async (saved, apply) => {
-            if (apply) {
-              await api(`api/boards/${board.id}`, { method: 'PATCH', body: JSON.stringify({ theme: saved.key }) })
-            }
-            await loadBoard(board.id)
-          }}
-        />
+        <Suspense fallback={null}>
+          <ThemeDesigner
+            editing={designer.editing}
+            startFrom={theme}
+            thumbnailTokens={board.thumbnailThemeTokens ?? null}
+            backgroundTokens={board.backgroundThemeTokens ?? null}
+            canApply={canDesign}
+            onClose={() => setDesigner(null)}
+            onSaved={async (saved, apply) => {
+              if (apply) {
+                await api(`api/boards/${board.id}`, { method: 'PATCH', body: JSON.stringify({ theme: saved.key }) })
+              }
+              await loadBoard(board.id)
+            }}
+          />
+        </Suspense>
       )}
       {!board.canAdmin && <p className="muted">Only board admins can change the theme.</p>}
       {getBranding().backgroundSwatches.length > 0 && (
@@ -2341,12 +2356,14 @@ function ActivityView({ boardId }: { boardId: string }) {
         <h2>Activity</h2>
         <button type="button" className="ghost" onClick={() => go(boardPath(boardId))}>Back to the board</button>
       </div>
-      <ActivityFeed
-        entries={entries}
-        members={members}
-        nameOf={memberName}
-        emptyText="Nothing has happened on this board yet."
-      />
+      <Suspense fallback={<div className="muted" style={{ padding: 16 }}>Loading activity…</div>}>
+        <ActivityFeed
+          entries={entries}
+          members={members}
+          nameOf={memberName}
+          emptyText="Nothing has happened on this board yet."
+        />
+      </Suspense>
       {!done && entries.length > 0 && (
         <button type="button" className="ghost" onClick={() => void more(entries[entries.length - 1].id)}>
           Older

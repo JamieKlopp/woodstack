@@ -6,39 +6,42 @@ const appName = () => getBranding().appName
 import { boardThemeAttr, customThemeDark, customThemeKind, customThemeStyle, resolveBoardTheme, useRootAccent } from './customThemeView'
 import { isCustomThemeKey } from '../shared/customTheme'
 import type { CSSProperties } from 'react'
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Notification } from '../shared/types'
 import { describeSsoError, getSsoButtonLabel, type OidcPresetInput } from '../shared/ssoPresets'
 import { api, href } from './api'
 import { SsoProviderIcon } from './ssoAdmin'
 import { ago } from './format'
-import { BoardPage } from './board'
 import { HomePage } from './home'
-import { ImportPage } from './import'
-import { PeoplePage } from './people'
-import { ProfilePage } from './profile'
 import { boardPath, go, useRoute } from './route'
 import { useHomePreference, useHomeView } from './homeView'
-import { SearchPage } from './search'
-import { MyWorkPage } from './myWork'
-import { JiraPage } from './jira'
-import { AdminPage } from './admin'
-import { ChangePasswordDialog, InviteAcceptPage, PeopleInvitesDialog } from './invites'
-import { PublicIntakeFormPage } from './intakeForm'
 import { EMPTY_MEMBERS, useStore, type Toast } from './store'
 import { Avatar, Menu, MenuItem, messageOf } from './ui'
 import { WaypointLogotype } from './logotype'
 import { boardTheme } from '../shared/palette'
-import { FeedbackDialog } from './feedback'
-import { AttachmentPage } from './attachmentPage'
 import { BellIcon, NotificationBubbles } from './notificationBubbleView'
 import { NOTIFICATIONS_OPEN_EVENT, badgeText } from './notificationBubbles'
 import { ServerConnectScreen, ServerSwitchLink, useServerUrl } from './serverConnect'
 import { isNativeApp } from './serverUrl'
 import { getRememberedWorkspaceUser, rememberWorkspaceUser } from './workspaces'
 import { WorkspaceSwitcherButton, WorkspaceSwitcherModal, finishWorkspaceTransition } from './workspaceSwitcher'
-import { AiConnectorsDialog } from './aiConnectors'
 import { ErrorBoundary } from './errorBoundary'
+
+const BoardPage = lazy(() => import('./board').then((m) => ({ default: m.BoardPage })))
+const ImportPage = lazy(() => import('./import').then((m) => ({ default: m.ImportPage })))
+const PeoplePage = lazy(() => import('./people').then((m) => ({ default: m.PeoplePage })))
+const ProfilePage = lazy(() => import('./profile').then((m) => ({ default: m.ProfilePage })))
+const SearchPage = lazy(() => import('./search').then((m) => ({ default: m.SearchPage })))
+const MyWorkPage = lazy(() => import('./myWork').then((m) => ({ default: m.MyWorkPage })))
+const JiraPage = lazy(() => import('./jira').then((m) => ({ default: m.JiraPage })))
+const AdminPage = lazy(() => import('./admin').then((m) => ({ default: m.AdminPage })))
+const ChangePasswordDialog = lazy(() => import('./invites').then((m) => ({ default: m.ChangePasswordDialog })))
+const InviteAcceptPage = lazy(() => import('./invites').then((m) => ({ default: m.InviteAcceptPage })))
+const PeopleInvitesDialog = lazy(() => import('./invites').then((m) => ({ default: m.PeopleInvitesDialog })))
+const PublicIntakeFormPage = lazy(() => import('./intakeForm').then((m) => ({ default: m.PublicIntakeFormPage })))
+const FeedbackDialog = lazy(() => import('./feedback').then((m) => ({ default: m.FeedbackDialog })))
+const AttachmentPage = lazy(() => import('./attachmentPage').then((m) => ({ default: m.AttachmentPage })))
+const AiConnectorsDialog = lazy(() => import('./aiConnectors').then((m) => ({ default: m.AiConnectorsDialog })))
 
 export function App() {
   return (
@@ -76,9 +79,27 @@ function AppRoutes() {
       />
     )
   }
-  if (route.name === 'invite') return <InviteAcceptPage token={route.token} />
-  if (route.name === 'intake') return <PublicIntakeFormPage slug={route.slug} />
-  if (route.name === 'attachment' && status === 'ready') return <AttachmentPage attachmentId={route.attachmentId} />
+  if (route.name === 'invite') {
+    return (
+      <Suspense fallback={<Splash label={"Opening " + appName()} />}>
+        <InviteAcceptPage token={route.token} />
+      </Suspense>
+    )
+  }
+  if (route.name === 'intake') {
+    return (
+      <Suspense fallback={<Splash label={"Opening " + appName()} />}>
+        <PublicIntakeFormPage slug={route.slug} />
+      </Suspense>
+    )
+  }
+  if (route.name === 'attachment' && status === 'ready') {
+    return (
+      <Suspense fallback={<Splash label={"Opening " + appName()} />}>
+        <AttachmentPage attachmentId={route.attachmentId} />
+      </Suspense>
+    )
+  }
   if (status === 'loading') return <Splash label={"Opening " + appName()} />
   if (status === 'error') {
     return (
@@ -530,19 +551,21 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
         </header>
       )}
       <main className="main">
-        {route.name === 'home' && (
-          <ControlTowerHeaderProvider value={showingControlTower ? headerSlots : null}>
-            <HomePage />
-          </ControlTowerHeaderProvider>
-        )}
-        {route.name === 'my-work' && <MyWorkPage />}
-        {route.name === 'search' && <SearchPage />}
-        {route.name === 'people' && <PeoplePage />}
-        {route.name === 'profile' && <ProfilePage />}
-        {route.name === 'import' && <ImportPage />}
-        {route.name === 'jira' && <JiraPage />}
-        {route.name === 'admin' && <AdminPage />}
-        {route.name === 'board' && <BoardPage boardId={route.boardId} view={route.view} cardId={route.cardId} />}
+        <Suspense fallback={<div className="muted" style={{ padding: 24 }}>Loading…</div>}>
+          {route.name === 'home' && (
+            <ControlTowerHeaderProvider value={showingControlTower ? headerSlots : null}>
+              <HomePage />
+            </ControlTowerHeaderProvider>
+          )}
+          {route.name === 'my-work' && <MyWorkPage />}
+          {route.name === 'search' && <SearchPage />}
+          {route.name === 'people' && <PeoplePage />}
+          {route.name === 'profile' && <ProfilePage />}
+          {route.name === 'import' && <ImportPage />}
+          {route.name === 'jira' && <JiraPage />}
+          {route.name === 'admin' && <AdminPage />}
+          {route.name === 'board' && <BoardPage boardId={route.boardId} view={route.view} cardId={route.cardId} />}
+        </Suspense>
       </main>
       {switching && session?.authMode === 'password' && me?.role === 'admin' && (
         <SwitchPerson
@@ -555,21 +578,23 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
           }}
         />
       )}
-      {aiConnectorsOpen && me && <AiConnectorsDialog onClose={() => setAiConnectorsOpen(false)} isAdmin={me.role === 'admin'} />}
-      {changingPassword && session?.authMode === 'password' && me && (
-        <ChangePasswordDialog
-          hasPassword={!!me.hasPassword}
-          onClose={() => setChangingPassword(false)}
-          onSaved={async () => {
-            await loadSession()
-            showToast({ text: 'Password updated' })
-          }}
-        />
-      )}
-      {managingInvites && me?.role === 'admin' && (
-        <PeopleInvitesDialog onClose={() => setManagingInvites(false)} />
-      )}
-      {feedbackOpen && me && <FeedbackDialog isAdmin={me.role === 'admin'} onClose={() => setFeedbackOpen(false)} />}
+      <Suspense fallback={null}>
+        {aiConnectorsOpen && me && <AiConnectorsDialog onClose={() => setAiConnectorsOpen(false)} isAdmin={me.role === 'admin'} />}
+        {changingPassword && session?.authMode === 'password' && me && (
+          <ChangePasswordDialog
+            hasPassword={!!me.hasPassword}
+            onClose={() => setChangingPassword(false)}
+            onSaved={async () => {
+              await loadSession()
+              showToast({ text: 'Password updated' })
+            }}
+          />
+        )}
+        {managingInvites && me?.role === 'admin' && (
+          <PeopleInvitesDialog onClose={() => setManagingInvites(false)} />
+        )}
+        {feedbackOpen && me && <FeedbackDialog isAdmin={me.role === 'admin'} onClose={() => setFeedbackOpen(false)} />}
+      </Suspense>
       {toast && (
         <div
           className={'toast' + (toast.pauseOnInteraction ? ' toast-date-picker' : '')}

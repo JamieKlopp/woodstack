@@ -1,20 +1,21 @@
 import { themeTileBar } from '../shared/branding'
 import { ACCENT_THEME_KEYS } from '../shared/accents'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 
 import { BOARD_COLOR_KEYS, BOARD_COLORS, BOARD_THEMES, boardHex } from '../shared/palette'
 import { ThemePicker } from './themePicker'
-import { ThemeDesigner } from './themeDesigner'
 import type { CustomTheme, ThemeTokens } from '../shared/customTheme'
 import type { BoardSummary, Member, RollupResponse, Visibility } from '../shared/types'
 import { api, asset, href } from './api'
 import { boardPath, go } from './route'
 import { setControlTowerActive, useStore } from './store'
 import { Avatar, Dialog, memberById, messageOf } from './ui'
-import { ControlTower } from './controlTower'
 import { useHomeView } from './homeView'
 import './homeSimple.css'
 import { HomeApprovals } from './homeApprovals'
+
+const ControlTower = lazy(() => import('./controlTower').then((m) => ({ default: m.ControlTower })))
+const ThemeDesigner = lazy(() => import('./themeDesigner').then((m) => ({ default: m.ThemeDesigner })))
 
 function ControlTowerHome() {
   const session = useStore((s) => s.session)
@@ -37,12 +38,14 @@ function ControlTowerHome() {
 
   return (
     <>
-      <ControlTower
-        onNewBoard={() => setCreating(true)}
-        templates={templates}
-        archived={archived}
-        renderTile={(board) => <Tile key={board.id} board={board} members={members} />}
-      />
+      <Suspense fallback={<div className="muted" style={{ padding: 24 }}>Loading Control Tower…</div>}>
+        <ControlTower
+          onNewBoard={() => setCreating(true)}
+          templates={templates}
+          archived={archived}
+          renderTile={(board) => <Tile key={board.id} board={board} members={members} />}
+        />
+      </Suspense>
       {creating && (
         <NewBoard
           templates={templates}
@@ -554,16 +557,18 @@ function NewBoard({
           onDesign={() => setDesigning(true)}
         />
         {designing && (
-          <ThemeDesigner
-            editing={null}
-            startFrom={theme}
-            canApply
-            onClose={() => setDesigning(false)}
-            onSaved={async (saved, apply) => {
-              await loadBoards()
-              if (apply) setTheme(saved.key)
-            }}
-          />
+          <Suspense fallback={null}>
+            <ThemeDesigner
+              editing={null}
+              startFrom={theme}
+              canApply
+              onClose={() => setDesigning(false)}
+              onSaved={async (saved, apply) => {
+                await loadBoards()
+                if (apply) setTheme(saved.key)
+              }}
+            />
+          </Suspense>
         )}
         <span className="muted">
           Chosen theme: {BOARD_THEMES[theme]?.name ?? (theme === 'thumbnail' ? 'Match thumbnail' : theme === 'background' ? 'Match background' : customThemes.find((t) => t.key === theme)?.name) ?? BOARD_THEMES.default.name}. You can change it later in Board settings.
