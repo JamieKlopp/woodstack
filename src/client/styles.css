@@ -138,14 +138,12 @@ img { max-width: 100%; }
   display: flex;
   align-items: center;
   gap: 14px;
-  /* Stripe height is two thirds of the old 101.6px: 67.7px total around the 49.6px logo. */
-  /* No yellow line under the bar: the old 4px yellow border-bottom was removed and its 4px folded into the padding (2px top, 2px bottom) so the height stays 67.7px. */
-  padding: 9.06px 24px;
+  padding: 6px 20px;
   background: var(--brand-black);
   color: var(--brand-white);
   border-bottom: 0;
 }
-.brand { display: flex; align-items: center; gap: 24px; height: 49.6px; text-decoration: none; color: inherit; } /* 49.6px keeps the bar at 67.7px */
+.brand { display: flex; align-items: center; gap: 20px; height: 32px; text-decoration: none; color: inherit; }
 .brand-logo { display: block; width: 120px; height: auto; flex: 0 0 auto; }
 .brand-name {
   font-family: var(--sans);
@@ -165,12 +163,12 @@ img { max-width: 100%; }
   border-radius: var(--radius);
   font-weight: var(--fw-medium);
 }
-.topbar .top-nav a { color: var(--brand-white); }
+.topbar .top-nav a { color: var(--brand-white); padding: 4px 10px; }
 .topbar .top-nav a:hover { background: rgba(255, 255, 255, 0.16); }
 .top-nav a[aria-current="page"], .nav-link[aria-current="page"] { background: var(--brand-yellow); color: var(--on-accent); }
 .topbar .top-nav a[aria-current="page"] { background: var(--btn-accent, #E11D48); color: var(--btn-accent-ink, #FFFFFF); }
 .top-search { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.topbar .icon-btn { color: var(--brand-white); }
+.topbar .icon-btn { color: var(--brand-white); width: 30px; height: 30px; }
 .topbar .icon-btn:hover { background: rgba(255, 255, 255, 0.16); }
 .topbar .menu-pop { color: var(--ink); }
 .top-search input, .field input, .field textarea, .field select, .composer textarea, .mention-field textarea, .mention-field input {
@@ -180,7 +178,7 @@ img { max-width: 100%; }
   border-radius: var(--radius);
   padding: 8px 10px;
 }
-.top-search input { width: min(280px, 34vw); color: var(--ink); }
+.top-search input { width: min(280px, 34vw); color: var(--ink); padding: 5px 10px; }
 /* Focus ring: black on light surfaces, yellow on the black bar (both 3:1 or better against what they sit on). */
 input:focus, textarea:focus, select:focus, button:focus-visible, a:focus-visible, .card:focus-visible {
   outline: 3px solid var(--brand-black);
@@ -630,7 +628,7 @@ body.dragging { cursor: grabbing; }
 @media (max-width: 800px) {
   .top-search input { display: none; }
   /* Phone: the logo stays at its 120px minimum (p. 11); vertical clear space is trimmed to 14px to save screen height. */
-  .topbar { flex-wrap: wrap; gap: 8px 12px; padding: 14px 16px; }
+  .topbar { flex-wrap: wrap; gap: 6px 12px; padding: 8px 14px; }
   .brand { gap: 16px; flex-basis: 100%; }
   .brand-name { font-size: 13px; padding-left: 16px; }
   .top-nav { margin-left: -8px; }
@@ -4813,9 +4811,9 @@ body.col-resizing * {
   --safe-right: env(safe-area-inset-right, 0px);
 }
 .topbar {
-  padding-top: calc(9.06px + var(--safe-top));
-  padding-left: calc(24px + var(--safe-left));
-  padding-right: calc(24px + var(--safe-right));
+  padding-top: calc(6px + var(--safe-top));
+  padding-left: calc(20px + var(--safe-left));
+  padding-right: calc(20px + var(--safe-right));
 }
 .gate {
   padding-top: calc(24px + var(--safe-top));
