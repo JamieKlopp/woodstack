@@ -58,6 +58,24 @@ function clip(v: string, max: number): string {
   return v.replace(/\s+/g, ' ').trim().slice(0, max)
 }
 
+/**
+ * Trello's REST API returns uploaded attachment download URLs on https://trello.com/1/...,
+ * which rejects OAuth Authorization headers unless routed through https://api.trello.com/1/...
+ */
+export function trelloAttachmentDownloadUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl)
+    const host = parsed.hostname.toLowerCase()
+    if ((host === 'trello.com' || host === 'www.trello.com') && parsed.pathname.startsWith('/1/')) {
+      parsed.hostname = 'api.trello.com'
+      return parsed.toString()
+    }
+  } catch {
+    /* keep rawUrl */
+  }
+  return rawUrl
+}
+
 function ensureMemberStub(map: Map<string, ImportBundleMember>, id: string) {
   if (!id || map.has(id)) return
   const suffix = id.toLowerCase().replace(/[^a-z0-9]/g, '').slice(-8) || String(map.size + 1)
@@ -232,6 +250,8 @@ export function normalizeSingleTrelloBoard(
     }
 
     const idShort = typeof c.idShort === 'number' && c.idShort > 0 ? Math.floor(c.idShort) : null
+    const coverObj = isObj(c.cover) ? c.cover : null
+    const coverAttachmentSourceId = str(c.idAttachmentCover) || (coverObj ? str(coverObj.idAttachment) : '') || null
     cards.push({
       sourceId: str(c.id),
       name: clip(str(c.name) || 'Untitled', 500),
@@ -247,6 +267,7 @@ export function normalizeSingleTrelloBoard(
       memberSourceIds: arr(c.idMembers).filter((x): x is string => typeof x === 'string'),
       labelSourceIds: arr(c.idLabels).filter((x): x is string => typeof x === 'string'),
       attachments,
+      coverAttachmentSourceId,
       customValues,
       createdAt: createdAt.get(str(c.id)) ?? time(c.dateLastActivity) ?? null,
       updatedAt: time(c.dateLastActivity) ?? createdAt.get(str(c.id)) ?? null,
@@ -452,10 +473,12 @@ export const trelloAdapter: ImportAdapter = {
       const boardWarnings: string[] = []
       const board = normalizeSingleTrelloBoard(rawBoard, membersById, boardWarnings)
 
-      // Download uploaded attachments if enabled, falling back to external link + warning on failure
+      // Download uploaded attachments if enabled, falling back to external link + warning on failure.
+      // Trello's API requires OAuth-authenticated attachment downloads to hit api.trello.com/1/... rather than trello.com/1/...
       let downloadedCount = 0
       if (downloadAttachments) {
         const authHeader = 'OAuth oauth_consumer_key="' + key + '", oauth_token="' + token + '"'
+        const downloadTargets: ImportBundleAttachment[] = []
         for (const card of board.cards) {
           for (const att of card.attachments) {
             if (!att.isUpload || !att.url) continue
@@ -465,27 +488,38 @@ export const trelloAdapter: ImportAdapter = {
               )
               continue
             }
-            try {
-              const attRes = await fetchImpl(att.url, { headers: { Authorization: authHeader } })
-              if (!attRes.ok) {
-                warnings.push('Could not download attachment "' + att.name + '" (HTTP ' + attRes.status + '); kept as an external link.')
-                continue
-              }
-              const buf = new Uint8Array(await attRes.arrayBuffer())
-              if (buf.byteLength > maxBytes) {
-                warnings.push(
-                  'Attachment "' + att.name + '" exceeds the ' + Math.round(maxBytes / (1024 * 1024)) + ' MB upload limit and was kept as an external link.',
-                )
-                continue
-              }
-              att.data = buf
-              att.bytes = buf.byteLength
-              if (!att.mime) att.mime = attRes.headers.get('content-type')?.split(';')[0]?.trim() || null
-              downloadedCount++
-            } catch {
-              warnings.push('Could not download attachment "' + att.name + '"; kept as an external link.')
-            }
+            downloadTargets.push(att)
           }
+        }
+        const downloadOne = async (att: ImportBundleAttachment) => {
+          const primaryUrl = trelloAttachmentDownloadUrl(att.url)
+          try {
+            let attRes = await fetchImpl(primaryUrl, { headers: { Authorization: authHeader } })
+            if (!attRes.ok && primaryUrl !== att.url) {
+              attRes = await fetchImpl(att.url, { headers: { Authorization: authHeader } })
+            }
+            if (!attRes.ok) {
+              warnings.push('Could not download attachment "' + att.name + '" (HTTP ' + attRes.status + '); kept as an external link.')
+              return
+            }
+            const buf = new Uint8Array(await attRes.arrayBuffer())
+            if (buf.byteLength > maxBytes) {
+              warnings.push(
+                'Attachment "' + att.name + '" exceeds the ' + Math.round(maxBytes / (1024 * 1024)) + ' MB upload limit and was kept as an external link.',
+              )
+              return
+            }
+            att.data = buf
+            att.bytes = buf.byteLength
+            if (!att.mime) att.mime = attRes.headers.get('content-type')?.split(';')[0]?.trim() || null
+            downloadedCount++
+          } catch {
+            warnings.push('Could not download attachment "' + att.name + '"; kept as an external link.')
+          }
+        }
+        const CONCURRENCY = 6
+        for (let i = 0; i < downloadTargets.length; i += CONCURRENCY) {
+          await Promise.all(downloadTargets.slice(i, i + CONCURRENCY).map(downloadOne))
         }
       }
 
