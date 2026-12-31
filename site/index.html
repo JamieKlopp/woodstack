@@ -6,6 +6,26 @@
   <meta name="woodstack-colorway" content="signal-orange" />
   <title>Woodstack — Quiet structure for human and agent teams</title>
   <meta name="description" content="Open-source Kanban, Timeline/Gantt, and Calendar planning built for humans and AI agents. Speak a project into existence, connect the AI you already pay for over native MCP, and approve every change in one click." />
+  <link rel="canonical" href="https://woodstack.ai/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Woodstack" />
+  <meta property="og:url" content="https://woodstack.ai/" />
+  <meta property="og:title" content="Woodstack — Conduct Your Agent Orchestra" />
+  <meta property="og:description" content="Conduct your agent orchestra. Speak-to-Build turns plain English into a project, BYOAI connects the AI you already pay for with zero markup, and native MCP gives agents 42 scoped tools with zero per-agent fees. Agent Approval Gates keep you in control. Import from 7 tools. Free in public beta, $25/mo Founding Team, or self-host free under GNU AGPLv3." />
+  <meta property="og:image" content="https://woodstack.ai/icons/social/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Woodstack — Conduct Your Agent Orchestra" />
+  <meta name="twitter:description" content="Conduct your agent orchestra. Speak-to-Build turns plain English into a project, BYOAI connects the AI you already pay for with zero markup, and native MCP gives agents 42 scoped tools with zero per-agent fees. Agent Approval Gates keep you in control. Import from 7 tools. Free in public beta, $25/mo Founding Team, or self-host free under GNU AGPLv3." />
+  <meta name="twitter:image" content="https://woodstack.ai/icons/social/og-image.png" />
+  <link rel="icon" href="/svg/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/icons/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="48x48" href="/icons/favicon-48x48.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -1107,7 +1127,7 @@ WOODSTACK_COLORWAY=signal-orange</pre>
             </div>
           </div>
 
-          <form id="trialForm" class="jp-trial-form">
+          <form id="trialForm" class="jp-trial-form" method="post" action="https://api.woodstack.ai/api/trial" novalidate>
             <div class="jp-field-row">
               <div class="jp-field">
                 <label for="trialName">Full Name *</label>
@@ -1127,10 +1147,10 @@ WOODSTACK_COLORWAY=signal-orange</pre>
                 <label for="trialSize">Team Size *</label>
                 <select id="trialSize" name="teamSize" required>
                   <option value="">Select team size...</option>
-                  <option>1 &ndash; 15 users</option>
-                  <option>16 &ndash; 50 users</option>
-                  <option>51 &ndash; 200 users</option>
-                  <option>200+ users</option>
+                  <option value="1-15">1 &ndash; 15 users</option>
+                  <option value="16-50">16 &ndash; 50 users</option>
+                  <option value="51-200">51 &ndash; 200 users</option>
+                  <option value="200+">200+ users</option>
                 </select>
               </div>
             </div>
@@ -1139,10 +1159,10 @@ WOODSTACK_COLORWAY=signal-orange</pre>
                 <label for="trialPlan">Plan Interest *</label>
                 <select id="trialPlan" name="plan" required>
                   <option value="">Select a plan...</option>
-                  <option>Cloud Beta (Free during beta)</option>
-                  <option>Founding Team ($25/workspace/mo &middot; up to 10 seats)</option>
-                  <option>Self-Hosted Community (GNU AGPLv3)</option>
-                  <option>Enterprise On-Prem (Commercial License)</option>
+                  <option value="cloud-beta">Cloud Beta (Free during beta)</option>
+                  <option value="founding-team">Founding Team ($25/workspace/mo &middot; up to 10 seats)</option>
+                  <option value="self-hosted">Self-Hosted Community (GNU AGPLv3)</option>
+                  <option value="enterprise">Enterprise On-Prem (Commercial License)</option>
                 </select>
               </div>
               <div class="jp-field">
@@ -1172,8 +1192,13 @@ WOODSTACK_COLORWAY=signal-orange</pre>
                 <label class="jp-radio-pill"><input type="radio" name="deploy" value="self-hosted" /> Self-Hosted</label>
               </div>
             </div>
+            <div aria-hidden="true" style="position:absolute!important;left:-10000px;width:1px;height:1px;overflow:hidden;">
+              <label for="trialWebsite">Website</label>
+              <input type="text" id="trialWebsite" name="website" tabindex="-1" autocomplete="off" />
+            </div>
+            <div id="trialError" role="alert" aria-live="assertive" hidden style="padding:12px 14px;border-radius:6px;background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;font-size:13px;font-weight:500;"></div>
             <button type="submit" class="jp-btn jp-btn-primary" style="width:100%;padding:12px 18px;">Request my workspace</button>
-            <div id="trialConfirm" class="jp-trial-confirm" role="status" hidden></div>
+            <div id="trialConfirm" class="jp-trial-confirm" role="status" aria-live="polite" tabindex="-1" hidden></div>
             <p style="margin:0;font-size:12px;color:var(--jp-ink-muted);">
               No credit card required. We&rsquo;ll use these details only to set up your workspace. See our <a href="https://woodstack.ai/privacy" style="text-decoration:underline;">Privacy Policy</a>.
             </p>
@@ -1248,6 +1273,7 @@ WOODSTACK_COLORWAY=signal-orange</pre>
 
   <script src="colorways.js"></script>
   <script src="assets/joyful-line.js"></script>
+  <script src="/trial-submit.js"></script>
   <script>
     (function () {
       // Mobile drawer
@@ -1295,17 +1321,6 @@ WOODSTACK_COLORWAY=signal-orange</pre>
       if (gateHold) gateHold.addEventListener('click', function () { setStageGate(false); });
       if (gateUndo) gateUndo.addEventListener('click', function () { setStageGate(false); });
 
-      // Trial form submission preview
-      var form = document.getElementById('trialForm');
-      var confirmBox = document.getElementById('trialConfirm');
-      if (form && confirmBox) {
-        form.addEventListener('submit', function (e) {
-          e.preventDefault();
-          var name = document.getElementById('trialName').value.trim() || 'friend';
-          confirmBox.textContent = '\u2713 Request preview ready for ' + name + '. (Static preview — connect your form endpoint when deploying.)';
-          confirmBox.hidden = false;
-        });
-      }
     })();
   </script>
 </body>

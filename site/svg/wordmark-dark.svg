@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 274.714 64" width="274.714" height="64" fill="none" role="img" aria-label="Woodstack">
+  <defs>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Geist:wght@600&amp;display=swap');
+      .ws-wm {
+        font-family: 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        font-weight: 600;
+        font-size: 40px;
+        letter-spacing: -0.032em;
+        fill: #FFFFFF;
+      }
+    </style>
+  </defs>
+  <g transform="translate(4, 7) scale(0.09765625)">
+    <polygon class="ws-truss" points="35,96 109,96 164,287.3 219,96 293,96 327.2,214.9 290.2,343.6 256,224.7 201,416 127,416" fill="#FFFFFF"/>
+    <polygon class="ws-signal" points="403,96 477,96 385,416 311,416" fill="#F43F5E"/>
+  </g>
+  <text x="61.227" y="45.5" class="ws-wm">Woodstack</text>
+</svg>

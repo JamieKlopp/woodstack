@@ -1,0 +1,38 @@
+name: Deploy marketing site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-woodstack-site
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare upload without README.md
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/woodstack-site"
+          rm -rf "$dest"
+          mkdir -p "$dest"
+          cp -a site/. "$dest"/
+          rm -f "$dest/README.md"
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy ${{ runner.temp }}/woodstack-site --project-name=woodstack-site --branch=main

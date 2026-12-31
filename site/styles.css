@@ -1273,3 +1273,8 @@ img, svg { display: block; max-width: 100%; }
   .leap-pop { animation: none !important; }
   .jp-btn, .joyful-line * { transition: none !important; }
 }
+
+/* Keep the trial section and form within narrow screens. */
+@media (max-width: 960px) {
+  #trial, #trial * { min-width: 0; }
+}
