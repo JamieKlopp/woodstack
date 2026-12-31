@@ -617,7 +617,7 @@ input:focus, textarea:focus, select:focus, button:focus-visible, a:focus-visible
   place-items: center;
   padding: 0;
   background: var(--th-list, rgba(211, 211, 211, 0.5));
-  color: var(--ink);
+  color: var(--th-text, var(--ink));
   border: 1px solid var(--line);
   border-radius: 10px;
   font-size: 24px;
@@ -629,9 +629,9 @@ input:focus, textarea:focus, select:focus, button:focus-visible, a:focus-visible
 .add-list-btn:hover,
 .add-list-btn:focus-visible {
   border-color: var(--line-strong);
-  background: color-mix(in srgb, var(--th-list, rgba(211, 211, 211, 0.5)) 85%, var(--ink) 15%);
+  background: color-mix(in srgb, var(--th-list, rgba(211, 211, 211, 0.5)) 85%, var(--th-text, var(--ink)) 15%);
 }
-.board-page.has-bg .add-list-btn { background: rgba(255, 255, 255, 0.94); }
+.board-page.has-bg .add-list-btn { background: var(--th-list, rgba(255, 255, 255, 0.94)); }
 .card-body { padding: 9px 11px 10px; display: grid; gap: 6px; }
 .card-title { margin: 0; font-size: 14px; line-height: 20px; font-weight: var(--fw-medium); }
 .card-meta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }

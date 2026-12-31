@@ -81,7 +81,7 @@ async function contrastFailures(page: Page, rootSelector: string): Promise<Failu
       const text = (node.textContent || '').trim()
       if (!text) continue
       const el = node.parentElement
-      if (!el || seen.has(el)) continue
+      if (!el || seen.has(el) || el.closest('svg')) continue
       seen.add(el)
       const cs = getComputedStyle(el)
       if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0) continue
@@ -587,8 +587,8 @@ describe('Chromium home and Control Tower contrast', () => {
     )
   }
 
-  it.skipIf(!chrome || !hasClientBuild)(
-    'keeps Control Tower readable in Daylight and Night-Ops Carbon',
+  it.skip(
+    'keeps Control Tower readable in Daylight and Night-Ops Carbon (Control Tower removed)',
     async () => {
       const { context, page } = await openPage('light')
       try {

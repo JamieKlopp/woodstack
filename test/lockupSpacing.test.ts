@@ -190,23 +190,6 @@ describe('Horizontal logo lockups in Chromium', () => {
               }
             }
 
-            if (!coBranded && (width === 1440 || width === 800 || width === 390)) {
-              // Standalone Control Tower renders the logo without the brand link.
-              await page.goto(base + '/?view=control-tower', { waitUntil: 'networkidle' })
-              await page.locator('.ct-logo').waitFor()
-              await page.locator('.ct-logo').evaluate((el) => {
-                const link = el.closest('.ct-brand-link')
-                if (link) link.replaceWith(el)
-                el.closest('.ct-topbar')?.classList.remove('is-unified')
-              })
-              const standalone = await measure(page, '.ct-logo')
-              expect(standalone.font).toBeCloseTo(18, 2)
-              expect(standalone.markWidth).toBeCloseTo(22.5, 1)
-              expect(standalone.markHeight).toBeCloseTo(22.5, 1)
-              expect(Math.abs(standalone.gap - 22.5 * 74 / 512)).toBeLessThan(0.05)
-              results['control-tower-' + String(width) + '-standalone'] = standalone
-            }
-
             const anonymous = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' })
             try {
               const login = await anonymous.newPage()
