@@ -1604,6 +1604,7 @@ export function DatePickerField(props: DatePickerFieldProps) {
           aria-expanded={open}
           aria-controls={id}
           aria-label={accessible}
+          title={props.compact ? visible : undefined}
           aria-disabled={operation.pending ? true : undefined}
           onClick={(event) => {
             if (open) closePicker(props.field)

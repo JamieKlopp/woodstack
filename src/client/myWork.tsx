@@ -5,6 +5,7 @@ import { api } from './api'
 import { formatWhen } from './format'
 import { boardPath, go } from './route'
 import { useStore } from './store'
+import { JoyfulBoardWalker, JoyfulEmptyScene } from './joyfulLine'
 import { messageOf } from './ui'
 
 export function MyWorkPage() {
@@ -69,13 +70,15 @@ export function MyWorkPage() {
       {loading && !data && <p className="muted">Loading your assigned tasks…</p>}
 
       {data && data.total === 0 && (
-        <div className="empty-card">
-          <p>You have no open cards assigned to you right now.</p>
+        <div className="empty-card jl-empty-box">
+          <JoyfulEmptyScene variant="my-work" />
+          <p style={{ margin: 0 }}>You have no open cards assigned to you right now.</p>
         </div>
       )}
 
       {data && data.total > 0 && (
         <div className="my-work-sections">
+          <JoyfulBoardWalker className="jl-walker-section" scale={0.23} height={38} />
           {sections.map(({ key, title, tone }) => {
             const items = data[key]
             if (items.length === 0) return null

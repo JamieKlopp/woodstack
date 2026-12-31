@@ -10,6 +10,7 @@ import type {
 import { api } from './api'
 import { ago } from './format'
 import { diffValuesChanged, formatDiffTitle, formatDiffValue, formatFieldLabel, isDateValue, startBeforeDue } from './controlTowerFormat'
+import { JoyfulApprovedScene, JoyfulEmptyScene, JoyfulGateHaltScene, triggerMascotCelebration } from './joyfulLine'
 import { Dialog, messageOf } from './ui'
 
 export const GATE_LABELS: Array<{ key: ApprovalGateKey; title: string; hint: string }> = [
@@ -118,6 +119,7 @@ export function ApprovalsModal({
   })
   const [savingPolicy, setSavingPolicy] = useState(false)
   const [policySaved, setPolicySaved] = useState('')
+  const [justApproved, setJustApproved] = useState(false)
 
   const load = useCallback(async () => {
     setError('')
@@ -174,6 +176,11 @@ export function ApprovalsModal({
         body: JSON.stringify({ note: notes[proposalId] ?? '' }),
       })
       await load()
+      if (action === 'approve') {
+        setJustApproved(true)
+        triggerMascotCelebration('approved')
+        window.setTimeout(() => setJustApproved(false), 4500)
+      }
       if (action === 'approve' || action === 'undo') onBoardChanged?.()
     } catch (err) {
       setError(messageOf(err))
@@ -278,13 +285,20 @@ export function ApprovalsModal({
         )}
 
         {error && <p className="err">{error}</p>}
+        {justApproved && <JoyfulApprovedScene />}
+        {!loading && !justApproved && tab === 'pending' && counts.pending > 0 && (
+          <JoyfulGateHaltScene pendingCount={counts.pending} />
+        )}
         {loading && <p className="muted">Loading agent proposals…</p>}
-        {!loading && visible.length === 0 && (
-          <p className="muted approvals-empty">
-            {tab === 'pending'
-              ? 'No pending AI agent proposals on this board.'
-              : 'No proposals in this view yet.'}
-          </p>
+        {!loading && visible.length === 0 && !justApproved && (
+          <div className="approvals-empty jl-empty-box">
+            <JoyfulEmptyScene variant="approvals-clear" />
+            <p className="muted" style={{ margin: 0 }}>
+              {tab === 'pending'
+                ? 'No pending AI agent proposals on this board.'
+                : 'No proposals in this view yet.'}
+            </p>
+          </div>
         )}
 
         <div className="approvals-list">

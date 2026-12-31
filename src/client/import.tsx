@@ -13,6 +13,7 @@ import { BOARD_DEFAULT_VIEWS, BOARD_VIEW_PRESETS, viewPresetLabels } from '../sh
 import { api } from './api'
 import { boardPath, go } from './route'
 import { EMPTY_MEMBERS, useStore } from './store'
+import { JoyfulBoardWalker, triggerMascotCelebration } from './joyfulLine'
 import { messageOf } from './ui'
 
 type HubMode =
@@ -26,6 +27,29 @@ type HubMode =
   | 'monday_file'
   | 'airtable_csv'
 
+const TRELLO_OAUTH_NONCE_KEY = 'woodstack.trello.oauth.nonce'
+
+function createOAuthNonce(): string {
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+function parseTrelloHashToken(hash: string): string | null {
+  const cleaned = hash.replace(/^#/, '')
+  if (!cleaned) return null
+  const params = new URLSearchParams(cleaned)
+  const token = params.get('token')?.trim() ?? ''
+  return token.length >= 16 ? token : null
+}
+
+interface ImportProvidersInfo {
+  trello: {
+    oneClickEnabled: boolean
+    apiKey: string | null
+  }
+}
+
 const SOURCE_TABS: Array<{ id: HubMode; label: string; accept?: string; hint: string }> = [
   {
     id: 'auto_file',
@@ -34,15 +58,15 @@ const SOURCE_TABS: Array<{ id: HubMode; label: string; accept?: string; hint: st
     hint: 'Drop any Trello JSON, Jira CSV, ClickUp CSV, Smartsheet CSV/XLSX, Asana CSV, Monday.com CSV/XLSX, or Airtable CSV export — Woodstack detects the source automatically.',
   },
   {
+    id: 'trello_api',
+    label: 'Connect Trello',
+    hint: 'Connect to Trello with a temporary read-only session to import multiple boards along with all uploaded images, attachments, and card covers. Credentials stay in memory only and are never stored.',
+  },
+  {
     id: 'trello_json',
     label: 'Trello JSON',
     accept: 'application/json,.json',
     hint: 'Upload a Trello board JSON export: lists, cards, checklists, comments, labels, custom fields, and attachment links.',
-  },
-  {
-    id: 'trello_api',
-    label: 'Trello API (Multi-board)',
-    hint: 'Connect temporarily with your Trello API key and token to select multiple boards and download uploaded attachments. Credentials are never stored or logged.',
   },
   {
     id: 'jira_csv',
@@ -97,12 +121,16 @@ export function ImportPage() {
   const members = useStore((s) => s.session?.members) ?? EMPTY_MEMBERS
   const admin = useStore((s) => s.session?.me?.role === 'admin')
 
-  const [tab, setTab] = useState<HubMode>('trello_json')
+  const [tab, setTab] = useState<HubMode>('trello_api')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
+
+  // Server-advertised 1-click OAuth providers (e.g. WOODSTACK_TRELLO_API_KEY)
+  const [providers, setProviders] = useState<ImportProvidersInfo | null>(null)
 
   // Trello API transient credentials (kept in component memory only; never persisted)
   const [apiKey, setApiKey] = useState('')
   const [apiToken, setApiToken] = useState('')
+  const [trelloConnectedViaOAuth, setTrelloConnectedViaOAuth] = useState(false)
   const [trelloBoards, setTrelloBoards] = useState<ImportSourceSummary[]>([])
   const [selectedBoardIds, setSelectedBoardIds] = useState<string[]>([])
   const [downloadAttachments, setDownloadAttachments] = useState(true)
@@ -133,6 +161,48 @@ export function ImportPage() {
 
   useEffect(() => {
     void refreshJobs()
+    let alive = true
+    void api<ImportProvidersInfo>('api/import/v2/providers')
+      .then((info) => {
+        if (alive) setProviders(info)
+      })
+      .catch(() => {
+        /* ignore */
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // Handle 1-click Trello authorize redirect (?trello_auth=1&nonce=...#token=...)
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('trello_auth') !== '1') return
+    const returnedNonce = params.get('nonce') ?? ''
+    const returnedToken = parseTrelloHashToken(window.location.hash)
+    // Strip token and auth query params from the URL immediately so nothing lingers in browser history.
+    window.history.replaceState(null, '', window.location.pathname)
+    let expectedNonce = ''
+    try {
+      expectedNonce = sessionStorage.getItem(TRELLO_OAUTH_NONCE_KEY) ?? ''
+      sessionStorage.removeItem(TRELLO_OAUTH_NONCE_KEY)
+    } catch {
+      /* storage unavailable */
+    }
+    setTab('trello_api')
+    if (!returnedToken) {
+      setError('Trello authorization was cancelled or did not return an access token.')
+      return
+    }
+    if (!expectedNonce || returnedNonce !== expectedNonce) {
+      setError('Trello authorization state check failed. Click Connect Trello to try again.')
+      return
+    }
+    setApiToken(returnedToken)
+    setTrelloConnectedViaOAuth(true)
+    void loadTrelloBoardsWith('', returnedToken)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   function resetPreview() {
@@ -173,13 +243,45 @@ export function ImportPage() {
     }
   }
 
-  async function loadTrelloBoards() {
+  function startTrelloOneClick() {
+    const configuredKey = providers?.trello.apiKey
+    if (!configuredKey) return
+    setError('')
+    const nonce = createOAuthNonce()
+    try {
+      sessionStorage.setItem(TRELLO_OAUTH_NONCE_KEY, nonce)
+    } catch {
+      setError('Browser session storage is required for 1-click Trello authorization.')
+      return
+    }
+    const returnUrl = window.location.origin + window.location.pathname + '?trello_auth=1&nonce=' + encodeURIComponent(nonce)
+    const authUrl = new URL('https://trello.com/1/authorize')
+    authUrl.searchParams.set('expiration', '1hour')
+    authUrl.searchParams.set('name', 'Woodstack Import')
+    authUrl.searchParams.set('scope', 'read')
+    authUrl.searchParams.set('response_type', 'token')
+    authUrl.searchParams.set('key', configuredKey)
+    authUrl.searchParams.set('return_url', returnUrl)
+    window.location.assign(authUrl.toString())
+  }
+
+  function disconnectTrello() {
+    setApiToken('')
+    setTrelloConnectedViaOAuth(false)
+    setTrelloBoards([])
+    setSelectedBoardIds([])
+    resetPreview()
+  }
+
+  async function loadTrelloBoardsWith(keyOverride?: string, tokenOverride?: string) {
+    const effectiveKey = keyOverride !== undefined ? keyOverride : apiKey
+    const effectiveToken = tokenOverride !== undefined ? tokenOverride : apiToken
     setError('')
     setLoadingBoards(true)
     try {
       const data = await api<{ boards: ImportSourceSummary[] }>('api/import/trello/boards', {
         method: 'POST',
-        body: JSON.stringify({ apiKey, apiToken }),
+        body: JSON.stringify({ apiKey: effectiveKey || undefined, apiToken: effectiveToken }),
       })
       setTrelloBoards(data.boards)
       setSelectedBoardIds(data.boards.filter((b) => !b.closed).slice(0, 5).map((b) => b.id))
@@ -188,6 +290,10 @@ export function ImportPage() {
     } finally {
       setLoadingBoards(false)
     }
+  }
+
+  async function loadTrelloBoards() {
+    await loadTrelloBoardsWith()
   }
 
   async function previewTrelloApi() {
@@ -252,6 +358,7 @@ export function ImportPage() {
         created = await api<ImportV2Result>('api/import/v2/commit', { method: 'POST', body: form })
       }
       setResult(created)
+      triggerMascotCelebration('shipped', 'imported & stuck it!')
       void refreshJobs()
     } catch (err) {
       setError(messageOf(err))
@@ -282,6 +389,7 @@ export function ImportPage() {
       <p className="muted">
         Migrate boards, tasks, dependencies, checklists, comments, and custom fields from Trello, Jira, ClickUp, Smartsheet, Asana, Monday.com, or Airtable.
       </p>
+      <JoyfulBoardWalker className="jl-walker-section" scale={0.23} height={38} />
 
       <div className="view-switch" role="tablist" aria-label="Import source" style={{ marginBottom: 14, flexWrap: 'wrap' }}>
         {SOURCE_TABS.map((item) => (
@@ -295,7 +403,7 @@ export function ImportPage() {
               resetPreview()
             }}
           >
-            {item.label}
+            <span>{item.label}</span>
           </button>
         ))}
       </div>
@@ -309,27 +417,93 @@ export function ImportPage() {
 
       {tab === 'trello_api' ? (
         <div className="stack" style={{ marginTop: 12, maxWidth: 640 }}>
-          <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
-            <label className="field" style={{ flex: 1, minWidth: 200 }}>
-              <span className="field-label">Trello API Key</span>
-              <input value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="32-char API key" autoComplete="off" />
-            </label>
-            <label className="field" style={{ flex: 1, minWidth: 200 }}>
-              <span className="field-label">Trello API Token</span>
-              <input
-                type="password"
-                value={apiToken}
-                onChange={(e) => setApiToken(e.target.value)}
-                placeholder="Personal token (never saved)"
-                autoComplete="off"
-              />
-            </label>
-          </div>
-          <div className="row" style={{ gap: 10 }}>
-            <button type="button" className="ghost" disabled={loadingBoards || !apiKey || !apiToken} onClick={() => void loadTrelloBoards()}>
-              {loadingBoards ? 'Loading boards…' : 'Load Trello boards'}
-            </button>
-          </div>
+          {providers?.trello.oneClickEnabled ? (
+            <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              {trelloConnectedViaOAuth && apiToken ? (
+                <>
+                  <span className="banner" style={{ margin: 0 }}>
+                    Connected to Trello (1-hour read-only session)
+                  </span>
+                  <button type="button" className="ghost" disabled={loadingBoards} onClick={() => void loadTrelloBoards()}>
+                    {loadingBoards ? 'Refreshing boards…' : 'Refresh boards'}
+                  </button>
+                  <button type="button" className="ghost" onClick={disconnectTrello}>
+                    Disconnect
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="primary" onClick={startTrelloOneClick}>
+                  Connect Trello (1-click)
+                </button>
+              )}
+            </div>
+          ) : (
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+              Get a personal API key and token at{' '}
+              <a href="https://trello.com/power-ups/admin" target="_blank" rel="noreferrer noopener">
+                trello.com/power-ups/admin
+              </a>{' '}
+              (<strong>Authorization → Trello Auth</strong>). Self-hosted admins can set <code>WOODSTACK_TRELLO_API_KEY</code> to enable 1-click Connect.
+            </p>
+          )}
+
+          {providers?.trello.oneClickEnabled ? (
+            <details style={{ marginTop: 4 }}>
+              <summary className="muted" style={{ cursor: 'pointer', fontSize: 13 }}>
+                Or use your own Trello API key &amp; token
+              </summary>
+              <div className="stack" style={{ marginTop: 10 }}>
+                <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+                  <label className="field" style={{ flex: 1, minWidth: 200 }}>
+                    <span className="field-label">Trello API Key</span>
+                    <input value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="32-char API key" autoComplete="off" />
+                  </label>
+                  <label className="field" style={{ flex: 1, minWidth: 200 }}>
+                    <span className="field-label">Trello API Token</span>
+                    <input
+                      type="password"
+                      value={apiToken}
+                      onChange={(e) => {
+                        setApiToken(e.target.value)
+                        setTrelloConnectedViaOAuth(false)
+                      }}
+                      placeholder="Personal token (never saved)"
+                      autoComplete="off"
+                    />
+                  </label>
+                </div>
+                <div className="row" style={{ gap: 10 }}>
+                  <button type="button" className="ghost" disabled={loadingBoards || !apiToken || (!apiKey && !providers.trello.oneClickEnabled)} onClick={() => void loadTrelloBoards()}>
+                    {loadingBoards ? 'Loading boards…' : 'Load Trello boards'}
+                  </button>
+                </div>
+              </div>
+            </details>
+          ) : (
+            <>
+              <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+                <label className="field" style={{ flex: 1, minWidth: 200 }}>
+                  <span className="field-label">Trello API Key</span>
+                  <input value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="32-char API key" autoComplete="off" />
+                </label>
+                <label className="field" style={{ flex: 1, minWidth: 200 }}>
+                  <span className="field-label">Trello API Token</span>
+                  <input
+                    type="password"
+                    value={apiToken}
+                    onChange={(e) => setApiToken(e.target.value)}
+                    placeholder="Personal token (never saved)"
+                    autoComplete="off"
+                  />
+                </label>
+              </div>
+              <div className="row" style={{ gap: 10 }}>
+                <button type="button" className="ghost" disabled={loadingBoards || !apiKey || !apiToken} onClick={() => void loadTrelloBoards()}>
+                  {loadingBoards ? 'Loading boards…' : 'Load Trello boards'}
+                </button>
+              </div>
+            </>
+          )}
           {trelloBoards.length > 0 && (
             <div className="stack" style={{ marginTop: 8 }}>
               <span className="field-label">Select boards to import ({selectedBoardIds.length} selected)</span>
@@ -360,7 +534,7 @@ export function ImportPage() {
                   checked={downloadAttachments}
                   onChange={(e) => setDownloadAttachments(e.target.checked)}
                 />
-                <span>Download uploaded attachment bytes into Woodstack storage</span>
+                <span>Download uploaded images &amp; attachments into Woodstack storage (restores card covers)</span>
               </label>
               <div>
                 <button type="button" className="primary" disabled={busy || selectedBoardIds.length === 0} onClick={() => void previewTrelloApi()}>
@@ -371,19 +545,39 @@ export function ImportPage() {
           )}
         </div>
       ) : (
-        <label className="ghost" style={{ display: 'inline-block', width: 'fit-content', marginTop: 8 }}>
-          {busy ? 'Analyzing file…' : selectedFile ? 'Choose another file (' + selectedFile.name + ')' : 'Choose ' + activeTab.label + ' file'}
-          <input
-            hidden
-            type="file"
-            accept={activeTab.accept}
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              if (file) void handleFileSelect(file)
-            }}
-          />
-        </label>
+        <div className="stack" style={{ marginTop: 8, maxWidth: 640 }}>
+          {tab === 'trello_json' && (
+            <div className="banner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              <span>
+                Trello JSON exports don&apos;t include uploaded image files or card covers. Want all images and covers imported automatically?
+              </span>
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => {
+                  setTab('trello_api')
+                  setSelectedFile(null)
+                  resetPreview()
+                }}
+              >
+                Use Connect Trello →
+              </button>
+            </div>
+          )}
+          <label className="ghost" style={{ display: 'inline-block', width: 'fit-content' }}>
+            {busy ? 'Analyzing file…' : selectedFile ? 'Choose another file (' + selectedFile.name + ')' : 'Choose ' + activeTab.label + ' file'}
+            <input
+              hidden
+              type="file"
+              accept={activeTab.accept}
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (file) void handleFileSelect(file)
+              }}
+            />
+          </label>
+        </div>
       )}
 
       {error && <p className="banner bad" style={{ marginTop: 12 }}>{error}</p>}

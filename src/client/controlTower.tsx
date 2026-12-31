@@ -43,6 +43,7 @@ import { ganttLabelLayout } from './ganttLabels'
 import { ControlTowerList } from './controlTowerScroll'
 import { ControlTowerAxisTicks } from './controlTowerAxis'
 import { formatShortDayTick } from './controlTowerLayout'
+import { JoyfulBoardWalker } from './joyfulLine'
 import { boardPath, go } from './route'
 import { memberName, useStore, type ActiveReadbackGate, type QueuedReadback } from './store'
 import { Avatar, Dialog, memberById, messageOf } from './ui'
@@ -799,7 +800,9 @@ export function ControlTower({ onNewBoard, templates, archived, renderTile }: Co
   const sectorsPanel = (
     <BoardSectorMatrix
       sectors={sectors}
+      agentNames={agentFleet.map((a) => a.displayName)}
       commsFrequency={commsFrequency}
+      onDark={ctMode === 'dark'}
       onTuneBoard={(boardId) => {
         setCommsFrequency({ kind: 'sector', boardId })
         setCommsExpanded(true)
@@ -1744,12 +1747,16 @@ function CommsAuditTape({ entries }: { entries: AuditLogEntry[] }) {
 
 function BoardSectorMatrix({
   sectors,
+  agentNames,
   commsFrequency,
+  onDark,
   onTuneBoard,
   onNewBoard,
 }: {
   sectors: BoardSectorSummary[]
+  agentNames: string[]
   commsFrequency: CommsFrequency
+  onDark: boolean
   onTuneBoard: (boardId: string) => void
   onNewBoard: () => void
 }) {
@@ -1764,6 +1771,7 @@ function BoardSectorMatrix({
           + New Board
         </button>
       </div>
+      <JoyfulBoardWalker className="jl-walker-ct" agentNames={agentNames} scale={0.22} height={36} onDark={onDark} />
 
       <div className="ct-table-wrap">
         <table className="ct-sector-table">

@@ -244,19 +244,22 @@ describe('Chromium theme contrast', () => {
           await expectReadable(page, theme + ' byoai', '[role=dialog]')
           await page.keyboard.press('Escape')
 
-          await page.getByRole('button', { name: 'Approvals' }).click()
+          await page.locator('.board-tools-rollover > button').click()
+          await page.getByRole('menuitem', { name: 'Approvals' }).click()
           await page.getByRole('dialog').waitFor()
           await page.getByRole('button', { name: 'Gate Settings' }).click()
           await page.locator('.approvals-policy-box').waitFor()
           await expectReadable(page, theme + ' approvals', '[role=dialog]')
           await page.keyboard.press('Escape')
 
-          await page.getByRole('button', { name: 'Audit Log' }).click()
+          await page.locator('.board-tools-rollover > button').click()
+          await page.getByRole('menuitem', { name: 'Audit Log' }).click()
           await page.getByRole('dialog').waitFor()
           await expectReadable(page, theme + ' audit log', '[role=dialog]')
           await page.keyboard.press('Escape')
 
-          await page.getByRole('button', { name: 'Webhooks' }).click()
+          await page.locator('.board-tools-rollover > button').click()
+          await page.getByRole('menuitem', { name: 'Webhooks' }).click()
           await page.getByRole('dialog').waitFor()
           await expectReadable(page, theme + ' webhooks', '[role=dialog]')
           await page.keyboard.press('Escape')
@@ -669,7 +672,8 @@ describe('Chromium pending approval badge contrast', () => {
 
         for (const theme of themes) {
           await page.goto(base + '/b/' + boards[theme], { waitUntil: 'networkidle' })
-          await page.getByRole('button', { name: /^Approvals/ }).click()
+          await page.locator('.board-tools-rollover > button').click()
+          await page.getByRole('menuitem', { name: /^Approvals/ }).click()
           const dialog = page.getByRole('dialog', { name: 'Agent Approvals & Exception Queue' })
           await dialog.waitFor()
           const badge = dialog.locator('.approvals-list .proposal-card.status-pending .proposal-status.st-pending')

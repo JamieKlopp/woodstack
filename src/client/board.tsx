@@ -1,10 +1,9 @@
 const appName = () => getBranding().appName
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { getBranding, themeFallbackCanvas } from '../shared/branding'
 import { BOARD_THEMES } from '../shared/palette'
 import { boardHex, boardTheme, labelHex, onColor } from '../shared/palette'
 import { ThemePicker } from './themePicker'
-import { ThemeDesigner } from './themeDesigner'
 import { boardThemeAttr, customThemeDark, customThemeKind, customThemeStyle, resolveBoardTheme, useRootAccent, useRootCustomTheme } from './customThemeView'
 import type { CustomTheme } from '../shared/customTheme'
 import { isCustomThemeKey } from '../shared/customTheme'
@@ -14,23 +13,27 @@ import { cardMatches, sortCards, type BoardFilters, type CardSort } from '../sha
 import type { DueState } from '../shared/due'
 import type { ActivityEntry, BoardSummary, CardSummary, List, SavedView, Visibility } from '../shared/types'
 import { dueOf, formatWhen } from './format'
-import { ActivityFeed } from './activityFeed'
 import { api, asset } from './api'
-import { CardSheet } from './card'
-import { MiroEmbedSection } from './embedAdmin'
-import { ScheduleView } from './schedule'
-import { TableView } from './table'
-import { RulesDrawer } from './rulesDrawer'
-import { ApprovalsModal } from './approvalsDrawer'
-import { BoardAuditLogModal } from './auditLogPanel'
-import { IntakeFormModal } from './intakeForm'
-import { WorkloadView } from './workload'
-import { WebhooksModal } from './webhooksModal'
 import { boardPath, go } from './route'
 import { viewPresetLabels } from '../shared/viewPresets'
 import { EMPTY_ACTIVE_WORK, EMPTY_CUSTOM_THEMES, EMPTY_MEMBERS, EMPTY_TEMPLATES, memberName, useStore } from './store'
 import { Avatar, Dialog, memberById, Menu, MENU_OPEN_EVENT, MenuItem, messageOf } from './ui'
 import { BulkActionBar, useBulkSelection } from './bulkSelection'
+import { JoyfulBoardWalker, JoyfulEmptyScene, triggerMascotCelebration } from './joyfulLine'
+
+const ThemeDesigner = lazy(() => import('./themeDesigner').then((m) => ({ default: m.ThemeDesigner })))
+const ActivityFeed = lazy(() => import('./activityFeed').then((m) => ({ default: m.ActivityFeed })))
+const CardSheet = lazy(() => import('./card').then((m) => ({ default: m.CardSheet })))
+const MiroEmbedSection = lazy(() => import('./embedAdmin').then((m) => ({ default: m.MiroEmbedSection })))
+const ScheduleView = lazy(() => import('./schedule').then((m) => ({ default: m.ScheduleView })))
+const TableView = lazy(() => import('./table').then((m) => ({ default: m.TableView })))
+const RulesDrawer = lazy(() => import('./rulesDrawer').then((m) => ({ default: m.RulesDrawer })))
+const ApprovalsModal = lazy(() => import('./approvalsDrawer').then((m) => ({ default: m.ApprovalsModal })))
+const BoardAuditLogModal = lazy(() => import('./auditLogPanel').then((m) => ({ default: m.BoardAuditLogModal })))
+const IntakeFormModal = lazy(() => import('./intakeForm').then((m) => ({ default: m.IntakeFormModal })))
+const WorkloadView = lazy(() => import('./workload').then((m) => ({ default: m.WorkloadView })))
+const WebhooksModal = lazy(() => import('./webhooksModal').then((m) => ({ default: m.WebhooksModal })))
+const AgentConnectGuide = lazy(() => import('./agentConnectGuide').then((m) => ({ default: m.AgentConnectGuide })))
 
 type Drag =
   | { kind: 'card'; id: string; width: number; offsetX: number; offsetY: number; x: number; y: number; overList: string; overIndex: number }
@@ -167,7 +170,60 @@ export function BoardPage({ boardId, view, cardId }: { boardId: string; view: Bo
   const [webhooksOpen, setWebhooksOpen] = useState(false)
   const [approvalsOpen, setApprovalsOpen] = useState(false)
   const [auditLogOpen, setAuditLogOpen] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [toolsHovered, setToolsHovered] = useState(false)
+  const [toolsPinned, setToolsPinned] = useState(false)
+  const toolsOpen = toolsHovered || toolsPinned
+  const toolsRef = useRef<HTMLDivElement>(null)
+  const toolsCloseTimer = useRef<number | null>(null)
   const [pendingProposals, setPendingProposals] = useState(0)
+
+  const closeToolsMenu = () => {
+    if (toolsCloseTimer.current !== null) {
+      window.clearTimeout(toolsCloseTimer.current)
+      toolsCloseTimer.current = null
+    }
+    setToolsHovered(false)
+    setToolsPinned(false)
+  }
+
+  const openToolsHover = () => {
+    if (toolsCloseTimer.current !== null) {
+      window.clearTimeout(toolsCloseTimer.current)
+      toolsCloseTimer.current = null
+    }
+    setToolsHovered(true)
+  }
+
+  const scheduleCloseToolsHover = () => {
+    if (toolsCloseTimer.current !== null) window.clearTimeout(toolsCloseTimer.current)
+    toolsCloseTimer.current = window.setTimeout(() => {
+      setToolsHovered(false)
+      toolsCloseTimer.current = null
+    }, 180)
+  }
+
+  useEffect(() => {
+    if (!toolsOpen) return
+    const onPointerDown = (event: MouseEvent) => {
+      if (toolsRef.current && !toolsRef.current.contains(event.target as Node)) closeToolsMenu()
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeToolsMenu()
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [toolsOpen])
+
+  useEffect(() => {
+    return () => {
+      if (toolsCloseTimer.current !== null) window.clearTimeout(toolsCloseTimer.current)
+    }
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -334,6 +390,9 @@ export function BoardPage({ boardId, view, cardId }: { boardId: string; view: Bo
     try {
       await api(`api/cards/${id}/move`, { method: 'POST', body: JSON.stringify({ listId, index }) })
       const title = current!.lists.find((list) => list.id === listId)?.title ?? 'another list'
+      if (/\b(done|complete|completed|shipped)\b/i.test(title)) {
+        triggerMascotCelebration('shipped')
+      }
       showToast({
         text: `Moved to ${title}`,
         undo: async () => {
@@ -562,62 +621,210 @@ export function BoardPage({ boardId, view, cardId }: { boardId: string; view: Bo
     >
       <header className="board-head">
         <div className="board-title-row">
-          <span className="board-tick" />
-          <h1 className="board-title">{board.title}</h1>
-          {!board.canEdit && !board.archivedAt && <span className="viewer-badge" title="Read-only access">Viewer</span>}
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={board.starred ? 'Unstar board' : 'Star board'}
-            onClick={() => void api(`api/boards/${board.id}/star`, { method: 'POST', body: JSON.stringify({ starred: !board.starred }) }).then(() => loadBoard(board.id))}
-          >
-            {board.starred ? '★' : '☆'}
-          </button>
-          <div className="avatar-stack">
-            {current.members.slice(0, 5).map((entry) => {
-              const person = memberById(members, entry.memberId)
-              return person ? <Avatar key={entry.memberId} person={person} size={26} /> : null
-            })}
-          </div>
-          <div className="board-tools">
-            <MiroSyncButton boardId={board.id} canSync={board.canEdit && !board.archivedAt} />
+          <div className="board-identity">
+            <span className="board-tick" />
+            <h1 className="board-title">{board.title}</h1>
+            {!board.canEdit && !board.archivedAt && <span className="viewer-badge" title="Read-only access">Viewer</span>}
             <button
               type="button"
-              className={pendingProposals > 0 ? 'ghost approvals-btn has-pending' : 'ghost approvals-btn'}
-              onClick={() => setApprovalsOpen(true)}
+              className="icon-btn board-star-btn"
+              aria-label={board.starred ? 'Unstar board' : 'Star board'}
+              onClick={() => void api(`api/boards/${board.id}/star`, { method: 'POST', body: JSON.stringify({ starred: !board.starred }) }).then(() => loadBoard(board.id))}
             >
-              Approvals
-              {pendingProposals > 0 && <span className="approvals-badge">{pendingProposals}</span>}
+              {board.starred ? '★' : '☆'}
             </button>
-            <button type="button" className="ghost" onClick={() => setAuditLogOpen(true)}>
-              Audit Log
-            </button>
-            <button type="button" className="ghost" onClick={() => setRulesOpen(true)}>
-              Rules
-            </button>
-            {board.canAdmin && !board.archivedAt && (
-              <>
-                <button type="button" className="ghost" onClick={() => setIntakeOpen(true)}>
-                  Intake Form
-                </button>
-                <button type="button" className="ghost" onClick={() => setWebhooksOpen(true)}>
-                  Webhooks
-                </button>
-              </>
-            )}
-            <button type="button" className="ghost" onClick={() => go(boardPath(board.id, '/archive'))}>
-              Archive
-            </button>
-            <button type="button" className="ghost" onClick={() => go(boardPath(board.id, '/activity'))}>
-              Activity
-            </button>
-            <button type="button" className="ghost" onClick={() => setHelp(true)} aria-label="Keyboard help">
-              ?
-            </button>
-            <button type="button" className="primary" onClick={() => setSettings(true)}>
-              Board
+            <div className="avatar-stack">
+              {current.members.slice(0, 5).map((entry) => {
+                const person = memberById(members, entry.memberId)
+                return person ? <Avatar key={entry.memberId} person={person} size={24} /> : null
+              })}
+            </div>
+          </div>
+
+          <span className="board-head-divider" aria-hidden="true" />
+
+          <div className="view-switch" role="tablist" aria-label="Board view">
+            {(
+              [
+                ['board', 'Board'],
+                ['calendar', 'Calendar'],
+                ['timeline', 'Timeline'],
+                ['gantt', 'Gantt'],
+                ['table', 'Table'],
+                ['workload', 'Workload'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-current={view === key || (key === 'board' && view === 'card') ? 'page' : undefined}
+                onClick={() => go(boardPath(board.id, key === 'board' ? '' : `/${key}`))}
+              >
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="board-tools">
+            <MiroSyncButton boardId={board.id} canSync={board.canEdit && !board.archivedAt} />
+            {(() => {
+              const activeFilterCount =
+                (filters.q.trim() ? 1 : 0) +
+                (filters.member ? 1 : 0) +
+                (filters.due ? 1 : 0) +
+                (filters.files ? 1 : 0) +
+                filters.labels.length +
+                (sort !== 'position' ? 1 : 0)
+              return (
+                <>
+                  <button
+                    type="button"
+                    className={filtersOpen || activeFilterCount > 0 ? 'ghost ws-para-btn filter-toggle-btn is-active' : 'ghost ws-para-btn filter-toggle-btn'}
+                    aria-expanded={filtersOpen}
+                    aria-controls="board-filters-tray"
+                    onClick={() => setFiltersOpen((open) => !open)}
+                  >
+                    <span className="ws-unslant">
+                      <span>Filter</span>
+                      {activeFilterCount > 0 && <span className="filter-count-badge">{activeFilterCount}</span>}
+                    </span>
+                  </button>
+                  {activeFilterCount > 0 && !filtersOpen && (
+                    <button
+                      type="button"
+                      className="text-btn filter-quick-clear"
+                      onClick={() => {
+                        setFilters({ q: '', member: '', due: '', files: false, labels: [] })
+                        setSort('position')
+                      }}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </>
+              )
+            })()}
+            <div
+              ref={toolsRef}
+              className="board-tools-rollover"
+              onMouseEnter={openToolsHover}
+              onMouseLeave={scheduleCloseToolsHover}
+            >
+              <button
+                type="button"
+                className={pendingProposals > 0 ? 'ghost ws-para-btn tools-trigger-btn has-pending' : 'ghost ws-para-btn tools-trigger-btn'}
+                aria-haspopup="menu"
+                aria-expanded={toolsOpen}
+                onClick={() => {
+                  if (toolsPinned) closeToolsMenu()
+                  else setToolsPinned(true)
+                }}
+              >
+                <span className="ws-unslant">
+                  <span>Tools</span>
+                  {pendingProposals > 0 && <span className="approvals-badge">{pendingProposals}</span>}
+                  <span className="tools-caret" aria-hidden="true">▾</span>
+                </span>
+              </button>
+              {toolsOpen && (
+                <div className="menu-pop board-tools-pop" role="menu" aria-label="Board tools">
+                  <div className="board-tools-group-label">Governance &amp; Automation</div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={pendingProposals > 0 ? 'board-tools-item has-pending' : 'board-tools-item'}
+                    onClick={() => { closeToolsMenu(); setApprovalsOpen(true) }}
+                  >
+                    <span>Approvals</span>
+                    {pendingProposals > 0 && <span className="approvals-badge">{pendingProposals}</span>}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="board-tools-item"
+                    onClick={() => { closeToolsMenu(); setAuditLogOpen(true) }}
+                  >
+                    <span>Audit Log</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="board-tools-item"
+                    onClick={() => { closeToolsMenu(); setRulesOpen(true) }}
+                  >
+                    <span>Rules</span>
+                  </button>
+                  {board.canAdmin && !board.archivedAt && (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="board-tools-item"
+                        onClick={() => { closeToolsMenu(); setIntakeOpen(true) }}
+                      >
+                        <span>Intake Form</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="board-tools-item"
+                        onClick={() => { closeToolsMenu(); setWebhooksOpen(true) }}
+                      >
+                        <span>Webhooks</span>
+                      </button>
+                    </>
+                  )}
+                  <div className="board-tools-sep" role="separator" />
+                  <div className="board-tools-group-label">History &amp; Help</div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="board-tools-item"
+                    onClick={() => { closeToolsMenu(); go(boardPath(board.id, '/archive')) }}
+                  >
+                    <span>Archive</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="board-tools-item"
+                    onClick={() => { closeToolsMenu(); go(boardPath(board.id, '/activity')) }}
+                  >
+                    <span>Activity</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="board-tools-item"
+                    aria-label="Keyboard help"
+                    onClick={() => { closeToolsMenu(); setHelp(true) }}
+                  >
+                    <span>Keyboard shortcuts</span>
+                    <kbd>?</kbd>
+                  </button>
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              className={settings ? 'primary ws-para-btn is-active' : 'primary ws-para-btn'}
+              aria-expanded={settings}
+              onClick={() => setSettings(true)}
+            >
+              <span className="ws-unslant">Board</span>
             </button>
           </div>
+          <JoyfulBoardWalker
+            className="jl-walker-board"
+            overlay
+            showFloor={false}
+            agentNames={current.members
+              .map((entry) => memberById(members, entry.memberId))
+              .filter((person) => !!person && person.memberType === 'agent' && !person.deactivated)
+              .map((person) => person!.displayName)}
+            scale={0.22}
+            height={36}
+          />
         </div>
         {board.archivedAt && (
           <p className="banner">
@@ -629,104 +836,109 @@ export function BoardPage({ boardId, view, cardId }: { boardId: string; view: Bo
             )}
           </p>
         )}
-        <div className="view-switch" role="tablist" aria-label="Board view">
-          {(
-            [
-              ['board', 'Board'],
-              ['calendar', 'Calendar'],
-              ['timeline', 'Timeline'],
-              ['gantt', 'Gantt'],
-              ['table', 'Table'],
-              ['workload', 'Workload'],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              aria-current={view === key || (key === 'board' && view === 'card') ? 'page' : undefined}
-              onClick={() => go(boardPath(board.id, key === 'board' ? '' : `/${key}`))}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
         {miro && view === 'board' && <MiroStrip url={board.miroUrl!} />}
-        <div className="filters">
-          <input aria-label="Filter cards on this board" placeholder="Filter by title" value={filters.q} onChange={(event) => setFilters({ ...filters, q: event.target.value })} />
-          <select aria-label="Filter by person" value={filters.member} onChange={(event) => setFilters({ ...filters, member: event.target.value })}>
-            <option value="">Anyone</option>
-            {members.filter((member) => !member.deactivated).map((member) => (
-              <option key={member.id} value={member.id}>{member.displayName}</option>
-            ))}
-          </select>
-          <select aria-label="Filter by due date" value={filters.due} onChange={(event) => setFilters({ ...filters, due: event.target.value as '' | DueState })}>
-            <option value="">Any due date</option>
-            <option value="overdue">Overdue</option>
-            <option value="soon">Due soon</option>
-            <option value="later">Due later</option>
-            <option value="complete">Complete</option>
-            <option value="none">No due date</option>
-          </select>
-          <label className="check">
-            <input type="checkbox" checked={filters.files} onChange={(event) => setFilters({ ...filters, files: event.target.checked })} />
-            Has a file
-          </label>
-          <select aria-label="Sort cards" value={sort} onChange={(event) => setSort(event.target.value as CardSort)}>
-            <option value="position">Sort by position</option>
-            <option value="due">Sort by due date</option>
-            <option value="title">Sort by title</option>
-            <option value="label">Sort by label</option>
-          </select>
-          {filtering && (
-            <button type="button" className="text-btn" onClick={() => { setFilters({ q: '', member: '', due: '', files: false, labels: [] }); setSort('position') }}>
-              Clear
-            </button>
-          )}
-          {board.canEdit && !board.archivedAt && (
-            savingView ? (
-              <span className="saved-view-form">
-                <input
-                  aria-label="Saved view name"
-                  placeholder="View name…"
-                  value={newViewName}
-                  onChange={(e) => setNewViewName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') { setSavingView(false); setNewViewName('') }
-                  }}
-                />
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={!newViewName.trim()}
-                  onClick={async () => {
-                    try {
-                      const viewType = view === 'table' || view === 'timeline' || view === 'gantt' || view === 'calendar' || view === 'workload' ? view : 'board'
-                      const res = await api<{ view: SavedView }>(`api/boards/${encodeURIComponent(board.id)}/saved-views`, {
-                        method: 'POST',
-                        body: JSON.stringify({ name: newViewName.trim(), viewType, filter: { ...filters, sort } }),
-                      })
-                      setSavedViews((prev) => [...prev, res.view])
-                      setNewViewName('')
-                      setSavingView(false)
-                      showToast({ text: `Saved view "${res.view.name}"` })
-                    } catch (err) {
-                      showToast({ text: messageOf(err) })
-                    }
-                  }}
-                >
-                  Save
+        {filtersOpen && (
+          <div id="board-filters-tray" className="filters-tray">
+            <div className="filters">
+              <input aria-label="Filter cards on this board" placeholder="Filter by title" value={filters.q} onChange={(event) => setFilters({ ...filters, q: event.target.value })} />
+              <select aria-label="Filter by person" value={filters.member} onChange={(event) => setFilters({ ...filters, member: event.target.value })}>
+                <option value="">Anyone</option>
+                {members.filter((member) => !member.deactivated).map((member) => (
+                  <option key={member.id} value={member.id}>{member.displayName}</option>
+                ))}
+              </select>
+              <select aria-label="Filter by due date" value={filters.due} onChange={(event) => setFilters({ ...filters, due: event.target.value as '' | DueState })}>
+                <option value="">Any due date</option>
+                <option value="overdue">Overdue</option>
+                <option value="soon">Due soon</option>
+                <option value="later">Due later</option>
+                <option value="complete">Complete</option>
+                <option value="none">No due date</option>
+              </select>
+              <label className="check">
+                <input type="checkbox" checked={filters.files} onChange={(event) => setFilters({ ...filters, files: event.target.checked })} />
+                Has a file
+              </label>
+              <select aria-label="Sort cards" value={sort} onChange={(event) => setSort(event.target.value as CardSort)}>
+                <option value="position">Sort by position</option>
+                <option value="due">Sort by due date</option>
+                <option value="title">Sort by title</option>
+                <option value="label">Sort by label</option>
+              </select>
+              {filtering && (
+                <button type="button" className="text-btn" onClick={() => { setFilters({ q: '', member: '', due: '', files: false, labels: [] }); setSort('position') }}>
+                  Clear
                 </button>
-                <button type="button" className="text-btn" onClick={() => { setSavingView(false); setNewViewName('') }}>
-                  Cancel
-                </button>
-              </span>
-            ) : (
-              <button type="button" className="text-btn" onClick={() => setSavingView(true)}>
-                + Save view
-              </button>
-            )
-          )}
-        </div>
+              )}
+              {board.canEdit && !board.archivedAt && (
+                savingView ? (
+                  <span className="saved-view-form">
+                    <input
+                      aria-label="Saved view name"
+                      placeholder="View name…"
+                      value={newViewName}
+                      onChange={(e) => setNewViewName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') { setSavingView(false); setNewViewName('') }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="primary ws-para-btn"
+                      disabled={!newViewName.trim()}
+                      onClick={async () => {
+                        try {
+                          const viewType = view === 'table' || view === 'timeline' || view === 'gantt' || view === 'calendar' || view === 'workload' ? view : 'board'
+                          const res = await api<{ view: SavedView }>(`api/boards/${encodeURIComponent(board.id)}/saved-views`, {
+                            method: 'POST',
+                            body: JSON.stringify({ name: newViewName.trim(), viewType, filter: { ...filters, sort } }),
+                          })
+                          setSavedViews((prev) => [...prev, res.view])
+                          setNewViewName('')
+                          setSavingView(false)
+                          showToast({ text: `Saved view "${res.view.name}"` })
+                        } catch (err) {
+                          showToast({ text: messageOf(err) })
+                        }
+                      }}
+                    >
+                      <span className="ws-unslant">Save</span>
+                    </button>
+                    <button type="button" className="text-btn" onClick={() => { setSavingView(false); setNewViewName('') }}>
+                      Cancel
+                    </button>
+                  </span>
+                ) : (
+                  <button type="button" className="text-btn" onClick={() => setSavingView(true)}>
+                    + Save view
+                  </button>
+                )
+              )}
+            </div>
+            {current.labels.length > 0 && (view === 'board' || view === 'card' || scheduleView) && (
+              <div className="label-filter" aria-label="Filter by label">
+                {current.labels.map((label) => {
+                  const on = filters.labels.includes(label.id)
+                  return (
+                    <button
+                      key={label.id}
+                      type="button"
+                      className={on ? 'on' : undefined}
+                      style={{ background: labelHex(label.color), color: onColor(labelHex(label.color)) }}
+                      aria-pressed={on}
+                      onClick={() => setFilters({
+                        ...filters,
+                        labels: on ? filters.labels.filter((id) => id !== label.id) : [...filters.labels, label.id],
+                      })}
+                    >
+                      <span>{label.name || label.color}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )}
         {savedViews.length > 0 && (
           <div className="saved-views-bar" aria-label="Saved views">
             <span className="muted saved-views-label">Saved views:</span>
@@ -747,7 +959,7 @@ export function BoardPage({ boardId, view, cardId }: { boardId: string; view: Bo
                     go(boardPath(board.id, sv.viewType === 'board' ? '' : `/${sv.viewType}`))
                   }}
                 >
-                  {sv.name}
+                  <span>{sv.name}</span>
                 </button>
                 {board.canEdit && (
                   <button
@@ -763,36 +975,14 @@ export function BoardPage({ boardId, view, cardId }: { boardId: string; view: Bo
                       }
                     }}
                   >
-                    ×
+                    <span>×</span>
                   </button>
                 )}
               </span>
             ))}
           </div>
         )}
-        {current.labels.length > 0 && (view === 'board' || view === 'card' || scheduleView) && (
-          <div className="label-filter" aria-label="Filter by label">
-            {current.labels.map((label) => {
-              const on = filters.labels.includes(label.id)
-              return (
-                <button
-                  key={label.id}
-                  type="button"
-                  className={on ? 'on' : undefined}
-                  style={{ background: labelHex(label.color), color: onColor(labelHex(label.color)) }}
-                  aria-pressed={on}
-                  onClick={() => setFilters({
-                    ...filters,
-                    labels: on ? filters.labels.filter((id) => id !== label.id) : [...filters.labels, label.id],
-                  })}
-                >
-                  {label.name || label.color}
-                </button>
-              )
-            })}
-          </div>
-        )}
-        {filtering && !scheduleView && <p className="muted" style={{ margin: 0 }}>Filters are on, so cards stay put. Clear them to drag.</p>}
+        {filtering && !scheduleView && <p className="muted" style={{ margin: 0, fontSize: 12 }}>Filters are on, so cards stay put. Clear them to drag.</p>}
         <p className="swipe-hint">Swipe sideways for the next list.</p>
       </header>
       {view === 'archive' ? (
@@ -800,24 +990,30 @@ export function BoardPage({ boardId, view, cardId }: { boardId: string; view: Bo
       ) : view === 'activity' ? (
         <ActivityView boardId={boardId} />
       ) : scheduleView ? (
-        <ScheduleView
-          snapshot={current}
-          mode={view}
-          filters={filters}
-          onOpen={(id) => go(boardPath(boardId, `/${view}?card=${encodeURIComponent(id)}`))}
-        />
+        <Suspense fallback={<div className="muted" style={{ padding: 24 }}>Loading view…</div>}>
+          <ScheduleView
+            snapshot={current}
+            mode={view}
+            filters={filters}
+            onOpen={(id) => go(boardPath(boardId, `/${view}?card=${encodeURIComponent(id)}`))}
+          />
+        </Suspense>
       ) : view === 'table' ? (
-        <TableView
-          snapshot={current}
-          members={members}
-          filterCard={visibleCard}
-          onOpen={(id) => go(boardPath(boardId, '/table?card=' + encodeURIComponent(id)))}
-          selectable={board.canEdit && !board.archivedAt}
-          selectedIds={bulk.selectedIds}
-          onToggleSelect={bulk.toggle}
-        />
+        <Suspense fallback={<div className="muted" style={{ padding: 24 }}>Loading table…</div>}>
+          <TableView
+            snapshot={current}
+            members={members}
+            filterCard={visibleCard}
+            onOpen={(id) => go(boardPath(boardId, '/table?card=' + encodeURIComponent(id)))}
+            selectable={board.canEdit && !board.archivedAt}
+            selectedIds={bulk.selectedIds}
+            onToggleSelect={bulk.toggle}
+          />
+        </Suspense>
       ) : view === 'workload' ? (
-        <WorkloadView snapshot={current} members={members} filterCard={visibleCard} onOpen={(id) => go(boardPath(boardId, `/workload?card=${encodeURIComponent(id)}`))} onRefresh={() => loadBoard(boardId)} />
+        <Suspense fallback={<div className="muted" style={{ padding: 24 }}>Loading workload…</div>}>
+          <WorkloadView snapshot={current} members={members} filterCard={visibleCard} onOpen={(id) => go(boardPath(boardId, `/workload?card=${encodeURIComponent(id)}`))} onRefresh={() => loadBoard(boardId)} />
+        </Suspense>
       ) : (
         <div className="board-scroll">
           {renderLists()}
@@ -838,11 +1034,13 @@ export function BoardPage({ boardId, view, cardId }: { boardId: string; view: Bo
         />
       )}
       {sheetId && view !== 'archive' && view !== 'activity' && (
-        <CardSheet
-          cardId={sheetId}
-          boardId={boardId}
-          onClose={() => go(boardPath(boardId, view === 'card' || view === 'board' ? '' : `/${view}`))}
-        />
+        <Suspense fallback={null}>
+          <CardSheet
+            cardId={sheetId}
+            boardId={boardId}
+            onClose={() => go(boardPath(boardId, view === 'card' || view === 'board' ? '' : `/${view}`))}
+          />
+        </Suspense>
       )}
       {draggingCard && drag?.kind === 'card' && (
         <div className="drag-ghost card" style={{ width: drag.width, left: drag.x - drag.offsetX, top: drag.y - drag.offsetY }}>
@@ -851,27 +1049,29 @@ export function BoardPage({ boardId, view, cardId }: { boardId: string; view: Bo
       )}
       {help && <Help onClose={() => setHelp(false)} />}
       {settings && <BoardSettings board={board} onClose={() => setSettings(false)} />}
-      {rulesOpen && <RulesDrawer boardId={boardId} canEdit={board.canEdit && !board.archivedAt} onClose={() => setRulesOpen(false)} />}
-      {intakeOpen && snapshot && <IntakeFormModal boardId={boardId} lists={snapshot.lists} customFields={snapshot.customFields ?? []} onClose={() => setIntakeOpen(false)} />}
-      {webhooksOpen && snapshot && <WebhooksModal boardId={boardId} onClose={() => setWebhooksOpen(false)} />}
-      {approvalsOpen && (
-        <ApprovalsModal
-          boardId={boardId}
-          canEdit={board.canEdit && !board.archivedAt}
-          canAdmin={board.canAdmin && !board.archivedAt}
-          onClose={() => setApprovalsOpen(false)}
-          onBoardChanged={() => {
-            void loadBoard(boardId)
-          }}
-        />
-      )}
-      {auditLogOpen && (
-        <BoardAuditLogModal
-          boardId={boardId}
-          members={members}
-          onClose={() => setAuditLogOpen(false)}
-        />
-      )}
+      <Suspense fallback={null}>
+        {rulesOpen && <RulesDrawer boardId={boardId} canEdit={board.canEdit && !board.archivedAt} onClose={() => setRulesOpen(false)} />}
+        {intakeOpen && snapshot && <IntakeFormModal boardId={boardId} lists={snapshot.lists} customFields={snapshot.customFields ?? []} onClose={() => setIntakeOpen(false)} />}
+        {webhooksOpen && snapshot && <WebhooksModal boardId={boardId} onClose={() => setWebhooksOpen(false)} />}
+        {approvalsOpen && (
+          <ApprovalsModal
+            boardId={boardId}
+            canEdit={board.canEdit && !board.archivedAt}
+            canAdmin={board.canAdmin && !board.archivedAt}
+            onClose={() => setApprovalsOpen(false)}
+            onBoardChanged={() => {
+              void loadBoard(boardId)
+            }}
+          />
+        )}
+        {auditLogOpen && (
+          <BoardAuditLogModal
+            boardId={boardId}
+            members={members}
+            onClose={() => setAuditLogOpen(false)}
+          />
+        )}
+      </Suspense>
     </div>
   )
 
@@ -1275,7 +1475,12 @@ function ListColumn(props: {
         {items.map((item) => (
           <div key={item.key}>{item.node}</div>
         ))}
-        {shown.length === 0 && !placeholder && <p className="empty">Nothing here yet.</p>}
+        {shown.length === 0 && !placeholder && (
+          <div className="empty jl-empty-col">
+            <JoyfulEmptyScene variant="list" compact />
+            <p style={{ margin: 0 }}>Nothing here yet.</p>
+          </div>
+        )}
       </div>
       {props.canEdit && (
         <div className="composer">
@@ -1510,8 +1715,14 @@ function AddList({ boardId, label = 'Add a list' }: { boardId: string; label?: s
   const showToast = useStore((s) => s.showToast)
   if (!open) {
     return (
-      <button type="button" className="ghost" style={{ alignSelf: 'flex-start' }} onClick={() => setOpen(true)}>
-        {label}
+      <button
+        type="button"
+        className="add-list-btn"
+        aria-label={label}
+        title={label}
+        onClick={() => setOpen(true)}
+      >
+        +
       </button>
     )
   }
@@ -1638,7 +1849,9 @@ function BoardSettings({ board, onClose }: { board: BoardSummary; onClose: () =>
       <BackgroundControls board={board} onError={setError} />
       <BoardJiraMap boardId={board.id} />
       <BoardPeople boardId={board.id} canAdmin={board.canAdmin} members={members} />
-      <MiroEmbedSection boardId={board.id} canAdmin={board.canAdmin} />
+      <Suspense fallback={null}>
+        <MiroEmbedSection boardId={board.id} canAdmin={board.canAdmin} />
+      </Suspense>
       {error && <p className="banner bad">{error}</p>}
       {board.canAdmin && !board.archivedAt && (
         <div className="row">
@@ -1954,20 +2167,22 @@ function BackgroundControls({ board, onError }: { board: BoardSummary; onError: 
         showAutoTheme
       />
       {designer && (
-        <ThemeDesigner
-          editing={designer.editing}
-          startFrom={theme}
-          thumbnailTokens={board.thumbnailThemeTokens ?? null}
-          backgroundTokens={board.backgroundThemeTokens ?? null}
-          canApply={canDesign}
-          onClose={() => setDesigner(null)}
-          onSaved={async (saved, apply) => {
-            if (apply) {
-              await api(`api/boards/${board.id}`, { method: 'PATCH', body: JSON.stringify({ theme: saved.key }) })
-            }
-            await loadBoard(board.id)
-          }}
-        />
+        <Suspense fallback={null}>
+          <ThemeDesigner
+            editing={designer.editing}
+            startFrom={theme}
+            thumbnailTokens={board.thumbnailThemeTokens ?? null}
+            backgroundTokens={board.backgroundThemeTokens ?? null}
+            canApply={canDesign}
+            onClose={() => setDesigner(null)}
+            onSaved={async (saved, apply) => {
+              if (apply) {
+                await api(`api/boards/${board.id}`, { method: 'PATCH', body: JSON.stringify({ theme: saved.key }) })
+              }
+              await loadBoard(board.id)
+            }}
+          />
+        </Suspense>
       )}
       {!board.canAdmin && <p className="muted">Only board admins can change the theme.</p>}
       {getBranding().backgroundSwatches.length > 0 && (
@@ -2120,14 +2335,79 @@ function BoardJiraMap({ boardId }: { boardId: string }) {
 
 function BoardPeople({ boardId, canAdmin, members }: { boardId: string; canAdmin: boolean; members: import('../shared/types').Member[] }) {
   const snapshot = useStore((s) => s.snapshot)
+  const isWorkspaceAdmin = useStore((s) => s.session?.me?.role === 'admin')
+  const meId = useStore((s) => s.session?.me?.id ?? '')
   const loadBoard = useStore((s) => s.loadBoard)
+  const loadSession = useStore((s) => s.loadSession)
   const showToast = useStore((s) => s.showToast)
   const [addRole, setAddRole] = useState<'member' | 'admin' | 'viewer' | 'observer'>('member')
+  const [addingAgent, setAddingAgent] = useState(false)
+  const [agentName, setAgentName] = useState('')
+  const [agentProvider, setAgentProvider] = useState('')
+  const [agentRole, setAgentRole] = useState<'member' | 'viewer'>('member')
+  const [agentBusy, setAgentBusy] = useState(false)
+  const [agentErr, setAgentErr] = useState('')
+  const [createdAgentToken, setCreatedAgentToken] = useState<{
+    agentName: string
+    token: string
+    provider?: string | null
+    addedBoards: Array<{ id: string; title: string }>
+  } | null>(null)
   if (!snapshot || snapshot.board.id !== boardId) return null
   const onBoard = new Set(snapshot.members.map((member) => member.memberId))
+
+  async function createBoardAgent() {
+    if (!agentName.trim()) return
+    setAgentBusy(true)
+    setAgentErr('')
+    try {
+      const res = await api<{
+        agent: { member: { id: string; displayName: string; agentMeta?: { provider?: string } | null } }
+        token?: string
+        addedBoards?: Array<{ id: string; title: string }>
+      }>('api/admin/agents', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: agentName.trim(),
+          role: agentRole,
+          agentMeta: {
+            ...(agentProvider.trim() ? { provider: agentProvider.trim() } : {}),
+            ...(meId ? { ownerMemberId: meId } : {}),
+            approvalPolicy: { mode: 'inherit' },
+          },
+          mintToken: true,
+          tokenScopes: agentRole === 'viewer' ? ['read'] : ['read', 'write'],
+          boardIds: [boardId],
+          scopeTokenToBoards: true,
+        }),
+      })
+      const addedBoards = res.addedBoards ?? [{ id: boardId, title: snapshot!.board.title }]
+      if (res.token) {
+        setCreatedAgentToken({
+          agentName: res.agent.member.displayName,
+          token: res.token,
+          provider: res.agent.member.agentMeta?.provider ?? agentProvider.trim(),
+          addedBoards,
+        })
+      }
+      setAgentName('')
+      setAgentProvider('')
+      setAddingAgent(false)
+      await Promise.all([loadSession(), loadBoard(boardId)])
+      showToast({
+        text: `🎉 ${res.agent.member.displayName} joined the team — they're already part of “${snapshot!.board.title}”!`,
+      })
+      triggerMascotCelebration('joined', `${res.agent.member.displayName} joined.`)
+    } catch (err) {
+      setAgentErr(messageOf(err))
+    } finally {
+      setAgentBusy(false)
+    }
+  }
+
   return (
     <div className="stack">
-      <strong>People on this board</strong>
+      <strong>People &amp; AI teammates on this board</strong>
       {snapshot.members.map((entry) => {
         const person = memberById(members, entry.memberId)
         if (!person) return null
@@ -2135,6 +2415,7 @@ function BoardPeople({ boardId, canAdmin, members }: { boardId: string; canAdmin
           <div key={entry.memberId} className="split">
             <span className="row">
               <Avatar person={person} size={24} /> {person.displayName}
+              {person.memberType === 'agent' && <span className="role-badge">AI</span>}
               {entry.role === 'admin' && <span className="role-badge">Board admin</span>}
             </span>
             {canAdmin ? (
@@ -2181,17 +2462,74 @@ function BoardPeople({ boardId, canAdmin, members }: { boardId: string; canAdmin
           onChange={(event) => {
             const memberId = event.target.value
             if (!memberId) return
+            const chosen = memberById(members, memberId)
             void api(`api/boards/${boardId}/members`, { method: 'POST', body: JSON.stringify({ memberId, role: addRole }) })
               .then(() => loadBoard(boardId))
+              .then(() => {
+                if (chosen) {
+                  showToast({ text: `🎉 Added ${chosen.displayName} to “${snapshot.board.title}”!` })
+                }
+              })
               .catch((err) => showToast({ text: messageOf(err) }))
           }}
         >
           <option value="">Add someone…</option>
           {members.filter((member) => !member.deactivated && !onBoard.has(member.id)).map((member) => (
-            <option key={member.id} value={member.id}>{member.displayName}</option>
+            <option key={member.id} value={member.id}>
+              {member.displayName}{member.memberType === 'agent' ? ' (AI)' : ''}
+            </option>
           ))}
         </select>
+        {isWorkspaceAdmin && (
+          <button type="button" className="ghost" onClick={() => setAddingAgent((v) => !v)}>
+            {addingAgent ? 'Cancel' : '+ New AI Teammate'}
+          </button>
+        )}
         </div>
+      )}
+      {isWorkspaceAdmin && addingAgent && (
+        <div className="board-create-agent stack">
+          <p className="muted" style={{ margin: 0, fontSize: 12 }}>
+            Creates an AI teammate and automatically adds them to <strong>{snapshot.board.title}</strong> with an Access Key locked to this board.
+          </p>
+          <div className="row" style={{ gap: 8 }}>
+            <input
+              aria-label="AI teammate name"
+              placeholder="Name (e.g. Graphic Designer)"
+              value={agentName}
+              onChange={(e) => setAgentName(e.target.value)}
+              style={{ flex: 1, minWidth: 160 }}
+            />
+            <input
+              aria-label="AI app or provider"
+              placeholder="AI app (ChatGPT, Grok, Claude…)"
+              value={agentProvider}
+              onChange={(e) => setAgentProvider(e.target.value)}
+              style={{ flex: 1, minWidth: 160 }}
+            />
+            <select aria-label="AI teammate role" value={agentRole} onChange={(e) => setAgentRole(e.target.value as 'member' | 'viewer')}>
+              <option value="member">Member (read + edit)</option>
+              <option value="viewer">Viewer (read-only)</option>
+            </select>
+          </div>
+          {agentErr && <p className="banner bad" style={{ margin: 0 }}>{agentErr}</p>}
+          <div className="row">
+            <button type="button" className="primary" disabled={agentBusy || !agentName.trim()} onClick={() => void createBoardAgent()}>
+              {agentBusy ? 'Adding teammate…' : `Create & Add to “${snapshot.board.title}”`}
+            </button>
+          </div>
+        </div>
+      )}
+      {createdAgentToken && (
+        <Suspense fallback={null}>
+          <AgentConnectGuide
+            agentName={createdAgentToken.agentName}
+            token={createdAgentToken.token}
+            provider={createdAgentToken.provider}
+            addedBoards={createdAgentToken.addedBoards}
+            onDismiss={() => setCreatedAgentToken(null)}
+          />
+        </Suspense>
       )}
     </div>
   )
@@ -2341,12 +2679,14 @@ function ActivityView({ boardId }: { boardId: string }) {
         <h2>Activity</h2>
         <button type="button" className="ghost" onClick={() => go(boardPath(boardId))}>Back to the board</button>
       </div>
-      <ActivityFeed
-        entries={entries}
-        members={members}
-        nameOf={memberName}
-        emptyText="Nothing has happened on this board yet."
-      />
+      <Suspense fallback={<div className="muted" style={{ padding: 16 }}>Loading activity…</div>}>
+        <ActivityFeed
+          entries={entries}
+          members={members}
+          nameOf={memberName}
+          emptyText="Nothing has happened on this board yet."
+        />
+      </Suspense>
       {!done && entries.length > 0 && (
         <button type="button" className="ghost" onClick={() => void more(entries[entries.length - 1].id)}>
           Older

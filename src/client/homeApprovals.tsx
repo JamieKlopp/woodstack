@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import type { AgentProposal, Member } from '../shared/types'
 import { api } from './api'
 import { DiffPreview } from './approvalsDrawer'
+import { JoyfulGateHaltScene, triggerMascotCelebration } from './joyfulLine'
 import { ago } from './format'
 import { useStore } from './store'
 import { Dialog } from './ui'
@@ -295,6 +296,7 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
     inFlight.current.delete(p.id)
 
     if (action === 'approve') {
+      triggerMascotCelebration('approved')
       showToast({
         text: "Approved. " + p.agentName + "'s change is applied.",
         undo: async () => {
@@ -402,6 +404,7 @@ export function HomeApprovals({ onChanged }: { onChanged: () => void }) {
             </button>
           </h2>
           <div id="home-approvals-panel" className="home-approvals-body" hidden={!open}>
+              <JoyfulGateHaltScene pendingCount={count} height={74} />
               <ul id="home-approval-list" className="home-approval-list">
                 {visible.map((p) => {
                   const person = session?.members.find((m) => m.id === p.agentMemberId)

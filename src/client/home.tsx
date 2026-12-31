@@ -1,67 +1,23 @@
 import { themeTileBar } from '../shared/branding'
 import { ACCENT_THEME_KEYS } from '../shared/accents'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 
 import { BOARD_COLOR_KEYS, BOARD_COLORS, BOARD_THEMES, boardHex } from '../shared/palette'
 import { ThemePicker } from './themePicker'
-import { ThemeDesigner } from './themeDesigner'
 import type { CustomTheme, ThemeTokens } from '../shared/customTheme'
 import type { BoardSummary, Member, RollupResponse, Visibility } from '../shared/types'
-import { api, asset, href } from './api'
+import { api, asset } from './api'
 import { boardPath, go } from './route'
-import { setControlTowerActive, useStore } from './store'
+import { useStore } from './store'
 import { Avatar, Dialog, memberById, messageOf } from './ui'
-import { ControlTower } from './controlTower'
-import { useHomeView } from './homeView'
 import './homeSimple.css'
 import { HomeApprovals } from './homeApprovals'
+import { JoyfulBoardWalker, JoyfulEmptyScene } from './joyfulLine'
 
-function ControlTowerHome() {
-  const session = useStore((s) => s.session)
-  const boards = useStore((s) => s.boards)
-  const loadBoards = useStore((s) => s.loadBoards)
-  const loadControlTower = useStore((s) => s.loadControlTower)
-  const showToast = useStore((s) => s.showToast)
-  const [creating, setCreating] = useState(false)
-
-  useEffect(() => {
-    setControlTowerActive(true)
-    void loadBoards().catch(() => {})
-    return () => setControlTowerActive(false)
-  }, [loadBoards])
-
-  const visible = boards.filter((board) => !board.archivedAt)
-  const archived = boards.filter((board) => board.archivedAt).sort((a, b) => a.title.localeCompare(b.title))
-  const templates = visible.filter((board) => board.isTemplate)
-  const members = session?.members ?? []
-
-  return (
-    <>
-      <ControlTower
-        onNewBoard={() => setCreating(true)}
-        templates={templates}
-        archived={archived}
-        renderTile={(board) => <Tile key={board.id} board={board} members={members} />}
-      />
-      {creating && (
-        <NewBoard
-          templates={templates}
-          onClose={() => setCreating(false)}
-          onCreated={async (board) => {
-            setCreating(false)
-            await Promise.all([loadBoards(), loadControlTower()])
-            showToast({ text: `Created “${board.title}”` })
-            go(boardPath(board.id))
-          }}
-        />
-      )}
-    </>
-  )
-}
+const ThemeDesigner = lazy(() => import('./themeDesigner').then((m) => ({ default: m.ThemeDesigner })))
 
 export function HomePage() {
-  const view = useHomeView()
-  return view === 'control-tower' ? <ControlTowerHome /> : <SimpleHome />
+  return <SimpleHome />
 }
 
 function SimpleHome() {
@@ -124,17 +80,6 @@ function SimpleHome() {
           <p>Your boards, templates, and work across every stage.</p>
         </div>
         <div className="home-head-actions">
-          <a
-            className="home-btn home-secondary"
-            href={href('?view=control-tower')}
-            onClick={(event) => {
-              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-              event.preventDefault()
-              go('?view=control-tower')
-            }}
-          >
-            Control Tower
-          </a>
           <button type="button" className="primary home-btn home-primary" onClick={() => setCreating(true)}>
             New board
           </button>
@@ -163,17 +108,28 @@ function SimpleHome() {
         ) : (
           <>
             {programs.length === 0 && !error && !loading && (
-              <div className="empty home-empty">
+              <div className="empty home-empty jl-empty-box">
+                <JoyfulEmptyScene variant="boards" />
                 <p>No boards yet. Create one, or start from a template.</p>
                 <button type="button" className="home-btn home-secondary" onClick={() => setCreating(true)}>New board</button>
               </div>
             )}
             {programs.length > 0 && (
-              <div className="board-grid">
-                {programs.map((board) => (
-                  <Tile key={board.id} board={board} members={members} simple />
-                ))}
-              </div>
+              <>
+                <JoyfulBoardWalker
+                  className="jl-walker-home"
+                  agentNames={members
+                    .filter((m) => m.memberType === 'agent' && !m.deactivated)
+                    .map((m) => m.displayName)}
+                  scale={0.24}
+                  height={40}
+                />
+                <div className="board-grid">
+                  {programs.map((board) => (
+                    <Tile key={board.id} board={board} members={members} simple />
+                  ))}
+                </div>
+              </>
             )}
           </>
         )}
@@ -554,16 +510,18 @@ function NewBoard({
           onDesign={() => setDesigning(true)}
         />
         {designing && (
-          <ThemeDesigner
-            editing={null}
-            startFrom={theme}
-            canApply
-            onClose={() => setDesigning(false)}
-            onSaved={async (saved, apply) => {
-              await loadBoards()
-              if (apply) setTheme(saved.key)
-            }}
-          />
+          <Suspense fallback={null}>
+            <ThemeDesigner
+              editing={null}
+              startFrom={theme}
+              canApply
+              onClose={() => setDesigning(false)}
+              onSaved={async (saved, apply) => {
+                await loadBoards()
+                if (apply) setTheme(saved.key)
+              }}
+            />
+          </Suspense>
         )}
         <span className="muted">
           Chosen theme: {BOARD_THEMES[theme]?.name ?? (theme === 'thumbnail' ? 'Match thumbnail' : theme === 'background' ? 'Match background' : customThemes.find((t) => t.key === theme)?.name) ?? BOARD_THEMES.default.name}. You can change it later in Board settings.

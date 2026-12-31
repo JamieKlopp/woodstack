@@ -125,8 +125,10 @@ export function createAgentMember(
     tokenName?: string
     tokenScopes?: unknown
     tokenExpiresInDays?: unknown
+    boardIds?: string[]
+    scopeTokenToBoards?: boolean
   },
-): { agent: AgentMemberView; token?: string; tokenInfo?: ApiTokenInfo } {
+): { agent: AgentMemberView; token?: string; tokenInfo?: ApiTokenInfo; addedBoards: Array<{ id: string; title: string }> } {
   requireWorkspaceAdmin(actor)
   const displayName = (input.name ?? '').trim().slice(0, 80)
   if (!displayName) throw badRequest('Agent name is required')
@@ -153,12 +155,31 @@ export function createAgentMember(
     [id, ctx.workspaceId, username, displayName, initialsFor(displayName), color, role, meta ? JSON.stringify(meta) : null, now],
   )
 
+  const addedBoards: Array<{ id: string; title: string }> = []
+  const requestedBoardIds = Array.isArray(input.boardIds)
+    ? [...new Set(input.boardIds.filter((b): b is string => typeof b === 'string' && !!b.trim()).map((b) => b.trim()))]
+    : []
+  for (const boardId of requestedBoardIds) {
+    const board = ctx.db.get<{ id: string; title: string }>(
+      'SELECT id, title FROM boards WHERE id = ? AND workspace_id = ? AND archived_at IS NULL',
+      [boardId, ctx.workspaceId],
+    )
+    if (!board) continue
+    ctx.db.run(
+      'INSERT OR IGNORE INTO board_members (board_id, member_id, role, added_at) VALUES (?, ?, ?, ?)',
+      [board.id, id, role, now],
+    )
+    addedBoards.push(board)
+  }
+
   let minted: { token: string; info: ApiTokenInfo } | undefined
   if (input.mintToken) {
+    const scopedBoardIds = input.scopeTokenToBoards && addedBoards.length > 0 ? addedBoards.map((b) => b.id) : undefined
     minted = createApiTokenForMember(ctx, id, {
       name: input.tokenName?.trim() || `${displayName} token`,
       scopes: input.tokenScopes ?? (role === 'viewer' || role === 'observer' ? ['read'] : ['read', 'write']),
       expiresInDays: input.tokenExpiresInDays,
+      ...(scopedBoardIds ? { allowedBoardIds: scopedBoardIds, workspaceScope: 'boards' } : {}),
     })
   }
 
@@ -168,10 +189,16 @@ export function createAgentMember(
     provider: meta?.provider ?? null,
     model: meta?.model ?? null,
     mintedToken: !!minted,
+    addedBoardIds: addedBoards.map((b) => b.id),
   })
+  ctx.bus.publish({ type: 'members', clientId: actor.clientId })
+  for (const b of addedBoards) {
+    ctx.bus.publish({ type: 'board', boardId: b.id, clientId: actor.clientId })
+  }
   return {
     agent: buildAgentView(ctx, row),
     ...(minted ? { token: minted.token, tokenInfo: minted.info } : {}),
+    addedBoards,
   }
 }
 

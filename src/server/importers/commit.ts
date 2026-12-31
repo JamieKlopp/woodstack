@@ -12,6 +12,8 @@ import type {
   Visibility,
 } from '../../shared/types'
 import { isBoardDefaultView, isBoardViewPreset } from '../../shared/viewPresets'
+import { IMAGE_MIME, imageSize, sniffImageType } from '../util/imageSize'
+import { isImageMime } from '../services/dto'
 import { badRequest, conflict, forbidden, notFound } from '../util/errors'
 import { newId } from '../util/ids'
 import { logActivity } from '../services/activity'
@@ -220,12 +222,20 @@ function importAction(ctx: Ctx, boardId: string, action: Raw, cardMap: Map<strin
   return true
 }
 
+export interface SavedImportAttachment {
+  storageKey: string
+  size: number
+  mime: string | null
+  width: number | null
+  height: number | null
+}
+
 export function commitBundleSync(
   ctx: Ctx,
   actor: Actor,
   bundle: WaypointImportBundle,
   options: CommitBundleOptions = {},
-  savedAttachments: Map<string, { storageKey: string; size: number }> = new Map(),
+  savedAttachments: Map<string, SavedImportAttachment> = new Map(),
 ): ImportV2Result {
   assertTokenWorkspaceWideAllowed('import boards')
   if (!bundle.boards.length) throw badRequest('Nothing to import')
@@ -436,15 +446,23 @@ export function commitBundleSync(
           const mapped = labelMap.get(lid)
           if (mapped) ctx.db.run('INSERT OR IGNORE INTO card_labels (card_id, label_id) VALUES (?, ?)', [cardId, mapped])
         }
+        let explicitCoverId: string | null = null
+        let firstImageCoverId: string | null = null
         for (const a of c.attachments) {
           const attKey = boardIndex + ':' + c.sourceId + ':' + a.sourceId
           const saved = savedAttachments.get(attKey)
           if (saved) {
+            const attId = newId('at')
+            const resolvedMime = saved.mime ?? a.mime
             ctx.db.run(
-              `INSERT INTO attachments (id, card_id, kind, name, url, storage_key, mime_type, size, external, source_id, created_by, created_at)
-               VALUES (?, ?, 'file', ?, NULL, ?, ?, ?, 0, ?, ?, ?)`,
-              [newId('at'), cardId, a.name, saved.storageKey, a.mime, saved.size, a.sourceId, actor.member.id, a.date ?? created],
+              `INSERT INTO attachments (id, card_id, kind, name, url, storage_key, mime_type, size, width, height, external, source_id, created_by, created_at)
+               VALUES (?, ?, 'file', ?, NULL, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+              [attId, cardId, a.name, saved.storageKey, resolvedMime, saved.size, saved.width, saved.height, a.sourceId, actor.member.id, a.date ?? created],
             )
+            if (isImageMime(resolvedMime)) {
+              if (c.coverAttachmentSourceId && a.sourceId === c.coverAttachmentSourceId) explicitCoverId = attId
+              if (!firstImageCoverId) firstImageCoverId = attId
+            }
           } else {
             const kind = a.isUpload ? 'file' : 'link'
             ctx.db.run(
@@ -454,6 +472,10 @@ export function commitBundleSync(
             )
           }
           counts.attachments++
+        }
+        const coverId = explicitCoverId ?? (c.coverAttachmentSourceId === undefined ? firstImageCoverId : null)
+        if (coverId) {
+          ctx.db.run('UPDATE cards SET cover_attachment_id = ?, cover_cleared = 0 WHERE id = ?', [coverId, cardId])
         }
         if (c.customValues) {
           for (const [cfSourceId, val] of Object.entries(c.customValues)) {
@@ -613,7 +635,7 @@ export async function commitBundle(
 ): Promise<ImportV2Result> {
   assertTokenWorkspaceWideAllowed('import boards')
   const maxBytes = Math.max(1, ctx.config.maxUploadMb) * 1024 * 1024
-  const savedAttachments = new Map<string, { storageKey: string; size: number }>()
+  const savedAttachments = new Map<string, SavedImportAttachment>()
   const savedKeys: string[] = []
 
   try {
@@ -626,10 +648,19 @@ export async function commitBundle(
             bundle.warnings.push('Attachment "' + a.name + '" exceeded max upload size and was kept as an external link.')
             continue
           }
-          const ext = path.extname(a.name).replace(/^\./, '') || ''
+          const sniffed = sniffImageType(a.data)
+          const ext = sniffed ?? (path.extname(a.name).replace(/^\./, '') || '')
+          const mime = sniffed ? IMAGE_MIME[sniffed] : a.mime
+          const dims = sniffed ? imageSize(a.data) : null
           const key = await ctx.storage.save(a.data, ext, ctx.now())
           savedKeys.push(key)
-          savedAttachments.set(boardIndex + ':' + c.sourceId + ':' + a.sourceId, { storageKey: key, size: a.data.byteLength })
+          savedAttachments.set(boardIndex + ':' + c.sourceId + ':' + a.sourceId, {
+            storageKey: key,
+            size: a.data.byteLength,
+            mime,
+            width: dims?.width ?? null,
+            height: dims?.height ?? null,
+          })
         }
       }
     }

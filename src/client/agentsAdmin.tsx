@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { AgentPolicyMode, ApprovalPolicyGates, Member, Role, WorkspaceApprovalPolicy } from '../shared/types'
 import { GATE_LABELS } from './approvalsDrawer'
+import { AgentConnectGuide } from './agentConnectGuide'
+import { JoyfulCreatorStage, JoyfulEmptyScene, JoyfulWaitingLounge, triggerMascotCelebration } from './joyfulLine'
 import { api } from './api'
 import { ago } from './format'
+import { useStore } from './store'
 import { AgentBadge, Avatar, Field, messageOf } from './ui'
 
 const EMPTY_BOARD_IDS: string[] = []
@@ -41,12 +44,18 @@ export function AgentsAdminPanel({
   users: HumanOption[]
   onChanged?: () => void
 }) {
+  const showToast = useStore((s) => s.showToast)
+  const loadSession = useStore((s) => s.loadSession)
   const [agents, setAgents] = useState<AgentMemberView[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [revealedToken, setRevealedToken] = useState<{ agentName: string; token: string } | null>(null)
-  const [copied, setCopied] = useState(false)
+  const [revealedToken, setRevealedToken] = useState<{
+    agentName: string
+    token: string
+    provider?: string | null
+    addedBoards?: Array<{ id: string; title: string }>
+  } | null>(null)
 
   // Create form state
   const [creating, setCreating] = useState(false)
@@ -56,6 +65,8 @@ export function AgentsAdminPanel({
   const [role, setRole] = useState<Role>('member')
   const [ownerMemberId, setOwnerMemberId] = useState('')
   const [mintInitial, setMintInitial] = useState(true)
+  const [joinBoardIds, setJoinBoardIds] = useState<string[]>([])
+  const [scopeTokenToBoards, setScopeTokenToBoards] = useState(false)
   const [busy, setBusy] = useState(false)
   const [policyMode, setPolicyMode] = useState<AgentPolicyMode>('inherit')
   const [wsGates, setWsGates] = useState<ApprovalPolicyGates>({
@@ -67,6 +78,7 @@ export function AgentsAdminPanel({
   const [savingPolicy, setSavingPolicy] = useState(false)
   const [boards, setBoards] = useState<{ id: string; title: string }[]>([])
   const [mintBoards, setMintBoards] = useState<Record<string, string[]>>({})
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -76,7 +88,11 @@ export function AgentsAdminPanel({
       ])
       const boardRes = await api<{ boards?: { id: string; title: string }[] } | { id: string; title: string }[]>('api/boards').catch(() => null)
       const boardList = Array.isArray(boardRes) ? boardRes : (boardRes?.boards ?? [])
-      setBoards(boardList.map((b) => ({ id: b.id, title: b.title })))
+      const mappedBoards = boardList.map((b) => ({ id: b.id, title: b.title }))
+      setBoards(mappedBoards)
+      if (mappedBoards.length === 1) {
+        setJoinBoardIds((prev) => (prev.length === 0 ? [mappedBoards[0].id] : prev))
+      }
       setAgents(res.agents)
       if (polRes?.policy?.gates) setWsGates(polRes.policy.gates)
       setError('')
@@ -97,7 +113,11 @@ export function AgentsAdminPanel({
     setError('')
     setNotice('')
     try {
-      const res = await api<{ agent: AgentMemberView; token?: string }>('api/admin/agents', {
+      const res = await api<{
+        agent: AgentMemberView
+        token?: string
+        addedBoards?: Array<{ id: string; title: string }>
+      }>('api/admin/agents', {
         method: 'POST',
         body: JSON.stringify({
           name: name.trim(),
@@ -110,11 +130,18 @@ export function AgentsAdminPanel({
           },
           mintToken: mintInitial,
           tokenScopes: role === 'viewer' || role === 'observer' ? ['read'] : ['read', 'write'],
+          boardIds: joinBoardIds,
+          scopeTokenToBoards,
         }),
       })
+      const addedBoards = res.addedBoards ?? []
       if (res.token) {
-        setRevealedToken({ agentName: res.agent.member.displayName, token: res.token })
-        setCopied(false)
+        setRevealedToken({
+          agentName: res.agent.member.displayName,
+          token: res.token,
+          provider: res.agent.member.agentMeta?.provider ?? provider.trim(),
+          addedBoards,
+        })
       }
       setName('')
       setProvider('')
@@ -122,9 +149,16 @@ export function AgentsAdminPanel({
       setRole('member')
       setOwnerMemberId('')
       setPolicyMode('inherit')
+      setScopeTokenToBoards(false)
       setCreating(false)
-      setNotice(`Created AI agent ${res.agent.member.displayName}.`)
-      await load()
+      const boardText = addedBoards.length
+        ? ` — already part of ${addedBoards.map((b) => `“${b.title}”`).join(', ')}!`
+        : '!'
+      const funMessage = `🎉 ${res.agent.member.displayName} joined the team${boardText}`
+      setNotice(funMessage)
+      showToast({ text: funMessage })
+      triggerMascotCelebration('joined', `${res.agent.member.displayName} joined.`)
+      await Promise.all([load(), loadSession()])
       onChanged?.()
     } catch (err) {
       setError(messageOf(err))
@@ -145,9 +179,12 @@ export function AgentsAdminPanel({
           ...(allowedBoardIds.length ? { allowedBoardIds, workspaceScope: 'boards' } : {}),
         }),
       })
-      setRevealedToken({ agentName: agent.member.displayName, token: res.token })
-      setCopied(false)
-      setNotice(`Minted scoped token for ${agent.member.displayName}.`)
+      setRevealedToken({
+        agentName: agent.member.displayName,
+        token: res.token,
+        provider: agent.member.agentMeta?.provider ?? null,
+      })
+      setNotice(`Created a new Access Key for ${agent.member.displayName}.`)
       await load()
       onChanged?.()
     } catch (err) {
@@ -191,13 +228,26 @@ export function AgentsAdminPanel({
     }
   }
 
-  async function copyRevealed() {
-    if (!revealedToken) return
+  async function handleDeleteAgent(agent: AgentMemberView) {
+    setBusy(true)
+    setError('')
+    setNotice('')
     try {
-      await navigator.clipboard.writeText(revealedToken.token)
-      setCopied(true)
-    } catch {
-      setCopied(false)
+      await api(`api/admin/users/${agent.member.id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ confirmUsername: agent.member.username }),
+      })
+      setConfirmDeleteId(null)
+      if (revealedToken?.agentName === agent.member.displayName) setRevealedToken(null)
+      const msg = `Deleted AI agent ${agent.member.displayName} (@${agent.member.username}).`
+      setNotice(msg)
+      showToast({ text: msg })
+      await Promise.all([load(), loadSession()])
+      onChanged?.()
+    } catch (err) {
+      setError(messageOf(err))
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -243,16 +293,21 @@ export function AgentsAdminPanel({
   }
 
   return (
-    <section className="adm-agents">
+    <section className="adm-agents adm-agents-featured">
       <div className="adm-agents-head">
         <div>
           <h2>AI Agents</h2>
           <p className="muted">
-            First-class AI agent identities with scoped RBAC permissions, card assignment, and distinct activity attribution.
+            Add AI assistants as first-class teammates on your boards — with their own profile, approval gates, and plain-English setup keys.
           </p>
         </div>
-        <button type="button" className="btn primary" onClick={() => setCreating((v) => !v)}>
-          {creating ? 'Cancel' : '+ Add AI Agent'}
+        <button
+          type="button"
+          className={creating ? 'btn primary ws-para-btn is-active' : 'btn primary ws-para-btn'}
+          aria-expanded={creating}
+          onClick={() => setCreating((v) => !v)}
+        >
+          <span className="ws-unslant">{creating ? 'Cancel' : '+ Add AI Agent'}</span>
         </button>
       </div>
 
@@ -260,26 +315,30 @@ export function AgentsAdminPanel({
       {notice && <p className="banner">{notice}</p>}
 
       {revealedToken && (
-        <div className="adm-token-reveal">
-          <strong>New token for {revealedToken.agentName}</strong>
-          <p className="muted">Copy this token now. For security, it will never be shown again.</p>
-          <div className="adm-token-reveal-row">
-            <code>{revealedToken.token}</code>
-            <button type="button" className="btn" onClick={() => void copyRevealed()}>
-              {copied ? 'Copied' : 'Copy'}
-            </button>
-            <button type="button" className="text-btn" onClick={() => setRevealedToken(null)}>
-              Dismiss
-            </button>
-          </div>
-        </div>
+        <AgentConnectGuide
+          agentName={revealedToken.agentName}
+          token={revealedToken.token}
+          provider={revealedToken.provider}
+          addedBoards={revealedToken.addedBoards}
+          onDismiss={() => setRevealedToken(null)}
+        />
       )}
 
       {creating && (
         <div className="adm-agent-form">
+          <JoyfulCreatorStage
+            name={name}
+            role={role}
+            policyMode={policyMode}
+            boardCount={joinBoardIds.length}
+            busy={busy}
+          />
+          <p className="muted" style={{ margin: '0 0 10px', fontSize: 13 }}>
+            Create a team profile &amp; access key for an AI assistant (like ChatGPT, Grok Bot, Claude, or Antigravity). Right after you click Create, you&apos;ll get step-by-step instructions to connect it.
+          </p>
           <div className="adm-agent-form-grid">
-            <Field label="Agent name">
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Triage Agent, Release Planner" />
+            <Field label="Teammate name">
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Graphic Designer, Release Planner" />
             </Field>
             <Field label="Role">
               <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
@@ -287,11 +346,11 @@ export function AgentsAdminPanel({
                 <option value="viewer">Viewer (read-only)</option>
               </select>
             </Field>
-            <Field label="Provider (optional)">
-              <input value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="e.g. Anthropic, OpenAI, xAI, Local" />
+            <Field label="Which AI app? (optional)">
+              <input value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="e.g. OpenAI / ChatGPT, Grok, Claude, Antigravity" />
             </Field>
             <Field label="Model (optional)">
-              <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="e.g. claude-sonnet-4, gpt-5, grok-4" />
+              <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="e.g. gpt-5, grok-4, claude-sonnet-4" />
             </Field>
             <Field label="Approval policy">
               <select value={policyMode} onChange={(e) => setPolicyMode(e.target.value as AgentPolicyMode)}>
@@ -311,13 +370,47 @@ export function AgentsAdminPanel({
               </select>
             </Field>
           </div>
+          {boards.length > 0 && (
+            <div className="adm-agent-boards-pick">
+              <span className="field-label">Add to these boards right away</span>
+              <div className="row" style={{ gap: 10, marginTop: 4 }}>
+                {boards.map((b) => {
+                  const checked = joinBoardIds.includes(b.id)
+                  return (
+                    <label key={b.id} className="adm-agent-check" style={{ margin: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) =>
+                          setJoinBoardIds((prev) =>
+                            e.target.checked ? [...prev, b.id] : prev.filter((id) => id !== b.id),
+                          )
+                        }
+                      />
+                      <span>{b.title}</span>
+                    </label>
+                  )
+                })}
+              </div>
+              {joinBoardIds.length > 0 && mintInitial && (
+                <label className="adm-agent-check" style={{ marginTop: 6 }}>
+                  <input
+                    type="checkbox"
+                    checked={scopeTokenToBoards}
+                    onChange={(e) => setScopeTokenToBoards(e.target.checked)}
+                  />
+                  <span>Limit this agent&apos;s Access Key strictly to the selected board{joinBoardIds.length === 1 ? '' : 's'}</span>
+                </label>
+              )}
+            </div>
+          )}
           <label className="adm-agent-check">
             <input type="checkbox" checked={mintInitial} onChange={(e) => setMintInitial(e.target.checked)} />
-            Mint initial scoped bearer token immediately
+            Create an Access Key right away so I can connect my AI app
           </label>
           <div className="adm-agent-form-actions">
             <button type="button" className="btn primary" disabled={busy || !name.trim()} onClick={() => void handleCreate()}>
-              {busy ? 'Creating…' : 'Create AI Agent'}
+              {busy ? 'Creating…' : 'Create AI Teammate'}
             </button>
           </div>
         </div>
@@ -353,9 +446,18 @@ export function AgentsAdminPanel({
       {loading ? (
         <p className="muted">Loading AI agents…</p>
       ) : agents.length === 0 ? (
-        <p className="muted">No AI agent members yet. Create one to give an MCP or API agent its own identity and scoped token.</p>
+        <div className="empty jl-empty-box">
+          <JoyfulEmptyScene variant="agents" />
+          <p className="muted" style={{ margin: 0 }}>No AI agent members yet. Create one to add your first AI teammate onto your boards.</p>
+        </div>
       ) : (
-        <div className="adm-agents-list">
+        <>
+          {!creating && (
+            <JoyfulWaitingLounge
+              agentNames={agents.filter((a) => a.member.status === 'active').map((a) => a.member.displayName)}
+            />
+          )}
+          <div className="adm-agents-list">
           {agents.map((item) => {
             const activeTokens = item.tokens.filter((t) => !t.revokedAt)
             const isActive = item.member.status === 'active'
@@ -432,8 +534,31 @@ export function AgentsAdminPanel({
                     <button type="button" className="text-btn" disabled={busy} onClick={() => void handleToggleActive(item)}>
                       {isActive ? 'Deactivate' : 'Reactivate'}
                     </button>
+                    <button
+                      type="button"
+                      className="danger-btn"
+                      disabled={busy}
+                      onClick={() => setConfirmDeleteId((cur) => (cur === item.member.id ? null : item.member.id))}
+                    >
+                      Delete
+                    </button>
                   </div>
                 </div>
+                {confirmDeleteId === item.member.id && (
+                  <div className="adm-agent-delete-confirm" role="alert">
+                    <span>
+                      Permanently delete <strong>{item.member.displayName}</strong> (<code>@{item.member.username}</code>) and revoke all access keys? Comments and history stay signed with their name.
+                    </span>
+                    <div className="row">
+                      <button type="button" className="ghost" disabled={busy} onClick={() => setConfirmDeleteId(null)}>
+                        Cancel
+                      </button>
+                      <button type="button" className="danger-solid" disabled={busy} onClick={() => void handleDeleteAgent(item)}>
+                        {busy ? 'Deleting…' : 'Delete permanently'}
+                      </button>
+                    </div>
+                  </div>
+                )}
                 {activeTokens.length > 0 && (
                   <ul className="adm-agent-tokens">
                     {activeTokens.map((t) => (
@@ -453,7 +578,8 @@ export function AgentsAdminPanel({
               </div>
             )
           })}
-        </div>
+          </div>
+        </>
       )}
     </section>
   )

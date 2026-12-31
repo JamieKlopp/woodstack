@@ -3,6 +3,7 @@ import type { Member, Role } from '../shared/types'
 import { api } from './api'
 import { go } from './route'
 import { useStore } from './store'
+import { JoyfulBoardWalker } from './joyfulLine'
 import { Avatar, messageOf } from './ui'
 
 const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', member: 'Member', viewer: 'Viewer', observer: 'Observer' }
@@ -40,6 +41,7 @@ export function PeoplePage() {
         <p className="muted people-intro">Team directory</p>
       )}
       {error && <p className="banner bad">{error}</p>}
+      <JoyfulBoardWalker className="jl-walker-section" role="human" scale={0.23} height={38} />
       <ul className="people-list">
         {people.map((person) => (
           <PersonRow key={person.id} person={person} admin={!!admin} self={person.id === me?.id} onSave={save} />

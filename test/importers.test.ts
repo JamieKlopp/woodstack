@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { migrate, migrationSource } from '../src/server/db/schema'
 import { Db } from '../src/server/db/sqlite'
 import { commitBundle, trelloAdapter, undoImportJob } from '../src/server/importers'
+import { trelloAttachmentDownloadUrl } from '../src/server/importers/trello'
 import { viewPresetLabels } from '../src/shared/viewPresets'
 import { api, asUser, json, makeApp } from './helpers'
 
@@ -422,6 +423,108 @@ describe('Phase 1 Competitor Importers, Custom Fields, View Presets & Migration 
       const undone = await undoImportJob(t.ctx, actor, res.jobId)
       expect(undone.status).toBe('rolled_back')
       expect(undone.deletedBoards).toBe(2)
+    } finally {
+      t.cleanup()
+    }
+  })
+
+  it('rewrites Trello attachment URLs to api.trello.com, extracts image dimensions, and restores card covers', async () => {
+    expect(
+      trelloAttachmentDownloadUrl('https://trello.com/1/cards/c1/attachments/a1/download/image.png'),
+    ).toBe('https://api.trello.com/1/cards/c1/attachments/a1/download/image.png')
+    expect(
+      trelloAttachmentDownloadUrl('https://www.trello.com/1/cards/c1/attachments/a1/download/photo.jpg'),
+    ).toBe('https://api.trello.com/1/cards/c1/attachments/a1/download/photo.jpg')
+    expect(trelloAttachmentDownloadUrl('https://cdn.example.com/file.png')).toBe('https://cdn.example.com/file.png')
+
+    const t = makeApp()
+    try {
+      const cookie = await asUser(t.app, t.password, 'Jamie Admin', 'jamie')
+      const actorMember = t.ctx.db.get<any>("SELECT * FROM members WHERE username = 'jamie'")
+      const actor = { member: actorMember, clientId: null }
+
+      // Minimal valid 24-byte PNG header with 320x180 IHDR dimensions
+      const pngBytes = new Uint8Array(24)
+      pngBytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52], 0)
+      const dv = new DataView(pngBytes.buffer)
+      dv.setUint32(16, 320)
+      dv.setUint32(20, 180)
+
+      const requestedUrls: string[] = []
+      const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        requestedUrls.push(url)
+        if (url.includes('/boards/tb_img')) {
+          return new Response(
+            JSON.stringify({
+              id: 'tb_img',
+              name: 'Mockup Build',
+              lists: [{ id: 'l1', name: 'Design', pos: 1, closed: false }],
+              cards: [
+                {
+                  id: 'c1',
+                  name: 'Hero Mockup',
+                  idList: 'l1',
+                  pos: 1,
+                  closed: false,
+                  idAttachmentCover: 'a_cover',
+                  idMembers: [],
+                  idLabels: [],
+                  attachments: [
+                    {
+                      id: 'a_cover',
+                      name: 'mockup.png',
+                      url: 'https://trello.com/1/cards/c1/attachments/a_cover/download/mockup.png',
+                      mimeType: 'application/octet-stream',
+                      bytes: pngBytes.length,
+                      isUpload: true,
+                    },
+                  ],
+                },
+              ],
+              labels: [],
+              members: [],
+              checklists: [],
+              actions: [],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          )
+        }
+        // Reject trello.com/1/ download URLs just like Atlassian's real API does; accept api.trello.com/1/ with OAuth header
+        if (url === 'https://api.trello.com/1/cards/c1/attachments/a_cover/download/mockup.png') {
+          const auth = new Headers(init?.headers).get('authorization') ?? ''
+          if (!auth.includes('oauth_consumer_key="k1"') || !auth.includes('oauth_token="t1"')) {
+            return new Response('Unauthorized', { status: 401 })
+          }
+          return new Response(pngBytes, { status: 200, headers: { 'content-type': 'application/octet-stream' } })
+        }
+        return new Response('Unauthorized', { status: 401 })
+      }) as typeof fetch
+
+      const bundle = await trelloAdapter.fetch!({
+        apiKey: 'k1',
+        apiToken: 't1',
+        boardIds: ['tb_img'],
+        downloadAttachments: true,
+        fetchImpl: mockFetch,
+      })
+      expect(requestedUrls).toContain('https://api.trello.com/1/cards/c1/attachments/a_cover/download/mockup.png')
+      expect(bundle.warnings).toEqual([])
+
+      const res = await commitBundle(t.ctx, actor, bundle)
+      const snap = await api(t.app, cookie, '/api/boards/' + res.boards[0].boardId)
+      const card = snap.data.cards[0]
+      expect(card.cover).not.toBeNull()
+      expect(card.cover.width).toBe(320)
+      expect(card.cover.height).toBe(180)
+      expect(card.cover.url).toMatch(/^files\/at_.*\/thumb$/)
+
+      const detail = await api(t.app, cookie, '/api/cards/' + card.id)
+      const att = detail.data.attachments[0]
+      expect(att.external).toBe(false)
+      expect(att.mimeType).toBe('image/png')
+      expect(att.width).toBe(320)
+      expect(att.height).toBe(180)
     } finally {
       t.cleanup()
     }

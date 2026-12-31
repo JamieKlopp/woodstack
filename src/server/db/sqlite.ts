@@ -60,9 +60,17 @@ function fix(v: unknown): unknown {
   return v
 }
 
+export const DEFAULT_STATEMENT_CACHE_SIZE = 512
+
+export interface DbOptions {
+  /** Maximum number of prepared statements kept in the LRU cache (default 512). Set 0 to disable caching. */
+  maxCachedStatements?: number
+}
+
 export class Db {
   private db: DatabaseSync
   private cache = new Map<string, StatementSync>()
+  private maxCachedStatements: number
   private depth = 0
   private commitHooks: Array<{ level: number; fn: () => void }> = []
 
@@ -75,7 +83,9 @@ export class Db {
     this.commitHooks.push({ level: this.depth, fn })
   }
 
-  constructor(path: string) {
+  constructor(path: string, opts: DbOptions = {}) {
+    const rawMax = opts.maxCachedStatements ?? DEFAULT_STATEMENT_CACHE_SIZE
+    this.maxCachedStatements = Number.isFinite(rawMax) ? Math.max(0, Math.floor(rawMax)) : DEFAULT_STATEMENT_CACHE_SIZE
     const { DatabaseSync } = loadDriver()
     this.db = new DatabaseSync(path)
     this.db.exec('PRAGMA foreign_keys = ON')
@@ -86,14 +96,29 @@ export class Db {
     this.db.exec('PRAGMA busy_timeout = 5000')
   }
 
+  /** Number of prepared statements currently held in the LRU cache. */
+  statementCacheSize(): number {
+    return this.cache.size
+  }
+
   private stmt(sql: string): StatementSync {
-    let s = this.cache.get(sql)
-    if (!s) {
-      s = this.db.prepare(sql)
-      s.setAllowUnknownNamedParameters(true)
-      this.cache.set(sql, s)
+    const cached = this.cache.get(sql)
+    if (cached) {
+      // Refresh recency in Map insertion order so hot queries stay cached.
+      this.cache.delete(sql)
+      this.cache.set(sql, cached)
+      return cached
     }
-    return s
+    const prepared = this.db.prepare(sql)
+    prepared.setAllowUnknownNamedParameters(true)
+    if (this.maxCachedStatements > 0) {
+      if (this.cache.size >= this.maxCachedStatements) {
+        const oldestKey = this.cache.keys().next().value
+        if (oldestKey !== undefined) this.cache.delete(oldestKey)
+      }
+      this.cache.set(sql, prepared)
+    }
+    return prepared
   }
 
   exec(sql: string): void {
