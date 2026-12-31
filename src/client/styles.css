@@ -10536,6 +10536,47 @@ span.inactive-assignee {
 .jl-anim-halt { animation: jlHaltIn 0.55s cubic-bezier(.22, 1, .36, 1) both; }
 .jl-spark-pop { transform-box: fill-box; transform-origin: center; animation: jlBurstPop 0.45s cubic-bezier(.34, 1.42, .64, 1) 0.25s both; }
 
+/* Color Dossier v2 Section 11.2: Signal Orange light button hover switches label to white (5.18:1 AA). */
+:root[data-accent="signal-orange"] .primary:hover:not(:disabled),
+:root[data-accent="signal-orange"][data-accent-ui="on"] .primary:hover:not(:disabled) {
+  color: #ffffff;
+}
+
+/* Site colorway selector (first-run setup & Admin Console > Branding). */
+.adm-brand-colorway { display: grid; gap: 10px; }
+.colorway-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.colorway-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: var(--fw-medium);
+  text-align: left;
+}
+.colorway-pill:hover:not(:disabled) { background: var(--paper-2); }
+.colorway-pill.on {
+  border-color: var(--accent-text, var(--brand-black));
+  background: var(--accent-tint, var(--paper-2));
+  color: var(--accent-text, var(--brand-black));
+  font-weight: var(--fw-semibold);
+}
+.colorway-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(17, 19, 24, 0.2);
+  flex: 0 0 auto;
+}
+
 @media (max-width: 640px) {
   .jl-banner-scene { flex-direction: column; text-align: center; }
   .agent-guide-hero { flex-direction: column; align-items: flex-start; }

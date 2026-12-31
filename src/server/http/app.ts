@@ -18,6 +18,7 @@ import {
   instanceBrandingPayload,
   instanceLogoFile,
   saveInstanceLogo,
+  setAdminDefaultAccent,
   setAdminInstanceLabel,
 } from '../instanceBranding'
 import { warmThumbnailThemes } from '../services/thumbnailTheme'
@@ -587,6 +588,9 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
       role: count === 0 ? 'admin' : 'member',
     })
     setSessionMember(ctx, auth.sessionId!, member.id)
+    if (count === 0 && 'defaultAccent' in body && body.defaultAccent !== undefined) {
+      setAdminDefaultAccent(ctx, { member, clientId: null }, body.defaultAccent)
+    }
     return c.json(sessionPayload(ctx, member.id), 201)
   })
 
@@ -830,8 +834,12 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
   app.patch('/api/admin/branding', async (c) => {
     const actor = brandingAdmin(c)
     const body = await readJson(c)
-    if (!('instanceLabel' in body)) throw badRequest('instanceLabel is required (use an empty string or null to clear)')
-    return c.json(setAdminInstanceLabel(ctx, actor, body.instanceLabel))
+    const hasLabel = 'instanceLabel' in body
+    const hasAccent = 'defaultAccent' in body
+    if (!hasLabel && !hasAccent) throw badRequest('instanceLabel or defaultAccent is required (use an empty string or null to clear)')
+    if (hasLabel) setAdminInstanceLabel(ctx, actor, body.instanceLabel)
+    if (hasAccent) setAdminDefaultAccent(ctx, actor, body.defaultAccent)
+    return c.json(adminBrandingState(ctx))
   })
   app.post('/api/admin/branding/logo', async (c) => {
     const actor = brandingAdmin(c)

@@ -84,7 +84,7 @@ export const BOARD_THEMES: Record<string, BoardThemeInfo> = {
       key,
       {
         name: ACCENTS[key].name,
-        mood: 'Accent',
+        mood: 'Colorway',
         canvas: null,
         preview: { bg: '#fafafa', list: '#f4f4f5', card: '#ffffff', accent: ACCENTS[key].light.accent.toLowerCase() },
       },

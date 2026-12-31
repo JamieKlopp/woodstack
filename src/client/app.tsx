@@ -1,4 +1,6 @@
+import { ACCENTS, ACCENT_KEYS, type AccentKey } from '../shared/accents'
 import { brandTitle, getBranding } from '../shared/branding'
+import { refreshBrandingClient } from './brandingClient'
 import { useBranding } from './logotype'
 const appName = () => getBranding().appName
 import { boardThemeAttr, customThemeDark, customThemeKind, customThemeStyle, resolveBoardTheme, useRootAccent } from './customThemeView'
@@ -131,6 +133,7 @@ function AppRoutes() {
 }
 
 function Splash({ label }: { label: string }) {
+  useRootAccent('default', null, useBranding().defaultAccent, false)
   return (
     <div className="gate">
       <WaypointLogotype variant="stacked" tone="light" className="gate-logotype" />
@@ -143,6 +146,7 @@ function Splash({ label }: { label: string }) {
 }
 
 function Gate({ title, body, children }: { title: string; body: string; children?: React.ReactNode }) {
+  useRootAccent('default', null, useBranding().defaultAccent, false)
   return (
     <div className="gate">
       <WaypointLogotype variant="stacked" tone="light" className="gate-logotype" />
@@ -197,6 +201,7 @@ interface SsoProvider {
 }
 
 function Login({ onSwitchServer }: { onSwitchServer: () => void }) {
+  useRootAccent('default', null, useBranding().defaultAccent, false)
   const serverUrl = useServerUrl()
   const [user, setUser] = useState(rememberedUser)
   const [password, setPassword] = useState('')
@@ -313,15 +318,22 @@ function Login({ onSwitchServer }: { onSwitchServer: () => void }) {
 }
 
 function Identity() {
+  const branding = useBranding()
   const session = useStore((s) => s.session)
   const loadSession = useStore((s) => s.loadSession)
   const [name, setName] = useState('')
+  const [colorway, setColorway] = useState<AccentKey>(branding.defaultAccent)
   const [error, setError] = useState('')
   const people = session?.members.filter((member) => !member.deactivated) ?? []
+  const isFirstSetup = people.length === 0
+  useRootAccent('default', null, isFirstSetup ? colorway : branding.defaultAccent, false)
   async function choose(body: Record<string, string>) {
     setError('')
     try {
       await api('api/session/identity', { method: 'POST', body: JSON.stringify(body) })
+      if (isFirstSetup && body.displayName) {
+        await refreshBrandingClient()
+      }
       await loadSession()
     } catch (err) {
       setError(messageOf(err))
@@ -353,13 +365,37 @@ function Identity() {
             className="stack"
             onSubmit={(event) => {
               event.preventDefault()
-              if (name.trim()) void choose({ displayName: name.trim() })
+              if (name.trim()) void choose(isFirstSetup ? { displayName: name.trim(), defaultAccent: colorway } : { displayName: name.trim() })
             }}
           >
             <label className="field">
               <span className="field-label">{people.length ? 'Or add yourself' : 'Add the first person'}</span>
               <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" />
             </label>
+            {isFirstSetup && (
+              <div className="field">
+                <span className="field-label">Site colorway</span>
+                <div className="colorway-grid" role="radiogroup" aria-label="Choose site colorway">
+                  {ACCENT_KEYS.map((key) => {
+                    const info = ACCENTS[key]
+                    const on = colorway === key
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        className={on ? 'colorway-pill on' : 'colorway-pill'}
+                        onClick={() => setColorway(key)}
+                      >
+                        <span className="colorway-dot" style={{ background: info.light.accent }} aria-hidden="true" />
+                        <span>{info.name}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
             <button className="primary" type="submit" disabled={!name.trim()}>
               {people.length ? 'Join the workspace' : 'Create the workspace'}
             </button>
@@ -407,8 +443,9 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
       : null
   const shellRaw = route.name === 'board' && snapshot?.board.id === route.boardId ? boardTheme(snapshot.board.theme) : 'default'
   const shellTheme = boardThemeAttr(shellRaw, shellCustom, shellRaw)
-  // Accent palette v2: the W-Joinery Monogram's signal beam (and accent UI on accent themes) follows the active board theme.
-  useRootAccent(shellRaw, shellCustom)
+  // Accent palette v2: the W-Joinery Monogram's signal beam (and accent UI) follows the board theme on boards,
+  // or the site's chosen default colorway on global screens.
+  useRootAccent(shellRaw, shellCustom, branding.defaultAccent, route.name === 'board')
   const globalHeaderLeft = (
     <>
     <WorkspaceSwitcherButton onOpen={onSwitchServer} />

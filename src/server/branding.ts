@@ -9,6 +9,7 @@ import {
   type Branding,
   type InstanceTheme,
 } from '../shared/branding'
+import { DEFAULT_ACCENT, isAccentKey, type AccentKey } from '../shared/accents'
 import { THEME_PRESET_TOKENS, THEME_TOKEN_KEYS, type ThemeTokens } from '../shared/customTheme'
 
 /**
@@ -40,8 +41,18 @@ let loaded: LoadedBranding | null = null
 let envInstanceLabel: string | null = null
 /** Logo from the theme pack, shown as the enterprise logo beside Woodstack when no admin upload exists. */
 let packLogoUrl: string | null = null
+/** Site default colorway resolved from environment / theme pack (before any in-app admin override). */
+let envDefaultAccent: AccentKey | null = null
 
 const CORE_NAMES = new Set(['woodstack', 'waypoint'])
+
+function parseAccentOption(v: unknown): AccentKey | null {
+  if (typeof v !== 'string') return null
+  const s = v.trim().toLowerCase()
+  if (!s) return null
+  if (s === 'default') return 'coral-rose'
+  return isAccentKey(s) ? s : null
+}
 
 /** A configured name counts as an enterprise label only when it is not the core product name. */
 function customName(v: string | null): string | null {
@@ -51,6 +62,11 @@ function customName(v: string | null): string | null {
 export function environmentInstanceLabel(): string | null {
   if (!loaded) loadBranding()
   return envInstanceLabel
+}
+
+export function environmentDefaultAccent(): AccentKey | null {
+  if (!loaded) loadBranding()
+  return envDefaultAccent
 }
 
 export function themePackLogoUrl(): string | null {
@@ -123,6 +139,7 @@ export function loadBranding(env: NodeJS.ProcessEnv = process.env): LoadedBrandi
   const palette: LoadedBranding['palette'] = {}
   const files = new Map<string, string>()
   let packAppName: string | null = null
+  let packDefaultAccent: AccentKey | null = null
 
   const packPath = envGet(env, 'THEME_PACK')?.trim()
   if (packPath) {
@@ -131,6 +148,7 @@ export function loadBranding(env: NodeJS.ProcessEnv = process.env): LoadedBrandi
       const pack = JSON.parse(fs.readFileSync(full, 'utf8').replace(/^\uFEFF/, '')) as Record<string, unknown>
       const packDir = path.dirname(full)
       packAppName = str(pack.appName, 60)
+      packDefaultAccent = parseAccentOption(pack.defaultAccent) ?? parseAccentOption(pack.colorway)
       branding.tagline = str(pack.tagline, 200) ?? branding.tagline
       branding.defaultThemeName = str(pack.defaultThemeName, 60) ?? branding.defaultThemeName
       branding.themeColor = hex(pack.themeColor) ?? branding.themeColor
@@ -219,6 +237,8 @@ export function loadBranding(env: NodeJS.ProcessEnv = process.env): LoadedBrandi
     str(envGet(env, 'INSTANCE_LABEL'), 60) ?? customName(envAppName) ?? (envAppName ? null : customName(packAppName))
   branding.appName = DEFAULT_BRANDING.appName
   branding.instanceLabel = envInstanceLabel
+  envDefaultAccent = parseAccentOption(envGet(env, 'COLORWAY')) ?? parseAccentOption(envGet(env, 'ACCENT')) ?? packDefaultAccent
+  branding.defaultAccent = envDefaultAccent ?? DEFAULT_ACCENT
   branding.tagline = str(envGet(env, 'APP_TAGLINE'), 200) ?? branding.tagline
 
   packLogoUrl = branding.logoUrl
@@ -242,13 +262,14 @@ export function brandingFile(name: string): string | null {
 }
 
 /** Public branding payload for GET /api/branding. Contains no secrets. */
-export function brandingPayload(extra: { instanceLabel?: string | null; instanceLogoUrl?: string | null } = {}): Record<string, unknown> {
+export function brandingPayload(extra: { instanceLabel?: string | null; instanceLogoUrl?: string | null; defaultAccent?: AccentKey } = {}): Record<string, unknown> {
   const b = currentBranding()
   return {
     ...b.branding,
     appName: DEFAULT_BRANDING.appName,
     instanceLabel: extra.instanceLabel !== undefined ? extra.instanceLabel : b.branding.instanceLabel,
     instanceLogoUrl: extra.instanceLogoUrl !== undefined ? extra.instanceLogoUrl : b.branding.instanceLogoUrl,
+    defaultAccent: extra.defaultAccent !== undefined ? extra.defaultAccent : b.branding.defaultAccent,
     palette: b.palette,
   }
 }
