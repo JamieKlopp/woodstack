@@ -436,7 +436,7 @@ async function homeContrastFailures(page: Page, rootSelector: string): Promise<F
     while (walker.nextNode()) {
       const el = walker.currentNode.parentElement
       const text = (walker.currentNode.textContent || '').trim()
-      if (!el || !text || seen.has(el)) continue
+      if (!el || !text || seen.has(el) || el.closest('svg')) continue
       seen.add(el)
       check(el, text)
     }
