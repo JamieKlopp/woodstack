@@ -94,6 +94,8 @@ export function splitScopeStrings(values: string[]): ParsedScopeInput {
     if (s.startsWith('board:')) {
       const id = s.slice('board:'.length).trim()
       if (!id) throw badRequest('board: scope must name a board id')
+      // Ignore the legacy documentation placeholder previously advertised in OAuth scopes_supported.
+      if (id === '<boardId>') continue
       out.sawBoardScope = true
       if (!out.boardIds.includes(id)) out.boardIds.push(id)
     } else if (s === 'boards:read') {
