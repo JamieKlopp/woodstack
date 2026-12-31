@@ -131,7 +131,6 @@ describe('Horizontal logo lockups in Chromium', () => {
             page.on('pageerror', (e) => errors.push(e.message))
             const surfaces = [
               { name: 'header', url: '/', selector: 'header.topbar .wp-logotype', font: width <= 800 ? 18 : 22 },
-              { name: 'control-tower', url: '/?view=control-tower', selector: '.ct-logo', font: width >= 768 && width <= 899 ? 16 : 18 },
               { name: 'oauth', url: '/api/oauth/authorize?' + query, selector: 'main.card > .brand', font: 16 },
             ]
             for (const surface of surfaces) {

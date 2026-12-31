@@ -228,15 +228,11 @@ describe('Simple Home in Chromium', () => {
       expect(layout.homeScroll).toBeLessThanOrEqual(layout.homeWidth)
       expect(layout.outside).toEqual([])
 
+      // Control Tower UI was removed: ?view=control-tower cleanly renders the Boards home screen.
       await page.goto(base + '/?view=control-tower', { waitUntil: 'networkidle' })
-      await page.locator('.ct-root').waitFor()
-      const controlListeners = await keyListeners()
-      expect(controlListeners).toBeGreaterThan(0)
-      await page.locator('.ct-topbar .top-nav').getByRole('link', { name: 'Boards', exact: true }).click()
       await page.locator('.simple-home').waitFor()
       expect(await page.locator('.ct-root').count()).toBe(0)
       expect(await keyListeners()).toBe(simpleListeners)
-      expect(controlListeners).toBeGreaterThan(simpleListeners)
 
       const count = requests.length
       await page.reload({ waitUntil: 'networkidle' })
@@ -247,7 +243,7 @@ describe('Simple Home in Chromium', () => {
     }
   }, 60000)
 
-  it.skipIf(skip)('opens Control Tower from Home and honors the Profile preference', async () => {
+  it.skip('opens Control Tower from Home and honors the Profile preference (Control Tower removed)', async () => {
     const { context, page, errors } = await open()
     try {
       await page.goto(base + '/', { waitUntil: 'networkidle' })
