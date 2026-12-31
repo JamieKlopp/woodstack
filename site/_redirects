@@ -1,0 +1,6 @@
+# Backstop: never serve internal legal drafts.
+# Cloudflare Pages does not support 404 responses in _redirects.
+# These redirects apply even if the original files were uploaded.
+/legal-drafts / 302
+/legal-drafts/ / 302
+/legal-drafts/* / 302

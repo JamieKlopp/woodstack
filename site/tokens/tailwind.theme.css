@@ -1,0 +1,25 @@
+/* Woodstack Tailwind CSS v4 @theme Tokens
+ * Copyright 2026 Jamie Klopp — GNU AGPLv3 + Commercial License
+ */
+
+@theme {
+  --color-ws-carbon: #111318;
+  --color-ws-slate: #1C2028;
+  --color-ws-slate-border: #252A34;
+  --color-ws-white: #FFFFFF;
+  --color-ws-alabaster: #FAFAFA;
+  --color-ws-soft: #F4F4F5;
+  --color-ws-border: #E4E4E7;
+  --color-ws-orange: #F97316;
+  --color-ws-orange-hover: #EA580C;
+  --color-ws-orange-highlight: #FB923C;
+  --color-ws-orange-tint: #FFF7ED;
+
+  --font-display: "Geist", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --radius-ws-sm: 6px;
+  --radius-ws-md: 10px;
+  --radius-ws-lg: 14px;
+}

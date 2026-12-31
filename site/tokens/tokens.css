@@ -1,0 +1,55 @@
+/* Woodstack Brand Design Tokens — P1 Carbon & International Orange
+ * Mark: T1 Architectural Slab | Wordmark: W1 Geist SemiBold (-0.035em)
+ * Copyright 2026 Jamie Klopp — GNU AGPLv3 + Commercial License
+ */
+
+:root {
+  /* Core Palette */
+  --ws-carbon: #111318;
+  --ws-slate: #1C2028;
+  --ws-slate-border: #252A34;
+  --ws-white: #FFFFFF;
+  --ws-alabaster: #FAFAFA;
+  --ws-soft-surface: #F4F4F5;
+  --ws-border-light: #E4E4E7;
+  --ws-orange: #F97316;
+  --ws-orange-hover: #EA580C;
+  --ws-orange-highlight: #FB923C;
+  --ws-orange-tint: #FFF7ED;
+
+  /* Semantic Light Theme */
+  --ws-bg: #FAFAFA;
+  --ws-surface: #FFFFFF;
+  --ws-surface-subtle: #F4F4F5;
+  --ws-border: #E4E4E7;
+  --ws-text: #111318;
+  --ws-text-muted: #52525B;
+  --ws-accent: #F97316;
+  --ws-accent-hover: #EA580C;
+  --ws-accent-soft: #FFF7ED;
+
+  /* Typography */
+  --ws-font-display: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
+  --ws-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --ws-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --ws-wordmark-tracking: -0.035em;
+
+  /* Radii */
+  --ws-radius-sm: 6px;
+  --ws-radius-md: 10px;
+  --ws-radius-lg: 14px;
+  --ws-radius-icon: 21.875%;
+}
+
+[data-theme="dark"],
+.dark {
+  --ws-bg: #111318;
+  --ws-surface: #1C2028;
+  --ws-surface-subtle: #252A34;
+  --ws-border: #252A34;
+  --ws-text: #FFFFFF;
+  --ws-text-muted: #94A3B8;
+  --ws-accent: #F97316;
+  --ws-accent-hover: #FB923C;
+  --ws-accent-soft: rgba(249, 115, 22, 0.16);
+}
