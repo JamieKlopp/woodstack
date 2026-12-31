@@ -223,7 +223,7 @@ describe('Sprint #3 — MCP 2026-07-28 + OAuth 2.1 + 33 Tools', () => {
     expect(pr.resource).toBe('http://localhost/mcp')
     expect(pr.authorization_servers).toEqual(['http://localhost'])
     expect(pr.bearer_methods_supported).toEqual(['header'])
-    expect(pr.scopes_supported).toEqual(['read', 'write', 'boards:read', 'boards:write', 'board:<boardId>'])
+    expect(pr.scopes_supported).toEqual(['read', 'write', 'boards:read', 'boards:write'])
 
     const asRes = await t.app.request('http://localhost/.well-known/oauth-authorization-server')
     expect(asRes.status).toBe(200)
