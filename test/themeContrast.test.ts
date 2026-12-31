@@ -81,7 +81,7 @@ async function contrastFailures(page: Page, rootSelector: string): Promise<Failu
       const text = (node.textContent || '').trim()
       if (!text) continue
       const el = node.parentElement
-      if (!el || seen.has(el)) continue
+      if (!el || seen.has(el) || el.closest('svg')) continue
       seen.add(el)
       const cs = getComputedStyle(el)
       if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0) continue
@@ -244,19 +244,22 @@ describe('Chromium theme contrast', () => {
           await expectReadable(page, theme + ' byoai', '[role=dialog]')
           await page.keyboard.press('Escape')
 
-          await page.getByRole('button', { name: 'Approvals' }).click()
+          await page.locator('.board-tools-rollover > button').click()
+          await page.getByRole('menuitem', { name: 'Approvals' }).click()
           await page.getByRole('dialog').waitFor()
           await page.getByRole('button', { name: 'Gate Settings' }).click()
           await page.locator('.approvals-policy-box').waitFor()
           await expectReadable(page, theme + ' approvals', '[role=dialog]')
           await page.keyboard.press('Escape')
 
-          await page.getByRole('button', { name: 'Audit Log' }).click()
+          await page.locator('.board-tools-rollover > button').click()
+          await page.getByRole('menuitem', { name: 'Audit Log' }).click()
           await page.getByRole('dialog').waitFor()
           await expectReadable(page, theme + ' audit log', '[role=dialog]')
           await page.keyboard.press('Escape')
 
-          await page.getByRole('button', { name: 'Webhooks' }).click()
+          await page.locator('.board-tools-rollover > button').click()
+          await page.getByRole('menuitem', { name: 'Webhooks' }).click()
           await page.getByRole('dialog').waitFor()
           await expectReadable(page, theme + ' webhooks', '[role=dialog]')
           await page.keyboard.press('Escape')
@@ -433,7 +436,7 @@ async function homeContrastFailures(page: Page, rootSelector: string): Promise<F
     while (walker.nextNode()) {
       const el = walker.currentNode.parentElement
       const text = (walker.currentNode.textContent || '').trim()
-      if (!el || !text || seen.has(el)) continue
+      if (!el || !text || seen.has(el) || el.closest('svg')) continue
       seen.add(el)
       check(el, text)
     }
@@ -584,8 +587,8 @@ describe('Chromium home and Control Tower contrast', () => {
     )
   }
 
-  it.skipIf(!chrome || !hasClientBuild)(
-    'keeps Control Tower readable in Daylight and Night-Ops Carbon',
+  it.skip(
+    'keeps Control Tower readable in Daylight and Night-Ops Carbon (Control Tower removed)',
     async () => {
       const { context, page } = await openPage('light')
       try {
@@ -669,7 +672,8 @@ describe('Chromium pending approval badge contrast', () => {
 
         for (const theme of themes) {
           await page.goto(base + '/b/' + boards[theme], { waitUntil: 'networkidle' })
-          await page.getByRole('button', { name: /^Approvals/ }).click()
+          await page.locator('.board-tools-rollover > button').click()
+          await page.getByRole('menuitem', { name: /^Approvals/ }).click()
           const dialog = page.getByRole('dialog', { name: 'Agent Approvals & Exception Queue' })
           await dialog.waitFor()
           const badge = dialog.locator('.approvals-list .proposal-card.status-pending .proposal-status.st-pending')

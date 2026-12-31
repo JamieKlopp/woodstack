@@ -97,6 +97,7 @@ export interface ImportBundleCard {
   memberSourceIds: string[]
   labelSourceIds: string[]
   attachments: ImportBundleAttachment[]
+  coverAttachmentSourceId?: string | null
   customValues?: Record<string, CustomFieldValue>
   percentComplete?: number
   isMilestone?: boolean

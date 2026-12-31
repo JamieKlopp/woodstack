@@ -1010,6 +1010,8 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
       tokenName: typeof body.tokenName === 'string' ? body.tokenName : undefined,
       tokenScopes: body.tokenScopes,
       tokenExpiresInDays: body.tokenExpiresInDays,
+      boardIds: Array.isArray(body.boardIds) ? body.boardIds.filter((x): x is string => typeof x === 'string') : undefined,
+      scopeTokenToBoards: body.scopeTokenToBoards === true,
     })
     return c.json(created, 201, { 'cache-control': 'no-store' })
   })
@@ -2541,7 +2543,7 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
     if (mode === 'api_token') {
       const source = sourceRaw || 'trello'
       if (source !== 'trello') throw badRequest('API token import is currently supported for Trello')
-      const apiKey = typeof body.apiKey === 'string' ? body.apiKey : ''
+      const apiKey = typeof body.apiKey === 'string' && body.apiKey.trim() ? body.apiKey.trim() : (ctx.config.trelloApiKey ?? '')
       const apiToken = typeof body.apiToken === 'string' ? body.apiToken : ''
       const boardIds = stringList(body, 'boardIds') ?? []
       const bundle = await trelloAdapter.fetch!({
@@ -2565,10 +2567,20 @@ export function createApp(ctx: Ctx, opts: { oidcFetch?: FetchLike } = {}) {
     return { bundle: adapter.normalize(content, { filename, mode: 'file' }), options: body }
   }
 
+  app.get('/api/import/v2/providers', (c) => {
+    requireActor(c)
+    return c.json({
+      trello: {
+        oneClickEnabled: Boolean(ctx.config.trelloApiKey),
+        apiKey: ctx.config.trelloApiKey,
+      },
+    })
+  })
+
   app.post('/api/import/trello/boards', async (c) => {
     requireActor(c)
     const body = await readJson(c)
-    const apiKey = typeof body.apiKey === 'string' ? body.apiKey : ''
+    const apiKey = typeof body.apiKey === 'string' && body.apiKey.trim() ? body.apiKey.trim() : (ctx.config.trelloApiKey ?? '')
     const apiToken = typeof body.apiToken === 'string' ? body.apiToken : ''
     const boards = await trelloAdapter.listSources!({ apiKey, apiToken })
     return c.json({ boards })

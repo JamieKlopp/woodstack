@@ -3,6 +3,7 @@ import type { Member, SearchResponse } from '../shared/types'
 import { api } from './api'
 import { boardPath, go, useRoute } from './route'
 import { EMPTY_MEMBERS, useStore } from './store'
+import { JoyfulBoardWalker, JoyfulEmptyScene } from './joyfulLine'
 import { messageOf } from './ui'
 
 export function SearchPage() {
@@ -82,10 +83,13 @@ export function SearchPage() {
       </div>
       {error && <p className="banner bad">{error}</p>}
       {data && (
-        <p className="muted">
-          {data.total} {data.total === 1 ? 'card' : 'cards'}
-          {data.truncated ? ' · showing the first matches' : ''}
-        </p>
+        <>
+          <JoyfulBoardWalker className="jl-walker-section" scale={0.22} height={36} />
+          <p className="muted">
+            {data.total} {data.total === 1 ? 'card' : 'cards'}
+            {data.truncated ? ' · showing the first matches' : ''}
+          </p>
+        </>
       )}
       {data?.results.map((result) => (
         <a
@@ -105,7 +109,12 @@ export function SearchPage() {
           </span>
         </a>
       ))}
-      {data && data.results.length === 0 && <div className="empty">No cards match.</div>}
+      {data && data.results.length === 0 && (
+        <div className="empty jl-empty-box">
+          <JoyfulEmptyScene variant="search" />
+          <p style={{ margin: 0 }}>No cards match.</p>
+        </div>
+      )}
     </div>
   )
 }

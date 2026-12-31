@@ -590,6 +590,7 @@ describe('reviewing memberships created by earlier versions', () => {
       'src/server/db/schema.ts': writes['src/server/db/schema.ts'],
       'src/server/importers/commit.ts': 1,
       'src/server/services/admin.ts': 2,
+      'src/server/services/agents.ts': 1,
       'src/server/services/boards.ts': 5,
       'src/server/services/deferredWrites.ts': 4,
     })

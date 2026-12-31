@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { BoardSnapshot, CardSummary, DatedCheck, Label, Member } from '../shared/types'
 import { dueState, type DueState } from '../shared/due'
 import {
@@ -106,7 +106,11 @@ export function ScheduleView({
     }
   }
 
-  const nowMs = Date.now()
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 60_000)
+    return () => window.clearInterval(id)
+  }, [])
   const people = useMemo(() => new Map(members.map((member) => [member.id, member])), [members])
   const listsById = useMemo(() => new Map(snapshot.lists.map((list) => [list.id, list])), [snapshot.lists])
   const labelsById = useMemo(() => new Map(snapshot.labels.map((label) => [label.id, label])), [snapshot.labels])

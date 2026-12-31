@@ -170,8 +170,7 @@ describe('Control Tower theme contrast for all eight accents', () => {
     expect(rule('.ct-root')).toContain('var(--ct-dock-h')
     expect(rule('.ct-bar.is-live-shimmer')).toMatch(/ct-calm-shimmer 8s/)
     expect(rule('.ct-bar.is-live-shimmer')).toContain('var(--ws-accent)')
-    const reduced = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'))
-    expect(reduced).toMatch(/\.ct-root \.ct-bar\.is-live-shimmer\s*\{[^}]*animation:\s*none/)
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.ct-root\.ct-root \.ct-bar\.is-live-shimmer\s*\{[^}]*animation:\s*none/)
 
     const ct = css.slice(css.indexOf('.ct-root {'), css.indexOf('.card-bulk-check {'))
     // Per-board palette entries identify each board; every active UI accent uses shared tokens.

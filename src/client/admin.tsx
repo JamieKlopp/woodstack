@@ -115,7 +115,7 @@ export function AdminPage() {
         <div>
           <a className="adm-back" href="/" onClick={(event) => { event.preventDefault(); go('') }}>← Back to boards</a>
           <h1 className="board-title">Admin Console</h1>
-          <p className="muted adm-sub">Add people, change emails, set workspace and board roles, suspend or delete accounts.</p>
+          <p className="muted adm-sub">Manage AI teammates, workspace people, roles, SSO, and governance.</p>
         </div>
         {state === 'ready' && (
           <div className="row" style={{ gap: 8 }}>
@@ -134,58 +134,64 @@ export function AdminPage() {
       )}
       {state === 'ready' && (
         <>
-          <div className="adm-stats">
-            <Stat label="Total users" value={stats.total} />
-            <Stat label="Active" value={stats.active} />
-            <Stat label="Suspended" value={stats.suspended} />
-            <Stat label="Workspace admins" value={stats.admins} />
-          </div>
-          <div className="adm-toolbar">
-            <input aria-label="Search users" placeholder="Search name, username or email" value={query} onChange={(e) => setQuery(e.target.value)} />
-            <select aria-label="Filter by role" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as '' | Role)}>
-              <option value="">All roles</option>
-              {ROLES.map((r) => <option key={r} value={r}>{WS_ROLE_LABEL[r]}</option>)}
-            </select>
-            <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as '' | MemberStatus)}>
-              <option value="">All statuses</option>
-              <option value="active">Active</option>
-              <option value="suspended">Suspended</option>
-            </select>
-          </div>
-          <div className="adm-table-wrap">
-            <table className="adm-table">
-              <thead>
-                <tr><th>Name</th><th>Email</th><th>Workspace role</th><th>Status</th><th>Boards</th><th aria-label="Actions" /></tr>
-              </thead>
-              <tbody>
-                {shown.map((u) => (
-                  <tr key={u.id} className={u.status === 'suspended' ? 'is-suspended' : undefined}>
-                    <td>
-                      <span className="adm-person">
-                        <Avatar person={u} />
-                        <span>
-                          <strong>{u.displayName}</strong>{u.id === me?.id && <span className="muted"> (you)</span>}
-                          <span className="muted adm-user">@{u.username}</span>
-                        </span>
-                      </span>
-                    </td>
-                    <td className="adm-email">{u.email ?? <span className="muted">No email</span>}</td>
-                    <td><RoleBadge role={u.role} /></td>
-                    <td><StatusBadge status={u.status} /></td>
-                    <td>{u.boards.length}</td>
-                    <td className="adm-actions">
-                      <button type="button" className="ghost" onClick={() => setEditingId(u.id)} aria-label={'Manage ' + u.displayName}>Manage</button>
-                    </td>
-                  </tr>
-                ))}
-                {shown.length === 0 && (
-                  <tr><td colSpan={6} className="muted">No users match.</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <SsoAdminPanel onChanged={() => void refresh()} />
           <AgentsAdminPanel users={users} onChanged={() => void refresh()} />
+          <section className="adm-people-section">
+            <div className="adm-section-head">
+              <h2>People &amp; Workspace Roles</h2>
+              <p className="muted">Add people, change emails, set workspace and board roles, suspend or delete accounts.</p>
+            </div>
+            <div className="adm-stats">
+              <Stat label="Total users" value={stats.total} />
+              <Stat label="Active" value={stats.active} />
+              <Stat label="Suspended" value={stats.suspended} />
+              <Stat label="Workspace admins" value={stats.admins} />
+            </div>
+            <div className="adm-toolbar">
+              <input aria-label="Search users" placeholder="Search name, username or email" value={query} onChange={(e) => setQuery(e.target.value)} />
+              <select aria-label="Filter by role" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as '' | Role)}>
+                <option value="">All roles</option>
+                {ROLES.map((r) => <option key={r} value={r}>{WS_ROLE_LABEL[r]}</option>)}
+              </select>
+              <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as '' | MemberStatus)}>
+                <option value="">All statuses</option>
+                <option value="active">Active</option>
+                <option value="suspended">Suspended</option>
+              </select>
+            </div>
+            <div className="adm-table-wrap">
+              <table className="adm-table">
+                <thead>
+                  <tr><th>Name</th><th>Email</th><th>Workspace role</th><th>Status</th><th>Boards</th><th aria-label="Actions" /></tr>
+                </thead>
+                <tbody>
+                  {shown.map((u) => (
+                    <tr key={u.id} className={u.status === 'suspended' ? 'is-suspended' : undefined}>
+                      <td>
+                        <span className="adm-person">
+                          <Avatar person={u} />
+                          <span>
+                            <strong>{u.displayName}</strong>{u.id === me?.id && <span className="muted"> (you)</span>}
+                            <span className="muted adm-user">@{u.username}</span>
+                          </span>
+                        </span>
+                      </td>
+                      <td className="adm-email">{u.email ?? <span className="muted">No email</span>}</td>
+                      <td><RoleBadge role={u.role} /></td>
+                      <td><StatusBadge status={u.status} /></td>
+                      <td>{u.boards.length}</td>
+                      <td className="adm-actions">
+                        <button type="button" className="ghost" onClick={() => setEditingId(u.id)} aria-label={'Manage ' + u.displayName}>Manage</button>
+                      </td>
+                    </tr>
+                  ))}
+                  {shown.length === 0 && (
+                    <tr><td colSpan={6} className="muted">No users match.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <SsoAdminPanel onChanged={() => void refresh()} />
           <BrandingPanel onChanged={() => void refresh()} />
           <RateLimitsPanel />
           <section className="adm-audit-unified">

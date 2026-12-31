@@ -1,44 +1,45 @@
-import { createPortal } from 'react-dom'
-import { ControlTowerHeaderProvider, useControlTowerHeaderSlots } from './controlTowerHeader'
 import { brandTitle, getBranding } from '../shared/branding'
 import { useBranding } from './logotype'
 const appName = () => getBranding().appName
 import { boardThemeAttr, customThemeDark, customThemeKind, customThemeStyle, resolveBoardTheme, useRootAccent } from './customThemeView'
 import { isCustomThemeKey } from '../shared/customTheme'
 import type { CSSProperties } from 'react'
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Notification } from '../shared/types'
 import { describeSsoError, getSsoButtonLabel, type OidcPresetInput } from '../shared/ssoPresets'
 import { api, href } from './api'
 import { SsoProviderIcon } from './ssoAdmin'
 import { ago } from './format'
-import { BoardPage } from './board'
 import { HomePage } from './home'
-import { ImportPage } from './import'
-import { PeoplePage } from './people'
-import { ProfilePage } from './profile'
 import { boardPath, go, useRoute } from './route'
-import { useHomePreference, useHomeView } from './homeView'
-import { SearchPage } from './search'
-import { MyWorkPage } from './myWork'
-import { JiraPage } from './jira'
-import { AdminPage } from './admin'
-import { ChangePasswordDialog, InviteAcceptPage, PeopleInvitesDialog } from './invites'
-import { PublicIntakeFormPage } from './intakeForm'
 import { EMPTY_MEMBERS, useStore, type Toast } from './store'
 import { Avatar, Menu, MenuItem, messageOf } from './ui'
 import { WaypointLogotype } from './logotype'
+import { JoyfulCelebrationPeek, JoyfulHighFiveScene, JoyfulToastMascot } from './joyfulLine'
 import { boardTheme } from '../shared/palette'
-import { FeedbackDialog } from './feedback'
-import { AttachmentPage } from './attachmentPage'
 import { BellIcon, NotificationBubbles } from './notificationBubbleView'
 import { NOTIFICATIONS_OPEN_EVENT, badgeText } from './notificationBubbles'
 import { ServerConnectScreen, ServerSwitchLink, useServerUrl } from './serverConnect'
 import { isNativeApp } from './serverUrl'
 import { getRememberedWorkspaceUser, rememberWorkspaceUser } from './workspaces'
 import { WorkspaceSwitcherButton, WorkspaceSwitcherModal, finishWorkspaceTransition } from './workspaceSwitcher'
-import { AiConnectorsDialog } from './aiConnectors'
 import { ErrorBoundary } from './errorBoundary'
+
+const BoardPage = lazy(() => import('./board').then((m) => ({ default: m.BoardPage })))
+const ImportPage = lazy(() => import('./import').then((m) => ({ default: m.ImportPage })))
+const PeoplePage = lazy(() => import('./people').then((m) => ({ default: m.PeoplePage })))
+const ProfilePage = lazy(() => import('./profile').then((m) => ({ default: m.ProfilePage })))
+const SearchPage = lazy(() => import('./search').then((m) => ({ default: m.SearchPage })))
+const MyWorkPage = lazy(() => import('./myWork').then((m) => ({ default: m.MyWorkPage })))
+const JiraPage = lazy(() => import('./jira').then((m) => ({ default: m.JiraPage })))
+const AdminPage = lazy(() => import('./admin').then((m) => ({ default: m.AdminPage })))
+const ChangePasswordDialog = lazy(() => import('./invites').then((m) => ({ default: m.ChangePasswordDialog })))
+const InviteAcceptPage = lazy(() => import('./invites').then((m) => ({ default: m.InviteAcceptPage })))
+const PeopleInvitesDialog = lazy(() => import('./invites').then((m) => ({ default: m.PeopleInvitesDialog })))
+const PublicIntakeFormPage = lazy(() => import('./intakeForm').then((m) => ({ default: m.PublicIntakeFormPage })))
+const FeedbackDialog = lazy(() => import('./feedback').then((m) => ({ default: m.FeedbackDialog })))
+const AttachmentPage = lazy(() => import('./attachmentPage').then((m) => ({ default: m.AttachmentPage })))
+const AiConnectorsDialog = lazy(() => import('./aiConnectors').then((m) => ({ default: m.AiConnectorsDialog })))
 
 export function App() {
   return (
@@ -76,9 +77,27 @@ function AppRoutes() {
       />
     )
   }
-  if (route.name === 'invite') return <InviteAcceptPage token={route.token} />
-  if (route.name === 'intake') return <PublicIntakeFormPage slug={route.slug} />
-  if (route.name === 'attachment' && status === 'ready') return <AttachmentPage attachmentId={route.attachmentId} />
+  if (route.name === 'invite') {
+    return (
+      <Suspense fallback={<Splash label={"Opening " + appName()} />}>
+        <InviteAcceptPage token={route.token} />
+      </Suspense>
+    )
+  }
+  if (route.name === 'intake') {
+    return (
+      <Suspense fallback={<Splash label={"Opening " + appName()} />}>
+        <PublicIntakeFormPage slug={route.slug} />
+      </Suspense>
+    )
+  }
+  if (route.name === 'attachment' && status === 'ready') {
+    return (
+      <Suspense fallback={<Splash label={"Opening " + appName()} />}>
+        <AttachmentPage attachmentId={route.attachmentId} />
+      </Suspense>
+    )
+  }
   if (status === 'loading') return <Splash label={"Opening " + appName()} />
   if (status === 'error') {
     return (
@@ -238,6 +257,7 @@ function Login({ onSwitchServer }: { onSwitchServer: () => void }) {
   return (
     <div className="gate">
       <WaypointLogotype variant="stacked" tone="light" className="gate-logotype" />
+      <JoyfulHighFiveScene height={76} onDark className="gate-joyful" />
       <form className="gate-card" onSubmit={submit}>
         <h1 className="sr-only">{appName()}</h1>
         <p>A quiet board for the work in front of you. Sign in to go straight to your boards.</p>
@@ -360,11 +380,6 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
   const showToast = useStore((s) => s.showToast)
   const loadSession = useStore((s) => s.loadSession)
   const [query, setQuery] = useState('')
-  const headerSlots = useControlTowerHeaderSlots()
-  const homeView = useHomeView()
-  const homePreference = useHomePreference()
-  const showingControlTower = route.name === 'home' && homeView === 'control-tower'
-  const boardsPath = showingControlTower && homePreference === 'control-tower' ? '?view=boards' : ''
   const searchRef = useRef<HTMLInputElement>(null)
   const [switching, setSwitching] = useState(false)
   const [changingPassword, setChangingPassword] = useState(false)
@@ -398,18 +413,18 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
     <>
     <WorkspaceSwitcherButton onOpen={onSwitchServer} />
     <nav className="top-nav">
-      <a href={showingControlTower ? href(boardsPath) : '/'} aria-current={route.name === 'home' && !showingControlTower ? 'page' : undefined} onClick={(event) => { event.preventDefault(); go(boardsPath) }}>
-        Boards
+      <a href="/" aria-current={route.name === 'home' ? 'page' : undefined} onClick={(event) => { event.preventDefault(); go('') }}>
+        <span>Boards</span>
       </a>
       <a href="/my-work" aria-current={route.name === 'my-work' ? 'page' : undefined} onClick={(event) => { event.preventDefault(); go('my-work') }}>
-        My Work
+        <span>My Work</span>
       </a>
       <a href="/search" aria-current={route.name === 'search' ? 'page' : undefined} onClick={(event) => { event.preventDefault(); go('search') }}>
-        Search
+        <span>Search</span>
       </a>
       {me?.role === 'admin' && (
         <a href="/admin" className="top-admin" aria-current={route.name === 'admin' ? 'page' : undefined} onClick={(event) => { event.preventDefault(); go('admin') }}>
-          Admin
+          <span>Admin</span>
         </a>
       )}
     </nav>
@@ -462,8 +477,10 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
         </svg>
       </button>
       <button type="button" className="top-feedback" onClick={() => setFeedbackOpen(true)} aria-haspopup="dialog" title="Feedback, Requests, and Bug Report Form">
-        <span aria-hidden="true" className="top-feedback-icon">✎</span>
-        <span>Feedback</span>
+        <span className="ws-unslant">
+          <span aria-hidden="true" className="top-feedback-icon">✎</span>
+          <span>Feedback</span>
+        </span>
       </button>
       <Notifications />
       {me && (
@@ -515,34 +532,25 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
       data-theme-kind={customThemeKind(shellCustom)}
       style={customThemeStyle(shellCustom) as CSSProperties}
     >
-      {showingControlTower ? (
-        <>
-          {headerSlots.left && createPortal(globalHeaderLeft, headerSlots.left)}
-          {headerSlots.right && createPortal(globalHeaderRight, headerSlots.right)}
-        </>
-      ) : (
-        <header className="topbar">
-            <a className="brand" href={href('')} onClick={(event) => { event.preventDefault(); go('') }}>
-              <WaypointLogotype tone="light" randomSpin />
-            </a>
-          {globalHeaderLeft}
-          {globalHeaderRight}
-        </header>
-      )}
+      <header className="topbar">
+        <a className="brand" href={href('')} onClick={(event) => { event.preventDefault(); go('') }}>
+          <WaypointLogotype tone="light" randomSpin />
+        </a>
+        {globalHeaderLeft}
+        {globalHeaderRight}
+      </header>
       <main className="main">
-        {route.name === 'home' && (
-          <ControlTowerHeaderProvider value={showingControlTower ? headerSlots : null}>
-            <HomePage />
-          </ControlTowerHeaderProvider>
-        )}
-        {route.name === 'my-work' && <MyWorkPage />}
-        {route.name === 'search' && <SearchPage />}
-        {route.name === 'people' && <PeoplePage />}
-        {route.name === 'profile' && <ProfilePage />}
-        {route.name === 'import' && <ImportPage />}
-        {route.name === 'jira' && <JiraPage />}
-        {route.name === 'admin' && <AdminPage />}
-        {route.name === 'board' && <BoardPage boardId={route.boardId} view={route.view} cardId={route.cardId} />}
+        <Suspense fallback={<div className="muted" style={{ padding: 24 }}>Loading…</div>}>
+          {route.name === 'home' && <HomePage />}
+          {route.name === 'my-work' && <MyWorkPage />}
+          {route.name === 'search' && <SearchPage />}
+          {route.name === 'people' && <PeoplePage />}
+          {route.name === 'profile' && <ProfilePage />}
+          {route.name === 'import' && <ImportPage />}
+          {route.name === 'jira' && <JiraPage />}
+          {route.name === 'admin' && <AdminPage />}
+          {route.name === 'board' && <BoardPage boardId={route.boardId} view={route.view} cardId={route.cardId} />}
+        </Suspense>
       </main>
       {switching && session?.authMode === 'password' && me?.role === 'admin' && (
         <SwitchPerson
@@ -555,21 +563,24 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
           }}
         />
       )}
-      {aiConnectorsOpen && me && <AiConnectorsDialog onClose={() => setAiConnectorsOpen(false)} isAdmin={me.role === 'admin'} />}
-      {changingPassword && session?.authMode === 'password' && me && (
-        <ChangePasswordDialog
-          hasPassword={!!me.hasPassword}
-          onClose={() => setChangingPassword(false)}
-          onSaved={async () => {
-            await loadSession()
-            showToast({ text: 'Password updated' })
-          }}
-        />
-      )}
-      {managingInvites && me?.role === 'admin' && (
-        <PeopleInvitesDialog onClose={() => setManagingInvites(false)} />
-      )}
-      {feedbackOpen && me && <FeedbackDialog isAdmin={me.role === 'admin'} onClose={() => setFeedbackOpen(false)} />}
+      <Suspense fallback={null}>
+        {aiConnectorsOpen && me && <AiConnectorsDialog onClose={() => setAiConnectorsOpen(false)} isAdmin={me.role === 'admin'} />}
+        {changingPassword && session?.authMode === 'password' && me && (
+          <ChangePasswordDialog
+            hasPassword={!!me.hasPassword}
+            onClose={() => setChangingPassword(false)}
+            onSaved={async () => {
+              await loadSession()
+              showToast({ text: 'Password updated' })
+            }}
+          />
+        )}
+        {managingInvites && me?.role === 'admin' && (
+          <PeopleInvitesDialog onClose={() => setManagingInvites(false)} />
+        )}
+        {feedbackOpen && me && <FeedbackDialog isAdmin={me.role === 'admin'} onClose={() => setFeedbackOpen(false)} />}
+      </Suspense>
+      <JoyfulCelebrationPeek />
       {toast && (
         <div
           className={'toast' + (toast.pauseOnInteraction ? ' toast-date-picker' : '')}
@@ -583,6 +594,7 @@ function Shell({ onSwitchServer }: { onSwitchServer: () => void }) {
             if (!event.currentTarget.contains(event.relatedTarget as Node | null) && !event.currentTarget.matches(':hover')) setPausedToast(null)
           }}
         >
+          <JoyfulToastMascot text={toast.text} />
           <span>{toast.text}</span>
           {toast.undo && (
             <button
