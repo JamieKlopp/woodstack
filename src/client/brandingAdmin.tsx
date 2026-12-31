@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ACCENTS, ACCENT_KEYS, type AccentKey } from '../shared/accents'
 import { generateInstallationName } from '../shared/installationNames'
 import { api } from './api'
 import { refreshBrandingClient } from './brandingClient'
@@ -10,6 +11,10 @@ interface BrandingState {
   adminInstanceLabel: string | null
   environmentInstanceLabel: string | null
   labelSource: 'admin' | 'environment' | 'none'
+  defaultAccent: AccentKey
+  adminDefaultAccent: AccentKey | null
+  environmentDefaultAccent: AccentKey | null
+  accentSource: 'admin' | 'environment' | 'default'
   instanceLogoUrl: string | null
   hasUploadedLogo: boolean
   maxLabelLength: number
@@ -20,6 +25,7 @@ interface BrandingState {
 export function BrandingPanel({ onChanged }: { onChanged?: () => void }) {
   const [state, setState] = useState<BrandingState | null>(null)
   const [label, setLabel] = useState('')
+  const [colorway, setColorway] = useState<AccentKey>('coral-rose')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -30,6 +36,7 @@ export function BrandingPanel({ onChanged }: { onChanged?: () => void }) {
       const s = await api<BrandingState>('api/admin/branding')
       setState(s)
       setLabel(s.adminInstanceLabel ?? s.instanceLabel ?? '')
+      setColorway(s.defaultAccent ?? 'coral-rose')
     } catch (err) {
       setError(messageOf(err))
     }
@@ -46,6 +53,7 @@ export function BrandingPanel({ onChanged }: { onChanged?: () => void }) {
       const s = await fn()
       setState(s)
       setLabel(s.adminInstanceLabel ?? s.instanceLabel ?? '')
+      setColorway(s.defaultAccent ?? 'coral-rose')
       await refreshBrandingClient()
       setNotice(message)
       onChanged?.()
@@ -63,6 +71,14 @@ export function BrandingPanel({ onChanged }: { onChanged?: () => void }) {
     )
   const clear = () =>
     run(() => api<BrandingState>('api/admin/branding', { method: 'PATCH', body: JSON.stringify({ instanceLabel: null }) }), 'Installation label cleared.')
+
+  const saveColorway = () =>
+    run(
+      () => api<BrandingState>('api/admin/branding', { method: 'PATCH', body: JSON.stringify({ defaultAccent: colorway }) }),
+      'Site colorway updated to ' + ACCENTS[colorway].name + '.',
+    )
+  const resetColorway = () =>
+    run(() => api<BrandingState>('api/admin/branding', { method: 'PATCH', body: JSON.stringify({ defaultAccent: null }) }), 'Site colorway reset to default.')
 
   const upload = async (file: File | undefined) => {
     if (!file) return
@@ -84,7 +100,7 @@ export function BrandingPanel({ onChanged }: { onChanged?: () => void }) {
       <p className="muted adm-sub">
         The Woodstack logo and name always stay visible. Add your own installation label and logo to show beside them.
       </p>
-      <div className="adm-brand-preview" aria-label="Header preview">
+      <div className="adm-brand-preview" aria-label="Header preview" data-accent={colorway}>
         <WaypointLogotype tone="dark" />
       </div>
       {error && <p className="banner bad">{error}</p>}
@@ -122,6 +138,42 @@ export function BrandingPanel({ onChanged }: { onChanged?: () => void }) {
           {state?.environmentInstanceLabel ? ' ("' + state.environmentInstanceLabel + '")' : ' (none set)'}.
         </p>
       </form>
+      <div className="adm-brand-colorway">
+        <label id="adm-colorway-label">Site colorway</label>
+        <div className="colorway-grid" role="radiogroup" aria-labelledby="adm-colorway-label">
+          {ACCENT_KEYS.map((key) => {
+            const info = ACCENTS[key]
+            const on = colorway === key
+            return (
+              <button
+                key={key}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                disabled={busy}
+                className={on ? 'colorway-pill on' : 'colorway-pill'}
+                onClick={() => setColorway(key)}
+              >
+                <span className="colorway-dot" style={{ background: info.light.accent }} aria-hidden="true" />
+                <span>{info.name}</span>
+                {on && <span aria-hidden="true">&check;</span>}
+              </button>
+            )
+          })}
+        </div>
+        <div className="adm-brand-row">
+          <button type="button" className="primary" disabled={busy} onClick={() => void saveColorway()}>
+            Save colorway
+          </button>
+          <button type="button" onClick={() => void resetColorway()} disabled={busy || !state?.adminDefaultAccent}>
+            Reset colorway
+          </button>
+        </div>
+        <p className="muted adm-hint">
+          Sets the default look for sign-in, Home, Admin, and new boards. Individual boards can pick any colorway in Board settings.
+          {state?.environmentDefaultAccent ? ' Environment default: ' + ACCENTS[state.environmentDefaultAccent].name + '.' : ''}
+        </p>
+      </div>
       <div className="adm-brand-logo">
         <label htmlFor="adm-instance-logo">Enterprise logo</label>
         <div className="adm-brand-row">

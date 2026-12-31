@@ -1,4 +1,4 @@
-import { themeTileBar } from '../shared/branding'
+import { getBranding, themeTileBar } from '../shared/branding'
 import { ACCENT_THEME_KEYS } from '../shared/accents'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 
@@ -436,8 +436,9 @@ function NewBoard({
   const [template, setTemplate] = useState('standard')
   const [sidelined, setSidelined] = useState(false)
   const [visibility, setVisibility] = useState<Visibility>('workspace')
+  const siteDefault = getBranding().defaultAccent
   const [color, setColor] = useState('teal')
-  const [theme, setTheme] = useState('default')
+  const [theme, setTheme] = useState(() => (siteDefault === 'coral-rose' ? 'default' : siteDefault))
   const [designing, setDesigning] = useState(false)
   const customThemes = useStore((s) => s.customThemes)
   const loadBoards = useStore((s) => s.loadBoards)

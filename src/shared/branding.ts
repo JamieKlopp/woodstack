@@ -6,6 +6,7 @@
  * This module is shared by the server (which loads the pack from disk) and the browser (which receives
  * the resolved branding from GET /api/branding before the app renders).
  */
+import { DEFAULT_ACCENT, isAccentKey, type AccentKey } from './accents'
 import { SURFACE_SWATCHES } from './color'
 import { BOARD_COLORS, BOARD_THEMES, BOARD_THEME_KEYS, LABEL_COLORS, THEME_CANVAS_COLORS, type BoardThemeInfo } from './palette'
 import { THEME_PRESET_TOKENS, THEME_TOKEN_KEYS, type ThemeTokens } from './customTheme'
@@ -36,6 +37,8 @@ export interface Branding {
   tagline: string
   /** Name of the built-in 'default' board theme. */
   defaultThemeName: string
+  /** Site default colorway (one of the eight Flexible Identity v2 accents). */
+  defaultAccent: AccentKey
   logoUrl: string | null
   logoStackedUrl: string | null
   faviconUrl: string | null
@@ -58,6 +61,7 @@ export const DEFAULT_BRANDING: Branding = {
   instanceLogoUrl: null,
   tagline: 'Self-hosted boards, timelines, and Gantt charts for teams.',
   defaultThemeName: 'Coral-Rose',
+  defaultAccent: DEFAULT_ACCENT,
   logoUrl: null,
   logoStackedUrl: null,
   faviconUrl: null,
@@ -120,7 +124,13 @@ function isHex(v: unknown): v is string {
 /** Applies resolved branding: registers instance themes and palette overrides in the shared tables. */
 export function applyBranding(next: Branding, palette?: { boardColors?: Record<string, { name: string; hex: string }>; labelColors?: Record<string, { name: string; hex: string }>; defaultPreview?: BoardThemeInfo['preview'] }): void {
   // The core brand is fixed: whatever a caller passes, the app name stays Woodstack.
-  current = { ...next, appName: CORE_APP_NAME, instanceLabel: next.instanceLabel ?? null, instanceLogoUrl: next.instanceLogoUrl ?? null }
+  current = {
+    ...next,
+    appName: CORE_APP_NAME,
+    instanceLabel: next.instanceLabel ?? null,
+    instanceLogoUrl: next.instanceLogoUrl ?? null,
+    defaultAccent: isAccentKey(next.defaultAccent) ? next.defaultAccent : DEFAULT_BRANDING.defaultAccent,
+  }
   for (const fn of listeners) fn()
   for (const key of instanceThemeKeys) {
     delete BOARD_THEMES[key]

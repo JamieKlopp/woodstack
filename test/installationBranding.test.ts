@@ -211,3 +211,33 @@ describe('installation name generator', () => {
     expect(generateInstallationName('Keystone Works', () => 0)).not.toBe('Keystone Works')
   })
 })
+
+describe('site default colorway', () => {
+  it('reads WOODSTACK_COLORWAY and allows admin override with audit entries and validation', async () => {
+    loadBranding({ WOODSTACK_COLORWAY: 'signal-orange' })
+    const t = app()
+    const pub0 = await (await t.app.request('/api/branding')).json()
+    expect(pub0.defaultAccent).toBe('signal-orange')
+
+    const admin = await asUser(t.app, t.password, 'Admin Person', 'adminperson')
+    const set = await api(t.app, admin, '/api/admin/branding', { ...json({ defaultAccent: 'timber-pine' }), method: 'PATCH' })
+    expect(set.status).toBe(200)
+    expect(set.data.defaultAccent).toBe('timber-pine')
+    expect(set.data.adminDefaultAccent).toBe('timber-pine')
+    expect(set.data.environmentDefaultAccent).toBe('signal-orange')
+    expect(set.data.accentSource).toBe('admin')
+    expect((await (await t.app.request('/api/branding')).json()).defaultAccent).toBe('timber-pine')
+
+    const bad = await api(t.app, admin, '/api/admin/branding', { ...json({ defaultAccent: 'neon-pink' }), method: 'PATCH' })
+    expect(bad.status).toBe(400)
+
+    const cleared = await api(t.app, admin, '/api/admin/branding', { ...json({ defaultAccent: null }), method: 'PATCH' })
+    expect(cleared.status).toBe(200)
+    expect(cleared.data.defaultAccent).toBe('signal-orange')
+    expect(cleared.data.accentSource).toBe('environment')
+
+    const audit = await api(t.app, admin, '/api/admin/audit?limit=10')
+    expect(audit.data.entries.some((e: any) => e.action === 'branding.colorway_set')).toBe(true)
+    expect(audit.data.entries.some((e: any) => e.action === 'branding.colorway_cleared')).toBe(true)
+  })
+})

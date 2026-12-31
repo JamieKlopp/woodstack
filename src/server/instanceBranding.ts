@@ -4,7 +4,8 @@ import type { Ctx } from './context'
 import { badRequest } from './util/errors'
 import { audit } from './services/admin'
 import type { Actor } from './services/rows'
-import { brandingPayload, environmentInstanceLabel, themePackLogoUrl } from './branding'
+import { DEFAULT_ACCENT, isAccentKey, type AccentKey } from '../shared/accents'
+import { brandingPayload, environmentDefaultAccent, environmentInstanceLabel, themePackLogoUrl } from './branding'
 
 /**
  * Enterprise co-branding stored by workspace admins: an optional installation label and an optional
@@ -16,6 +17,7 @@ export const INSTANCE_LABEL_MAX = 60
 export const INSTANCE_LOGO_MAX_BYTES = 2 * 1024 * 1024
 const LABEL_KEY = 'branding.instance_label'
 const LOGO_KEY = 'branding.instance_logo'
+const ACCENT_KEY = 'branding.default_accent'
 
 interface StoredLogo {
   file: string
@@ -66,20 +68,69 @@ export function effectiveInstanceLogoUrl(ctx: Ctx): string | null {
   return themePackLogoUrl()
 }
 
-export function instanceBrandingPayload(ctx: Ctx): Record<string, unknown> {
-  return brandingPayload({ instanceLabel: effectiveInstanceLabel(ctx), instanceLogoUrl: effectiveInstanceLogoUrl(ctx) })
+/** Admin override for the site default colorway, or null when none is saved. */
+export function adminDefaultAccent(ctx: Ctx): AccentKey | null {
+  const v = metaGet(ctx, ACCENT_KEY)?.trim().toLowerCase()
+  if (!v) return null
+  if (v === 'default') return 'coral-rose'
+  return isAccentKey(v) ? v : null
 }
 
-/** Admin view: the effective values plus where the label comes from. */
+/** Effective site colorway: admin override, else environment / theme pack default, else Coral-Rose. */
+export function effectiveDefaultAccent(ctx: Ctx): AccentKey {
+  return adminDefaultAccent(ctx) ?? environmentDefaultAccent() ?? DEFAULT_ACCENT
+}
+
+export function validateDefaultAccent(value: unknown): AccentKey | null {
+  if (value === null || value === undefined) return null
+  if (typeof value !== 'string') throw badRequest('Choose one of the eight Woodstack colorways')
+  const v = value.trim().toLowerCase()
+  if (!v) return null
+  if (v === 'default') return 'coral-rose'
+  if (isAccentKey(v)) return v
+  throw badRequest('Choose one of the eight Woodstack colorways')
+}
+
+export function setAdminDefaultAccent(ctx: Ctx, actor: Actor, value: unknown) {
+  const next = validateDefaultAccent(value)
+  const before = effectiveDefaultAccent(ctx)
+  metaSet(ctx, ACCENT_KEY, next)
+  const after = effectiveDefaultAccent(ctx)
+  audit(
+    ctx,
+    actor,
+    next ? 'branding.colorway_set' : 'branding.colorway_cleared',
+    null,
+    next ? 'Set the site colorway to "' + next + '"' : 'Cleared the site colorway override (now "' + after + '")',
+    { before, after, adminValue: next },
+  )
+  return adminBrandingState(ctx)
+}
+
+export function instanceBrandingPayload(ctx: Ctx): Record<string, unknown> {
+  return brandingPayload({
+    instanceLabel: effectiveInstanceLabel(ctx),
+    instanceLogoUrl: effectiveInstanceLogoUrl(ctx),
+    defaultAccent: effectiveDefaultAccent(ctx),
+  })
+}
+
+/** Admin view: the effective values plus where the label and colorway come from. */
 export function adminBrandingState(ctx: Ctx) {
   const admin = adminInstanceLabel(ctx)
   const env = environmentInstanceLabel()
+  const adminAccent = adminDefaultAccent(ctx)
+  const envAccent = environmentDefaultAccent()
   const logo = storedLogo(ctx)
   return {
     instanceLabel: admin ?? env,
     adminInstanceLabel: admin,
     environmentInstanceLabel: env,
     labelSource: admin ? 'admin' : env ? 'environment' : 'none',
+    defaultAccent: adminAccent ?? envAccent ?? DEFAULT_ACCENT,
+    adminDefaultAccent: adminAccent,
+    environmentDefaultAccent: envAccent,
+    accentSource: adminAccent ? 'admin' : envAccent ? 'environment' : 'default',
     instanceLogoUrl: effectiveInstanceLogoUrl(ctx),
     hasUploadedLogo: !!logo,
     maxLabelLength: INSTANCE_LABEL_MAX,

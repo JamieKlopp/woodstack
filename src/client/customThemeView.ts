@@ -100,11 +100,20 @@ function topbarIsLight(hex: string | undefined): boolean {
  *
  * theme: the board's stored theme key (or the data-theme value). custom: the resolved custom/image theme, if any.
  */
-export function useRootAccent(theme: string | null | undefined, custom: CustomTheme | null): void {
+export function useRootAccent(
+  theme: string | null | undefined,
+  custom: CustomTheme | null,
+  siteDefaultAccent: AccentKey = 'coral-rose',
+  onBoard = true,
+): void {
   const stored = theme ?? 'default'
-  const accent: AccentKey = custom ? accentForTheme(stored === 'custom' ? 'custom' : stored, custom.tokens.accent) : accentForTheme(stored)
-  const ui = !custom && isAccentTheme(stored) ? 'on' : 'off'
-  const lightTopbar = !!custom && customThemeKind(custom) === 'saved' && topbarIsLight(custom.tokens.topbar)
+  const accent: AccentKey = !onBoard
+    ? siteDefaultAccent
+    : custom
+      ? accentForTheme(stored === 'custom' ? 'custom' : stored, custom.tokens.accent)
+      : accentForTheme(stored)
+  const ui = !onBoard || (!custom && isAccentTheme(stored)) ? 'on' : 'off'
+  const lightTopbar = onBoard && !!custom && customThemeKind(custom) === 'saved' && topbarIsLight(custom.tokens.topbar)
   useEffect(() => {
     const root = document.documentElement
     root.setAttribute('data-accent', accent)
