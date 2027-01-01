@@ -151,145 +151,237 @@
     var actions = header.querySelector('.jp-nav-actions');
     var picker = header.querySelector('[data-hdr-cw]');
 
-    var lane = null;        // { min, max } left positions, relative to the main header bar
-    var x = 0, dir = 1;
-    var pose = 'stand';
-    var timer = null, raf = null;
-    var walk = null;
-    var paused = false;
+    var lane = null;        // left positions, relative to the main header bar
+    var x = 0, dir = 1, placed = false;
+    var timer = null, timerFn = null, deadline = 0, remaining = 0;
+    var raf = null, move = null;
+    var paused = !!document.hidden;
+    var busy = false;
+    var lastBout = '';
+    var cooldownUntil = 0;
 
-    function setPose(p) { pose = p; el.setAttribute('data-pose', p); }
+    function reduced() { return !!(reduceMotion && reduceMotion.matches); }
+    function rand(a, b) { return a + Math.random() * (b - a); }
+    function clamp(v) { return lane ? Math.max(lane.min, Math.min(lane.max, v)) : v; }
+    function setPose(p) { el.setAttribute('data-pose', p); }
     function render() { el.style.transform = 'translate3d(' + x.toFixed(1) + 'px, 0, 0)'; }
+
+    function cancelTimer() {
+      if (timer) clearTimeout(timer);
+      timer = null; timerFn = null;
+    }
+    function arm(ms) {
+      deadline = performance.now() + ms;
+      timer = setTimeout(function () {
+        var fn = timerFn;
+        timer = null; timerFn = null;
+        if (fn && !paused) fn();
+      }, ms);
+    }
+    function later(fn, ms) {
+      cancelTimer();
+      timerFn = fn;
+      if (!paused) arm(ms); else remaining = ms;
+    }
+    function clear() {
+      cancelTimer();
+      if (raf) cancelAnimationFrame(raf);
+      raf = null; move = null;
+    }
 
     function measure() {
       var hb = header.getBoundingClientRect();
       var w = el.offsetWidth || 21;
       var lb = left.getBoundingClientRect();
-      // Right boundary: the leftmost visible control in the actions (picker or button), and never under the picker panel.
       var rb = actions.getBoundingClientRect().left;
       Array.prototype.forEach.call(actions.children, function (c) {
         var r = c.getBoundingClientRect();
         if (r.width > 0 && r.left < rb) rb = r.left;
       });
       if (picker && !picker.hidden) rb = Math.min(rb, picker.getBoundingClientRect().left);
+      // 28px clearance also contains the padded 44px hover area.
       var min = lb.right - hb.left + 28;
       var max = rb - hb.left - 28 - w;
       var mobile = window.innerWidth <= 820;
       var need = mobile ? 24 : 120;
       if (max - min < need) { lane = null; el.classList.remove('is-ready'); return; }
       lane = { min: min, max: max, mobile: mobile };
-      if (x < min || x > max) x = min + (max - min) * 0.35;
+      if (!placed) { x = min + (max - min) * 0.35; placed = true; }
+      x = clamp(x);
       render();
       el.classList.add('is-ready');
     }
 
-    function clear() { if (timer) { clearTimeout(timer); timer = null; } if (raf) { cancelAnimationFrame(raf); raf = null; } }
-    function later(fn, ms) { timer = setTimeout(function () { timer = null; if (!paused) fn(); }, ms); }
-
-    function standStill() {
-      clear();
+    function rest() {
+      busy = false;
+      el.classList.remove('is-dancing', 'is-walking', 'is-running');
       setPose('stand');
-      el.classList.remove('is-dancing');
-      el.setAttribute('data-face', '1');
-      if (lane) { x = lane.min + (lane.max - lane.min) * 0.5; render(); }
+      el.setAttribute('data-activity', 'idle');
+    }
+    function schedule(ms) {
+      rest();
+      if (!lane || reduced()) return;
+      later(automatic, ms);
     }
 
-    function step(now) {
+    function targetFor(distance) {
+      // Prefer continuing in the current direction; turn around if there is not enough room.
+      var room = dir > 0 ? lane.max - x : x - lane.min;
+      if (room < distance) {
+        var other = dir > 0 ? x - lane.min : lane.max - x;
+        if (other > room) dir = -dir;
+      }
+      return clamp(x + dir * distance);
+    }
+
+    function frame(now) {
       raf = null;
-      if (paused || !walk) return;
-      if (!lane) { walk = null; return; }
-      var dt = Math.min(64, now - walk.last); walk.last = now;
-      var speed = 26; // px per second: a slow stroll
-      x += dir * speed * dt / 1000;
-      if ((dir > 0 && x >= walk.to) || (dir < 0 && x <= walk.to)) {
-        x = walk.to; render();
-        var done = walk.done; walk = null;
+      if (paused || !move) return;
+      if (!lane) { start(); return; }
+      var dt = move.last == null ? 0 : Math.min(64, now - move.last);
+      move.last = now;
+      move.elapsed += dt;
+      var t = Math.min(1, move.elapsed / move.duration);
+      var eased = move.running ? (1 - Math.pow(1 - t, 1.6)) : (t * t * (3 - 2 * t));
+      x = clamp(move.from + (move.to - move.from) * eased);
+      render();
+      if (t >= 1) {
+        var done = move.done;
+        move = null;
+        el.classList.remove('is-walking', 'is-running');
         setPose('stand');
         done();
         return;
       }
-      x = Math.max(lane.min, Math.min(lane.max, x));
-      render();
-      var phase = Math.floor(now / 380) % 2;
+      var phase = Math.floor(move.elapsed / (move.running ? 130 : 320)) % 2;
       setPose(phase ? 'walk-a' : 'walk-b');
-      raf = requestAnimationFrame(step);
+      raf = requestAnimationFrame(frame);
     }
 
-    function walkTo(to, done) {
-      dir = to >= x ? 1 : -1;
+    function travel(distance, duration, running, done) {
+      var to = targetFor(distance);
+      if (to !== x) dir = to > x ? 1 : -1;
       el.setAttribute('data-face', String(dir));
-      walk = { to: to, last: performance.now(), done: done };
-      raf = requestAnimationFrame(step);
+      el.classList.add(running ? 'is-running' : 'is-walking');
+      move = { from: x, to: to, duration: duration, elapsed: 0, last: null, running: running, done: done };
+      // If moving flips made no change, the next bout can still choose a side.
+      if (to === x) dir = -dir;
+      raf = requestAnimationFrame(frame);
     }
 
-    function dance(done) {
+    function finish() {
+      cooldownUntil = performance.now() + 700;
+      schedule(rand(25000, 45000));
+    }
+    function dance(ms) {
       setPose('dance');
       el.classList.add('is-dancing');
-      later(function () {
-        el.classList.remove('is-dancing');
-        setPose('stand');
-        done();
-      }, 2600);
+      later(finish, ms);
+    }
+    function begin(kind) {
+      clear();
+      busy = true;
+      el.classList.remove('is-dancing', 'is-walking', 'is-running');
+      el.setAttribute('data-activity', kind);
     }
 
-    function cycle() {
-      if (!lane || paused) return;
-      if (reduceMotion && reduceMotion.matches) { standStill(); return; }
-      if (lane.mobile) {
-        // Phones: Stacky stays put and does a small, occasional dance.
-        setPose('stand');
-        later(function () { dance(function () { later(cycle, 14000); }); }, 9000);
+    function automatic() {
+      if (!lane || reduced() || paused) return;
+      // Avoid always repeating the same kind of bout.
+      var kind = Math.random() < 0.2 ? lastBout : (lastBout === 'walk' ? 'dance' : 'walk');
+      if (!kind) kind = Math.random() < 0.5 ? 'walk' : 'dance';
+      lastBout = kind;
+      begin(kind);
+      if (kind === 'walk') {
+        var mobile = lane.mobile;
+        travel(mobile ? rand(30, 48) : rand(65, 110), rand(3200, 4600), false, finish);
+      } else {
+        dance(rand(3200, 4500));
+      }
+    }
+
+    function trigger() {
+      if (!lane || paused || busy || document.hidden) return;
+      if (performance.now() < cooldownUntil) return;
+      if (reduced()) {
+        begin('wave');
+        setPose('wave');
+        later(function () {
+          cooldownUntil = performance.now() + 700;
+          rest();
+        }, 800);
         return;
       }
-      // Desktop: quiet gap, stroll across the free gap, pause, brief dance, stroll back.
-      setPose('stand');
-      later(function () {
-        if (!lane) return;
-        var target = dir > 0 ? lane.max : lane.min;
-        if (Math.abs(target - x) < 30) target = dir > 0 ? lane.min : lane.max;
-        walkTo(target, function () {
-          later(function () {
-            dance(function () {
-              later(function () {
-                if (!lane) return;
-                var back = dir > 0 ? lane.min : lane.max;
-                walkTo(back, function () { later(cycle, 6000); });
-              }, 1200);
-            });
-          }, 1400);
-        });
-      }, 7000);
+      begin('hover');
+      travel(lane.mobile ? 55 : 95, 1000, true, function () {
+        later(function () { dance(1800); }, 120);
+      });
     }
+
+    el.addEventListener('pointerenter', function (e) {
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') return;
+      trigger();
+    });
+    var downType = '';
+    el.addEventListener('pointerdown', function (e) { downType = e.pointerType || ''; });
+    el.addEventListener('click', function (e) {
+      if (e.detail === 0) return;
+      if (downType === 'touch' || downType === 'pen') trigger();
+      downType = '';
+    });
 
     function start() {
-      clear(); walk = null;
+      clear();
       measure();
-      if (!lane) return;
-      if (reduceMotion && reduceMotion.matches) { standStill(); return; }
-      cycle();
+      schedule(rand(12000, 20000));
     }
 
-    setPose('stand');
+    el.setAttribute('data-face', '1');
     start();
 
     var rT = null;
     window.addEventListener('resize', function () {
+      measure();
       clearTimeout(rT);
-      rT = setTimeout(start, 150);
+      rT = setTimeout(function () {
+        measure();
+        if (!lane) {
+          clear();
+          rest();
+        } else if (busy && !move && !timerFn) {
+          finish();
+        } else if (!busy && !timerFn && !reduced()) {
+          schedule(rand(25000, 45000));
+        }
+        if (move && lane) move.to = clamp(move.to);
+      }, 150);
     });
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { measure(); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
+
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) {
+        if (paused) return;
+        if (timer) {
+          remaining = Math.max(0, deadline - performance.now());
+          clearTimeout(timer);
+          timer = null;
+        }
+        if (raf) cancelAnimationFrame(raf);
+        raf = null;
         paused = true;
-        clear();
-        if (walk) { walk.pausedAt = true; }
         el.classList.add('is-hidden-tab');
       } else {
+        if (!paused) return;
         paused = false;
-        if (walk && lane) { walk.last = performance.now(); raf = requestAnimationFrame(step); }
-        else if (lane && !(reduceMotion && reduceMotion.matches)) cycle();
+        el.classList.remove('is-hidden-tab');
+        if (timerFn) arm(remaining);
+        if (move) {
+          move.last = null;
+          raf = requestAnimationFrame(frame);
+        }
       }
     });
+    if (paused) el.classList.add('is-hidden-tab');
     if (reduceMotion && reduceMotion.addEventListener) reduceMotion.addEventListener('change', start);
   }
 
