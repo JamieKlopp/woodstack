@@ -26,7 +26,7 @@
   <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="stylesheet" href="styles.css?v=20261231b" />
+  <link rel="stylesheet" href="styles.css?v=20261231c" />
   <style>.lh-shot{position:relative;aspect-ratio:1920/1200;overflow:hidden}.lh-shot .lh-shot-layer{position:absolute;inset:0;width:100%;height:100%;opacity:0}.lh-shot .lh-shot-layer.is-shown{opacity:1}</style>
 </head>
 <body>
@@ -49,7 +49,22 @@
       </div>
 
       <div class="jp-nav-actions">
-
+        <!-- Header colorway picker: one dot at rest, expands on hover / focus / first tap. Driven by colorways.js state. -->
+        <div class="hdr-cw" data-hdr-cw data-cw-picker>
+          <button type="button" class="hdr-cw-trigger" data-hdr-cw-trigger aria-expanded="false" aria-controls="hdrCwPanel" aria-label="Colorway: Coral-Rose. Change colorway">
+            <span class="hdr-cw-dot" data-cw-current-dot style="background:#F43F5E"></span>
+          </button>
+          <div class="hdr-cw-panel" id="hdrCwPanel" role="radiogroup" aria-label="Colorway">
+            <button type="button" class="hdr-cw-opt" role="radio" aria-checked="true" aria-label="Coral-Rose" title="Coral-Rose" data-cw-set="coral-rose" tabindex="-1"><span class="hdr-cw-dot" style="background:#F43F5E"></span></button>
+            <button type="button" class="hdr-cw-opt" role="radio" aria-checked="false" aria-label="Signal Orange" title="Signal Orange" data-cw-set="signal-orange" tabindex="-1"><span class="hdr-cw-dot" style="background:#EA580C"></span></button>
+            <button type="button" class="hdr-cw-opt" role="radio" aria-checked="false" aria-label="Ochre Amber" title="Ochre Amber" data-cw-set="ochre-amber" tabindex="-1"><span class="hdr-cw-dot" style="background:#B45309"></span></button>
+            <button type="button" class="hdr-cw-opt" role="radio" aria-checked="false" aria-label="Timber Pine" title="Timber Pine" data-cw-set="timber-pine" tabindex="-1"><span class="hdr-cw-dot" style="background:#2B6B2A"></span></button>
+            <button type="button" class="hdr-cw-opt" role="radio" aria-checked="false" aria-label="Lagoon Teal" title="Lagoon Teal" data-cw-set="lagoon-teal" tabindex="-1"><span class="hdr-cw-dot" style="background:#0F766E"></span></button>
+            <button type="button" class="hdr-cw-opt" role="radio" aria-checked="false" aria-label="Blueprint Cobalt" title="Blueprint Cobalt" data-cw-set="blueprint-cobalt" tabindex="-1"><span class="hdr-cw-dot" style="background:#0E5CAD"></span></button>
+            <button type="button" class="hdr-cw-opt" role="radio" aria-checked="false" aria-label="Plum Iris" title="Plum Iris" data-cw-set="plum-iris" tabindex="-1"><span class="hdr-cw-dot" style="background:#8B2D8A"></span></button>
+            <button type="button" class="hdr-cw-opt" role="radio" aria-checked="false" aria-label="Carbon Mono" title="Carbon Mono" data-cw-set="carbon-mono" tabindex="-1"><span class="hdr-cw-dot" style="background:#111318"></span></button>
+          </div>
+        </div>
         <a href="#trial" class="jp-btn jp-btn-primary jp-btn-sm">Start free</a>
         <button id="mobileMenuBtn" type="button" class="jp-mobile-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="mobileDrawer">&#9776;</button>
       </div>
@@ -61,6 +76,35 @@
       <a href="#pricing">Pricing</a>
       <a href="#trial" class="jp-btn jp-btn-primary" style="margin-top:8px;">Start free</a>
     </nav>
+    <!-- Stacky in the header. Figure geometry from the Joyful Line v3 character system
+         (/workspace/woodstack-design/splash-explorations/v3-joyful-line/chars-v3.mjs, agent role).
+         Decorative only; animated by assets/header-stacky.js inside the free gap of the header. -->
+    <div class="hdr-stacky" data-hdr-stacky aria-hidden="true">
+      <svg viewBox="-64 -190 128 196" width="21" height="32" focusable="false">
+        <g class="st-face">
+          <g class="st-pose st-stand">
+            <path d="M-3,-64 L-15,-30 L-19,0 M3,-64 L15,-30 L19,0 M0,-108 L-27,-89 L-22,-62 M0,-108 L28,-89 L35,-64" fill="none" stroke="var(--mark-bars, #111318)" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
+            <polygon points="20,-116 -4,-116 -20,-58 4,-58" fill="var(--ws-accent, #F43F5E)"/>
+            <circle cx="0" cy="-144" r="15" fill="var(--mark-bars, #111318)"/>
+          </g>
+          <g class="st-pose st-walk-a">
+            <path d="M-4,-63 L-24,-30 L-40,-2 M2,-63 L24,-31 L30,0 M4,-106 L-24,-90 L-42,-74 M6,-106 L35,-96 L56,-104" fill="none" stroke="var(--mark-bars, #111318)" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
+            <polygon points="25.9,-112.3 2.1,-115.7 -21.9,-58.7 1.9,-55.3" fill="var(--ws-accent, #F43F5E)"/>
+            <circle cx="10" cy="-142" r="15" fill="var(--mark-bars, #111318)"/>
+          </g>
+          <g class="st-pose st-walk-b">
+            <path d="M-4,-63 L16,-31 L24,0 M2,-63 L-20,-30 L-36,-2 M4,-106 L-22,-96 L-40,-104 M6,-106 L30,-90 L44,-74" fill="none" stroke="var(--mark-bars, #111318)" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
+            <polygon points="25.9,-112.3 2.1,-115.7 -21.9,-58.7 1.9,-55.3" fill="var(--ws-accent, #F43F5E)"/>
+            <circle cx="10" cy="-142" r="15" fill="var(--mark-bars, #111318)"/>
+          </g>
+          <g class="st-pose st-dance">
+            <path d="M-4,-60 L-24,-30 L-28,0 M2,-60 L22,-28 L26,0 M-2,-103 L-33,-118 L-44,-142 M2,-103 L33,-122 L46,-146" fill="none" stroke="var(--mark-bars, #111318)" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
+            <polygon points="20,-109.6 -4,-110.4 -22,-54.4 2,-53.6" fill="var(--ws-accent, #F43F5E)"/>
+            <circle cx="2" cy="-138" r="15" fill="var(--mark-bars, #111318)"/>
+          </g>
+        </g>
+      </svg>
+    </div>
   </header>
 
   <main id="top">
@@ -618,7 +662,17 @@
           </article>
           <article id="importers">
             <h3>Import your work</h3>
-            <p>Import from 7 tools: <a href="/switch-from-trello">Trello</a>, <a href="/switch-from-asana">Asana</a>, <a href="/switch-from-monday">monday.com</a>, <a href="/switch-from-jira">Jira</a>, <a href="/switch-from-clickup">ClickUp</a>, <a href="/switch-from-smartsheet">Smartsheet</a>, <a href="/switch-from-airtable">Airtable</a>.</p>
+            <p>Import from 7 tools.</p>
+            <ul class="lh-import-tiles">
+              <li><a class="lh-import-tile" href="/switch-from-trello" aria-label="Import from Trello"><span class="lh-import-mono" aria-hidden="true">T</span><span class="lh-import-name" aria-hidden="true">Trello</span></a></li>
+              <li><a class="lh-import-tile" href="/switch-from-asana" aria-label="Import from Asana"><span class="lh-import-mono" aria-hidden="true">As</span><span class="lh-import-name" aria-hidden="true">Asana</span></a></li>
+              <li><a class="lh-import-tile" href="/switch-from-monday" aria-label="Import from monday.com"><span class="lh-import-mono" aria-hidden="true">m</span><span class="lh-import-name" aria-hidden="true">monday.com</span></a></li>
+              <li><a class="lh-import-tile" href="/switch-from-jira" aria-label="Import from Jira"><span class="lh-import-mono" aria-hidden="true">J</span><span class="lh-import-name" aria-hidden="true">Jira</span></a></li>
+              <li><a class="lh-import-tile" href="/switch-from-clickup" aria-label="Import from ClickUp"><span class="lh-import-mono" aria-hidden="true">CU</span><span class="lh-import-name" aria-hidden="true">ClickUp</span></a></li>
+              <li><a class="lh-import-tile" href="/switch-from-smartsheet" aria-label="Import from Smartsheet"><span class="lh-import-mono" aria-hidden="true">Ss</span><span class="lh-import-name" aria-hidden="true">Smartsheet</span></a></li>
+              <li><a class="lh-import-tile" href="/switch-from-airtable" aria-label="Import from Airtable"><span class="lh-import-mono" aria-hidden="true">At</span><span class="lh-import-name" aria-hidden="true">Airtable</span></a></li>
+            </ul>
+            <p class="lh-import-note">Trello and Jira are trademarks of Atlassian. Asana, monday.com, ClickUp, Smartsheet, and Airtable are trademarks of their respective owners. Woodstack is not affiliated with or endorsed by them.</p>
           </article>
         </div>
       </div>
@@ -660,7 +714,7 @@
           </details>
           <details>
             <summary>How does Founding Team billing work?</summary>
-            <p>Klopp US LLC bills by card or invoice through Stripe. Adding an 11th person switches to a standard plan only after an admin confirms.</p>
+            <p>Billed by card or invoice through Stripe. Adding an 11th person switches to a standard plan only after an admin confirms.</p>
           </details>
           <details>
             <summary>Which agent changes need approval?</summary>
@@ -786,6 +840,7 @@
   <script src="colorways.js"></script>
   <script src="board-screens.js?v=20261231b"></script>
   <script src="assets/joyful-line.js"></script>
+  <script src="assets/header-tweaks.js?v=20261231c" defer></script>
   <script src="/trial-submit.js"></script>
   <script>
     (function () {
