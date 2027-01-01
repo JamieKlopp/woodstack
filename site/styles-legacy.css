@@ -3760,7 +3760,7 @@ html.jl-play .joyful-line:not(.is-live) .bcard-ship { opacity: 0; }
 .legal-back-to-top a:hover { color: var(--ink); }
 
 .footer-brand { max-width: 440px; }
-.footer-brand > p:not(.footer-contact) { white-space: nowrap; }
+.footer-brand > p:not(.footer-contact) { text-wrap: balance; white-space: nowrap; }
 @media (max-width: 480px) {
   .footer-brand { max-width: 100%; }
   .footer-brand > p:not(.footer-contact) { white-space: normal; }
