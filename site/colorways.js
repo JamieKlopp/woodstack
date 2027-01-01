@@ -1,16 +1,16 @@
 /* Woodstack.ai — Flexible Identity v2 Colorway Controller (Nested single bare dot)
- * Default colorway: signal-orange.
+ * Default colorway: coral-rose.
  * Resolution order:
  *   1. URL query ?colorway=<key> or ?accent=<key> (if allowUrlOverride !== false)
  *   2. Visitor preview choice saved in sessionStorage ('woodstack-site-colorway')
  *   3. window.WOODSTACK_SITE_CONFIG.defaultColorway
  *   4. <meta name="woodstack-colorway" content="...">
- *   5. <html data-accent="..."> (fallback 'signal-orange')
+ *   5. <html data-accent="..."> (fallback 'coral-rose')
  */
 (function () {
   var STORAGE_KEY = 'woodstack-site-colorway';
   var DEFAULT_CONFIG = {
-    defaultColorway: 'signal-orange',
+    defaultColorway: 'coral-rose',
     allowUrlOverride: true,
     allowVisitorPicker: true,
   };
@@ -86,7 +86,7 @@
   }
 
   function applyDom(key) {
-    var info = VALID[key] || VALID['signal-orange'];
+    var info = VALID[key] || VALID['coral-rose'];
     document.documentElement.setAttribute('data-accent', info.key);
 
     // Sync scoped dark footer so dark accent rules stay locked to the same colorway
@@ -104,21 +104,6 @@
       var on = btn.getAttribute('data-cw-set') === info.key;
       btn.setAttribute('aria-checked', on ? 'true' : 'false');
     });
-
-    // Update live developer config snippet
-    var codeEl = document.getElementById('cwDevSnippet');
-    if (codeEl) {
-      codeEl.textContent =
-        '<!-- Marketing site (index.html) -->\n' +
-        '<html lang="en" data-accent="' + info.key + '">\n\n' +
-        '<!-- Self-hosted Woodstack app (.env) -->\n' +
-        'WOODSTACK_COLORWAY=' + info.key;
-    }
-    var ratioEl = document.getElementById('cwActiveNote');
-    if (ratioEl) {
-      ratioEl.textContent =
-        'WCAG AA contrast verified (' + info.ratio + ') — updates mark, actions, gates, and agents together.';
-    }
 
     // Sync hidden trial form colorway input
     var trialInput = document.getElementById('trialColorway');
@@ -183,7 +168,7 @@
   window.WOODSTACK_COLORWAYS = COLORWAYS;
   window.WoodstackColorway = {
     list: COLORWAYS,
-    get: function () { return document.documentElement.getAttribute('data-accent') || 'signal-orange'; },
+    get: function () { return document.documentElement.getAttribute('data-accent') || 'coral-rose'; },
     set: function (key) {
       var n = normalize(key);
       if (!n) return false;

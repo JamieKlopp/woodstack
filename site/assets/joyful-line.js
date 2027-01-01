@@ -24,7 +24,7 @@
     s4: "04 / Work organized",
     s5: "05 / Approval gate pause",
     s6: "06 / Human approves",
-    s7: "07 / Quietly shipped",
+    s7: "07 / Shipped",
   };
   var beats = ["s1", "s2", "s3", "s4", "s5", "s6", "s7"];
   var motion = window.matchMedia("(prefers-reduced-motion: reduce)");
