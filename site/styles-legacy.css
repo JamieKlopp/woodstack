@@ -2,7 +2,7 @@
 
    Woodstack Production Site — v2 Bright High-Contrast Light + Coral-Rose (#F43F5E)
 
-   Copyright 2026 Klopp US LLC. GNU AGPLv3 + Commercial Enterprise License.
+   Copyright 2026 Woodstack. GNU AGPLv3 + Commercial Enterprise License.
 
    ========================================================================== */
 
@@ -67,7 +67,6 @@
    timber-pine | lagoon-teal | blueprint-cobalt | plum-iris | carbon-mono.
    Only the W-Joinery Monogram's rising signal beam, accent UI, and primary buttons follow.
    The two lower mark bars stay Carbon #111318 (light) / White (dark).
-   Spec: /workspace/woodstack-marketing/FLEXIBLE-ACCENT-PALETTE.md
    ===================================================================== */
 :root,
 [data-accent="coral-rose"] {
@@ -3764,4 +3763,29 @@ html.jl-play .joyful-line:not(.is-live) .bcard-ship { opacity: 0; }
 @media (max-width: 480px) {
   .footer-brand { max-width: 100%; }
   .footer-brand > p:not(.footer-contact) { white-space: normal; }
+}
+
+/* =====================================================================
+   Header tweaks (Dec 31): headings in Geist SemiBold 600, tight tracking.
+   Geist is already requested by these pages' font stylesheet; the local
+   variable font is declared here too so headings never depend on it.
+   ===================================================================== */
+@font-face {
+  font-family: "Geist Local";
+  src: url("/assets/fonts/GeistVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+h1, h2, h3, h4,
+.section-header h2,
+.switch-hero h1,
+.sub-hero h1,
+.legal-doc h2,
+.legal-doc h3,
+.step-card h3,
+.voice-faq summary {
+  font-family: "Geist", "Geist Local", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
