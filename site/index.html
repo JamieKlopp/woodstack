@@ -26,7 +26,8 @@
   <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=20261231b" />
+  <style>.lh-shot{position:relative;aspect-ratio:1920/1200;overflow:hidden}.lh-shot .lh-shot-layer{position:absolute;inset:0;width:100%;height:100%;opacity:0}.lh-shot .lh-shot-layer.is-shown{opacity:1}</style>
 </head>
 <body>
 
@@ -561,7 +562,33 @@
     <section id="product-views" class="jp-section">
       <div class="jp-container">
         <figure class="lh-product">
-          <img src="/assets/screens/real-kanban.webp" alt="Woodstack Kanban board with columns, priorities, and assignees" width="1920" height="1200" loading="lazy" />
+          <div class="lh-shot" data-board-shot>
+            <img class="lh-shot-layer is-shown" id="boardShot" alt="Woodstack Kanban board with columns, priorities, and assignees, in the Coral-Rose colorway" width="1920" height="1200" decoding="async" />
+            <img class="lh-shot-layer" alt="" aria-hidden="true" width="1920" height="1200" decoding="async" />
+          </div>
+          <script>
+            /* Set the board screenshot to the stored or default colorway before it loads,
+               so only that one capture is fetched eagerly. Mirrors colorways.js order:
+               ?colorway=/?accent=, sessionStorage, default Coral-Rose. */
+            (function () {
+              var keys = ['coral-rose', 'signal-orange', 'ochre-amber', 'timber-pine', 'lagoon-teal', 'blueprint-cobalt', 'plum-iris', 'carbon-mono'];
+              var names = {'coral-rose':'Coral-Rose','signal-orange':'Signal Orange','ochre-amber':'Ochre Amber','timber-pine':'Timber Pine','lagoon-teal':'Lagoon Teal','blueprint-cobalt':'Blueprint Cobalt','plum-iris':'Plum Iris','carbon-mono':'Carbon Mono'};
+              var ok = function (v) { v = (v || '').trim().toLowerCase(); if (v === 'default') v = 'coral-rose'; return keys.indexOf(v) >= 0 ? v : null; };
+              var key = null;
+              try { var p = new URLSearchParams(location.search); key = ok(p.get('colorway')) || ok(p.get('accent')); } catch (e) {}
+              if (!key) { try { key = ok(sessionStorage.getItem('woodstack-site-colorway')); } catch (e) {} }
+              key = key || 'coral-rose';
+              var img = document.getElementById('boardShot');
+              img.alt = 'Woodstack Kanban board with columns, priorities, and assignees, in the ' + names[key] + ' colorway';
+              img.setAttribute('data-accent-shown', key);
+              img.parentNode.setAttribute('data-accent-shown', key);
+              img.src = '/assets/screens/board-' + key + '.webp';
+            })();
+          </script>
+          <noscript>
+            <style>.lh-shot { display: none; }</style>
+            <img class="lh-shot-noscript" src="/assets/screens/board-coral-rose.webp" alt="Woodstack Kanban board with columns, priorities, and assignees, in the Coral-Rose colorway" width="1920" height="1200" />
+          </noscript>
           <div id="colorways" class="lh-colorways" data-cw-picker role="radiogroup" aria-label="Choose colorway">
               <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Signal Orange" title="Signal Orange" data-cw-set="signal-orange"><span class="lh-swatch-dot" style="background:#EA580C"></span></button>
               <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Timber Pine" title="Timber Pine" data-cw-set="timber-pine"><span class="lh-swatch-dot" style="background:#2B6B2A"></span></button>
@@ -757,6 +784,7 @@
   </footer>
 
   <script src="colorways.js"></script>
+  <script src="board-screens.js?v=20261231b"></script>
   <script src="assets/joyful-line.js"></script>
   <script src="/trial-submit.js"></script>
   <script>

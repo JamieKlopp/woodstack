@@ -746,6 +746,14 @@ img, svg { display: block; max-width: 100%; }
 #features > .jp-container > h2, #pricing > .jp-container > h2 { margin: 0 0 28px; }
 .lh-product { margin: 0; }
 .lh-product img { width: 100%; height: auto; border: 1px solid var(--jp-line); border-radius: 8px; }
+/* Board screenshot follows the colorway picker (board-screens.js). Two stacked layers crossfade. */
+.lh-shot { position: relative; width: 100%; aspect-ratio: 1920 / 1200; border: 1px solid var(--jp-line); border-radius: 8px; overflow: hidden; background: var(--jp-surface, #fff); }
+.lh-product .lh-shot .lh-shot-layer { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; opacity: 0; transition: opacity 180ms ease; }
+.lh-product .lh-shot .lh-shot-layer.is-shown { opacity: 1; }
+.lh-product .lh-shot-noscript { display: block; }
+@media (prefers-reduced-motion: reduce) {
+  .lh-product .lh-shot .lh-shot-layer { transition: none; }
+}
 .lh-colorways { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin: 20px 0 10px; }
 .lh-colorways[hidden] { display: none; }
 .lh-swatch { appearance: none; width: 44px; height: 44px; padding: 0; border: 2px solid transparent; border-radius: 50%; background: transparent; display: grid; place-items: center; }
