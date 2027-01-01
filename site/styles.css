@@ -35,16 +35,16 @@
 
   --mark-bars: #111318;
 
-  /* Default colorway: Signal Orange (Color Dossier v2 + Section 11.2 hover fix) */
-  --accent-base: #EA580C;
-  --accent-hover: #C2410C;
-  --accent-text: #C2410C;
-  --accent-tint: #FDF2EC;
-  --btn-accent: #EA580C;
-  --btn-accent-hover: #C2410C;
-  --btn-accent-ink: #111318;
+  /* Default colorway: Coral-Rose (Brand Kit v2) */
+  --accent-base: #F43F5E;
+  --accent-hover: #E11D48;
+  --accent-text: #BE123C;
+  --accent-tint: #FEF0F2;
+  --btn-accent: #E11D48;
+  --btn-accent-hover: #BE123C;
+  --btn-accent-ink: #FFFFFF;
   --btn-accent-hover-ink: #FFFFFF;
-  --ws-accent: #EA580C;
+  --ws-accent: #F43F5E;
 }
 
 /* =====================================================================
@@ -172,18 +172,36 @@ img, svg { display: block; max-width: 100%; }
 /* Locked Brand Kit v2 W-Joinery Monogram */
 .ws-mark { width: 24px; height: 24px; flex: 0 0 auto; }
 .ws-mark .ws-truss { fill: var(--mark-bars, #111318); }
-.ws-mark .ws-signal { fill: var(--ws-accent, #EA580C); }
+.ws-mark .ws-signal { fill: var(--ws-accent, #F43F5E); }
 
+/* Lockup spacing: mark box = 1.25 × wordmark size; gap = one beam width (74/512 of the mark). */
+@font-face {
+  font-family: "Geist";
+  src: url("/assets/fonts/GeistVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
 .jp-brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: calc(0.1806640625em);
+  font-family: "Geist", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   font-weight: 600;
   font-size: 18px;
   letter-spacing: -0.032em;
+  line-height: 1;
   color: var(--jp-ink);
+  white-space: nowrap;
 }
-.jp-footer .jp-brand { color: #FFFFFF; }
+.jp-brand .ws-mark {
+  width: 1.25em;
+  height: 1.25em;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+}
+.jp-footer .jp-brand { color: #FFFFFF; font-size: 16px; }
 
 /* Buttons */
 .jp-btn {
@@ -776,3 +794,19 @@ img, svg { display: block; max-width: 100%; }
 }
 .lh-chips { align-items: flex-start; }
 .lh-chips > span { flex: 0 0 auto; width: auto; }
+
+.lh-footer-brand { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; }
+
+@media (min-width: 961px) {
+  .hero-japandi { padding-bottom: 27px; }
+  #product-views { padding-top: 45px; }
+}
+.jp-mobile-drawer a.jp-btn-primary {
+  padding: 10px 18px;
+  background: var(--btn-accent);
+  color: var(--btn-accent-ink);
+}
+.jp-mobile-drawer a.jp-btn-primary:hover {
+  background: var(--btn-accent-hover);
+  color: var(--btn-accent-hover-ink);
+}

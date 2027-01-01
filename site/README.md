@@ -1,6 +1,6 @@
-# Woodstack Marketing Site (`#05 Japandi · Signal Orange`)
+# Woodstack Marketing Site (`#05 Japandi · Coral-Rose`)
 
-Static, zero-CDN website implementing the **#05 Japandi** editorial layout with **Signal Orange** (`signal-orange`) as the default colorway and all 8 **Woodstack Flexible Identity v2** colorways built in.
+Static, zero-CDN website implementing the **#05 Japandi** editorial layout with **Coral-Rose** (`coral-rose`) as the default colorway and all 8 **Woodstack Flexible Identity v2** colorways built in.
 
 ## Files
 
@@ -13,14 +13,14 @@ Static, zero-CDN website implementing the **#05 Japandi** editorial layout with 
 
 Change the site default in one line using any of the 8 keys:
 
-- `signal-orange` *(default)*
+- `signal-orange`
 - `timber-pine`
 - `lagoon-teal`
 - `blueprint-cobalt`
 - `ochre-amber`
 - `plum-iris`
 - `carbon-mono`
-- `coral-rose`
+- `coral-rose` *(default)*
 
 Options (highest priority wins):
 
@@ -36,7 +36,7 @@ Options (highest priority wins):
      };
    </script>
    ```
-4. `<meta name="woodstack-colorway" content="signal-orange">`
-5. `<html lang="en" data-accent="signal-orange">`
+4. `<meta name="woodstack-colorway" content="coral-rose">`
+5. `<html lang="en" data-accent="coral-rose">`
 
 For self-hosted Woodstack app instances, set `WOODSTACK_COLORWAY=signal-orange` in `.env` (or choose a colorway during first-run setup or in **Admin Console → Branding**).

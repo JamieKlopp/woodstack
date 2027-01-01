@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" data-accent="signal-orange">
+<html lang="en" data-accent="coral-rose">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="woodstack-colorway" content="signal-orange" />
+  <meta name="woodstack-colorway" content="coral-rose" />
   <title>Woodstack — Project boards for people and AI agents</title>
   <meta name="description" content="Woodstack is open-source project management with Kanban, Gantt, and Calendar views for people and AI agents." />
   <link rel="canonical" href="https://woodstack.ai/" />
@@ -34,9 +34,9 @@
     <div class="jp-header-inner">
       <div class="jp-nav-left">
         <a class="jp-brand" href="#top" aria-label="Woodstack home">
-          <svg class="ws-mark" viewBox="0 0 512 512" fill="none" aria-hidden="true">
-            <polygon class="ws-truss" points="35,96 109,96 164,287.3 219,96 293,96 327.2,214.9 290.2,343.6 256,224.7 201,416 127,416"/>
-            <polygon class="ws-signal" points="403,96 477,96 385,416 311,416"/>
+          <svg class="ws-mark ws-joinery" viewBox="0 0 512 512" width="22.5" height="22.5" fill="none" aria-hidden="true">
+            <polygon class="ws-truss" points="35,96 109,96 164,287.3 219,96 293,96 327.2,214.9 290.2,343.6 256,224.7 201,416 127,416" fill="var(--mark-bars, #111318)" />
+            <polygon class="ws-signal" points="403,96 477,96 385,416 311,416" fill="var(--ws-accent, #F43F5E)" />
           </svg>
           <span>Woodstack</span>
         </a>
@@ -67,7 +67,7 @@
       <div class="jp-container">
         <div class="lh-hero-copy">
           <h1 class="hero-title">Boards for people and AI agents</h1>
-          <p class="hero-sub">Woodstack is open-source project management with Kanban, Gantt, Table, and Calendar views.</p>
+          <p class="hero-sub">Open-source project management. Kanban, Gantt, Table, and Calendar.</p>
           <div class="hero-ctas">
             <a href="#trial" class="jp-btn jp-btn-primary" title="Stacky saved you a spot">Start free</a>
             <a href="#pricing" class="jp-btn jp-btn-secondary">Self-host free (GNU AGPLv3)</a>
@@ -563,14 +563,14 @@
         <figure class="lh-product">
           <img src="/assets/screens/real-kanban.webp" alt="Woodstack Kanban board with columns, priorities, and assignees" width="1920" height="1200" loading="lazy" />
           <div id="colorways" class="lh-colorways" data-cw-picker role="radiogroup" aria-label="Choose colorway">
-              <button type="button" class="lh-swatch" role="radio" aria-checked="true" aria-label="Signal Orange" title="Signal Orange" data-cw-set="signal-orange"><span class="lh-swatch-dot" style="background:#EA580C"></span></button>
+              <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Signal Orange" title="Signal Orange" data-cw-set="signal-orange"><span class="lh-swatch-dot" style="background:#EA580C"></span></button>
               <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Timber Pine" title="Timber Pine" data-cw-set="timber-pine"><span class="lh-swatch-dot" style="background:#2B6B2A"></span></button>
               <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Lagoon Teal" title="Lagoon Teal" data-cw-set="lagoon-teal"><span class="lh-swatch-dot" style="background:#0F766E"></span></button>
               <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Blueprint Cobalt" title="Blueprint Cobalt" data-cw-set="blueprint-cobalt"><span class="lh-swatch-dot" style="background:#0E5CAD"></span></button>
               <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Ochre Amber" title="Ochre Amber" data-cw-set="ochre-amber"><span class="lh-swatch-dot" style="background:#B45309"></span></button>
               <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Plum Iris" title="Plum Iris" data-cw-set="plum-iris"><span class="lh-swatch-dot" style="background:#8B2D8A"></span></button>
               <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Carbon Mono" title="Carbon Mono" data-cw-set="carbon-mono"><span class="lh-swatch-dot" style="background:#111318"></span></button>
-              <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Coral-Rose" title="Coral-Rose" data-cw-set="coral-rose"><span class="lh-swatch-dot" style="background:#F43F5E"></span></button>
+              <button type="button" class="lh-swatch" role="radio" aria-checked="true" aria-label="Coral-Rose" title="Coral-Rose" data-cw-set="coral-rose"><span class="lh-swatch-dot" style="background:#F43F5E"></span></button>
           </div>
           <figcaption>Woodstack Kanban board, on desktop and mobile.</figcaption>
         </figure>
@@ -602,11 +602,8 @@
         <h2 class="jp-chapter-title">Pricing</h2>
             <div class="hero-trust lh-chips">
               <span><span aria-hidden="true">✓</span> Free in public beta</span>
-              <span><span aria-hidden="true">✓</span> $25/mo Founding Team</span>
-              <span><span aria-hidden="true">✓</span> BYOAI (zero markup)</span>
-              <span><span aria-hidden="true">✓</span> 42 MCP tools</span>
-              <span><span aria-hidden="true">✓</span> Zero per-agent fees</span>
               <span><span aria-hidden="true">✓</span> Cloud or Docker</span>
+              <span><span aria-hidden="true">✓</span> Zero per-agent fees</span>
             </div>
         <div class="jp-pricing-grid">
           <article class="jp-price-card">
@@ -696,20 +693,20 @@
               </div>
               <div class="jp-field">
                 <label>Initial Site Colorway</label>
-                <input type="hidden" id="trialColorway" name="colorway" value="signal-orange" />
+                <input type="hidden" id="trialColorway" name="colorway" value="coral-rose" />
                 <div class="cw-dot-nest cw-dot-nest-lg" data-cw-picker style="margin-top:6px;">
                   <button type="button" class="cw-dot-btn cw-dot-trigger" data-cw-trigger aria-haspopup="true" aria-expanded="false" aria-label="Change initial site colorway">
-                    <span class="cw-dot" data-cw-current-dot style="background:#EA580C"></span>
+                    <span class="cw-dot" data-cw-current-dot style="background:#F43F5E"></span>
                   </button>
                   <div class="cw-dot-drawer" role="radiogroup" aria-label="Initial site colorway">
-                    <button type="button" class="cw-dot-btn" role="radio" aria-checked="true" aria-label="Colorway option 1" data-cw-set="signal-orange"><span class="cw-dot" style="background:#EA580C"></span></button>
+                    <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 1" data-cw-set="signal-orange"><span class="cw-dot" style="background:#EA580C"></span></button>
                     <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 2" data-cw-set="timber-pine"><span class="cw-dot" style="background:#2B6B2A"></span></button>
                     <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 3" data-cw-set="lagoon-teal"><span class="cw-dot" style="background:#0F766E"></span></button>
                     <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 4" data-cw-set="blueprint-cobalt"><span class="cw-dot" style="background:#0E5CAD"></span></button>
                     <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 5" data-cw-set="ochre-amber"><span class="cw-dot" style="background:#B45309"></span></button>
                     <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 6" data-cw-set="plum-iris"><span class="cw-dot" style="background:#8B2D8A"></span></button>
                     <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 7" data-cw-set="carbon-mono"><span class="cw-dot" style="background:#111318"></span></button>
-                    <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 8" data-cw-set="coral-rose"><span class="cw-dot" style="background:#F43F5E"></span></button>
+                    <button type="button" class="cw-dot-btn" role="radio" aria-checked="true" aria-label="Colorway option 8" data-cw-set="coral-rose"><span class="cw-dot" style="background:#F43F5E"></span></button>
                   </div>
                 </div>
               </div>
@@ -737,9 +734,18 @@
     </section>
   </main>
 
-  <footer class="jp-footer" data-surface="dark" data-accent="signal-orange">
+  <footer class="jp-footer" data-surface="dark" data-accent="coral-rose">
     <div class="jp-container">
-      <p>Stacky put the last card on the stack.</p>
+      <div class="lh-footer-brand">
+        <a class="jp-brand" href="#top" aria-label="Woodstack home">
+          <svg class="ws-mark ws-joinery" viewBox="0 0 512 512" width="20" height="20" fill="none" aria-hidden="true">
+            <polygon class="ws-truss" points="35,96 109,96 164,287.3 219,96 293,96 327.2,214.9 290.2,343.6 256,224.7 201,416 127,416" fill="var(--mark-bars, #111318)" />
+            <polygon class="ws-signal" points="403,96 477,96 385,416 311,416" fill="var(--ws-accent, #F43F5E)" />
+          </svg>
+          <span>Woodstack</span>
+        </a>
+        <p>Stacky put the last card on the stack.</p>
+      </div>
       <nav class="lh-footer-links" aria-label="Legal">
         <a href="https://woodstack.ai/terms">Terms</a>
         <a href="https://woodstack.ai/privacy">Privacy</a>
