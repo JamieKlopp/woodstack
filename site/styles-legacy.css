@@ -3751,3 +3751,10 @@ html.jl-play .joyful-line:not(.is-live) .bcard-ship { opacity: 0; }
 
 /* Wrap long URLs in legal text on narrow screens */
 .legal-doc a, .legal-doc code { overflow-wrap: anywhere; }
+
+/* Moving from pages: short FAQ */
+.voice-faq { margin-top: 18px; border-top: 1px solid var(--border); max-width: 760px; }
+.voice-faq details { border-bottom: 1px solid var(--border); padding: 14px 0; }
+.voice-faq summary { cursor: pointer; font-weight: 600; }
+.voice-faq details p { margin: 10px 0 0; color: var(--ink-secondary); }
+.voice-faq a { text-decoration: underline; text-underline-offset: 2px; }
