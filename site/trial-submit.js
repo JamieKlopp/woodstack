@@ -213,7 +213,7 @@
         });
       }
       if (confirmBox) {
-        confirmBox.textContent = "Thanks, " + name + ". We received your request for " + company +
+        confirmBox.textContent = "Stacky passed along your request. Thanks, " + name + ". We received your request for " + company +
           " and will follow up at " + email + ". No credit card is required.";
         confirmBox.hidden = false;
         if (typeof confirmBox.focus === "function") confirmBox.focus();

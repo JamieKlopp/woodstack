@@ -105,21 +105,6 @@
       btn.setAttribute('aria-checked', on ? 'true' : 'false');
     });
 
-    // Update live developer config snippet
-    var codeEl = document.getElementById('cwDevSnippet');
-    if (codeEl) {
-      codeEl.textContent =
-        '<!-- Marketing site (index.html) -->\n' +
-        '<html lang="en" data-accent="' + info.key + '">\n\n' +
-        '<!-- Self-hosted Woodstack app (.env) -->\n' +
-        'WOODSTACK_COLORWAY=' + info.key;
-    }
-    var ratioEl = document.getElementById('cwActiveNote');
-    if (ratioEl) {
-      ratioEl.textContent =
-        'WCAG AA contrast verified (' + info.ratio + ') — updates mark, actions, gates, and agents together.';
-    }
-
     // Sync hidden trial form colorway input
     var trialInput = document.getElementById('trialColorway');
     if (trialInput && trialInput.value !== info.key) trialInput.value = info.key;

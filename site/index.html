@@ -4,20 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="woodstack-colorway" content="signal-orange" />
-  <title>Woodstack — Quiet structure for human and agent teams</title>
-  <meta name="description" content="Open-source Kanban, Timeline/Gantt, and Calendar planning built for humans and AI agents. Speak a project into existence, connect the AI you already pay for over native MCP, and approve every change in one click." />
+  <title>Woodstack — Project boards for people and AI agents</title>
+  <meta name="description" content="Woodstack is open-source project management with Kanban, Gantt, and Calendar views for people and AI agents." />
   <link rel="canonical" href="https://woodstack.ai/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Woodstack" />
   <meta property="og:url" content="https://woodstack.ai/" />
-  <meta property="og:title" content="Woodstack — Conduct Your Agent Orchestra" />
-  <meta property="og:description" content="Conduct your agent orchestra. Speak-to-Build turns plain English into a project, BYOAI connects the AI you already pay for with zero markup, and native MCP gives agents 42 scoped tools with zero per-agent fees. Agent Approval Gates keep you in control. Import from 7 tools. Free in public beta, $25/mo Founding Team, or self-host free under GNU AGPLv3." />
+  <meta property="og:title" content="Woodstack — Project boards for people and AI agents" />
+  <meta property="og:description" content="Woodstack is open-source project management with Kanban, Gantt, and Calendar views for people and AI agents." />
   <meta property="og:image" content="https://woodstack.ai/icons/social/og-image.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Woodstack — Conduct Your Agent Orchestra" />
-  <meta name="twitter:description" content="Conduct your agent orchestra. Speak-to-Build turns plain English into a project, BYOAI connects the AI you already pay for with zero markup, and native MCP gives agents 42 scoped tools with zero per-agent fees. Agent Approval Gates keep you in control. Import from 7 tools. Free in public beta, $25/mo Founding Team, or self-host free under GNU AGPLv3." />
+  <meta name="twitter:title" content="Woodstack — Project boards for people and AI agents" />
+  <meta name="twitter:description" content="Woodstack is open-source project management with Kanban, Gantt, and Calendar views for people and AI agents." />
   <meta name="twitter:image" content="https://woodstack.ai/icons/social/og-image.png" />
   <link rel="icon" href="/svg/favicon.svg" type="image/svg+xml" />
   <link rel="icon" href="/icons/favicon.ico" sizes="any" />
@@ -30,7 +30,6 @@
 </head>
 <body>
 
-  <!-- Header -->
   <header class="jp-header">
     <div class="jp-header-inner">
       <div class="jp-nav-left">
@@ -42,92 +41,50 @@
           <span>Woodstack</span>
         </a>
         <nav class="jp-nav-links" aria-label="Primary">
-          <a href="#explainer">How it works</a>
-          <a href="#features">Features</a>
+          <a href="#features">What it does</a>
           <a href="#colorways">Colorways</a>
-          <a href="#importers">Importers</a>
           <a href="#pricing">Pricing</a>
         </nav>
       </div>
 
       <div class="jp-nav-actions">
-        <!-- Nested bare color-dot selector (1 visible dot at rest) -->
-        <div class="cw-dot-nest cw-dot-nest-header" data-cw-picker>
-          <button type="button" class="cw-dot-btn cw-dot-trigger" data-cw-trigger aria-haspopup="true" aria-expanded="false" aria-label="Change colorway">
-            <span class="cw-dot" data-cw-current-dot style="background:#EA580C"></span>
-          </button>
-          <div class="cw-dot-drawer" role="radiogroup" aria-label="Choose colorway">
-            <button type="button" class="cw-dot-btn" role="radio" aria-checked="true" aria-label="Colorway option 1" data-cw-set="signal-orange"><span class="cw-dot" style="background:#EA580C"></span></button>
-            <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 2" data-cw-set="timber-pine"><span class="cw-dot" style="background:#2B6B2A"></span></button>
-            <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 3" data-cw-set="lagoon-teal"><span class="cw-dot" style="background:#0F766E"></span></button>
-            <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 4" data-cw-set="blueprint-cobalt"><span class="cw-dot" style="background:#0E5CAD"></span></button>
-            <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 5" data-cw-set="ochre-amber"><span class="cw-dot" style="background:#B45309"></span></button>
-            <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 6" data-cw-set="plum-iris"><span class="cw-dot" style="background:#8B2D8A"></span></button>
-            <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 7" data-cw-set="carbon-mono"><span class="cw-dot" style="background:#111318"></span></button>
-            <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 8" data-cw-set="coral-rose"><span class="cw-dot" style="background:#F43F5E"></span></button>
-          </div>
-        </div>
 
-        <a href="#pricing" class="jp-btn jp-btn-ghost">Self-host free</a>
-        <a href="#trial" class="jp-btn jp-btn-primary jp-btn-sm">Start free in Cloud Beta</a>
+        <a href="#trial" class="jp-btn jp-btn-primary jp-btn-sm">Start free</a>
         <button id="mobileMenuBtn" type="button" class="jp-mobile-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="mobileDrawer">&#9776;</button>
       </div>
     </div>
 
     <nav id="mobileDrawer" class="jp-mobile-drawer" aria-label="Mobile navigation">
-      <a href="#explainer">How it works</a>
-      <a href="#features">Features</a>
+      <a href="#features">What it does</a>
       <a href="#colorways">Colorways</a>
-      <a href="#importers">Importers</a>
       <a href="#pricing">Pricing</a>
-      <a href="#trial" class="jp-btn jp-btn-primary" style="margin-top:8px;">Start free in Cloud Beta</a>
+      <a href="#trial" class="jp-btn jp-btn-primary" style="margin-top:8px;">Start free</a>
     </nav>
   </header>
 
   <main id="top">
-
-    <!-- =============================================================== -->
-    <!-- HERO: Asymmetric Ma Opener + 7-Beat Joyful Line Stage           -->
-    <!-- =============================================================== -->
     <section class="hero-japandi">
       <div class="jp-container">
-        <div class="hero-ma-grid">
-          <div>
-            <div class="jp-eyebrow">Timber Joinery &middot; Human + Agent Workspace</div>
-            <h1 class="hero-title">Quiet structure for human and agent teams.</h1>
-          </div>
-          <div class="hero-right">
-            <p class="hero-sub">
-              Stop dragging cards by hand. Speak a project into existence, connect the AI you already pay for over native MCP, and approve every agent&rsquo;s work in one calm click.
-            </p>
-            <div class="hero-ctas">
-              <a href="#trial" class="jp-btn jp-btn-primary">Start free in Cloud Beta</a>
-              <a href="#pricing" class="jp-btn jp-btn-secondary">Self-host free (GNU AGPLv3)</a>
-            </div>
-            <div class="hero-trust">
-              <span>Free in public beta</span>
-              <span>$25/mo Founding Team</span>
-              <span>BYOAI (zero markup)</span>
-              <span>42 MCP tools</span>
-              <span>Zero per-agent fees</span>
-              <span>Cloud or Docker</span>
-            </div>
+        <div class="lh-hero-copy">
+          <h1 class="hero-title">Boards for people and AI agents</h1>
+          <p class="hero-sub">Woodstack is open-source project management with Kanban, Gantt, Table, and Calendar views.</p>
+          <div class="hero-ctas">
+            <a href="#trial" class="jp-btn jp-btn-primary" title="Stacky saved you a spot">Start free</a>
+            <a href="#pricing" class="jp-btn jp-btn-secondary">Self-host free (GNU AGPLv3)</a>
           </div>
         </div>
-
-        <!-- 7-Beat Joyful Line Shoji Frame -->
         <div id="joyfulLine" class="joyful-line" data-state="waiting">
           <div class="joyful-beam">
-            <span id="joyfulBeatLabel">Joyful Line &middot; Storyboard</span>
+            <span id="joyfulBeatLabel">Joyful Line</span>
             <div class="joyful-beam-controls">
               <button id="joyfulSkip" type="button" class="joyful-ctrl" hidden>Skip</button>
-              <button id="joyfulReplay" type="button" class="joyful-ctrl">Replay</button>
+              <button id="joyfulReplay" title="Stacky would like a replay" type="button" class="joyful-ctrl">Replay</button>
             </div>
           </div>
           <div id="joyfulStage" class="joyful-stage" role="img" aria-label="Animation: scattered task cards, a human teammate and AI agents organizing the board, an Approval Gate pause, and a celebration after approval.">
             <svg viewBox="82 46 1436 792" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
             <g id="sceneRoot">
-              <!-- Minimal architectural ±16° corner guides (very quiet) -->
+              <!-- Minimal architectural ±16° corner guides -->
               <g opacity="0.06" stroke="#111318" stroke-width="1.2">
                 <line x1="128" y1="89" x2="328" y2="784"/>
                 <line x1="1472" y1="89" x2="1272" y2="784"/>
@@ -136,7 +93,7 @@
               <!-- Ground plane -->
               <line x1="146" y1="756" x2="1454" y2="756" stroke="#111318" stroke-width="2" opacity="0.22"/>
 
-              <!-- Minimal Shoji Woodstack Board (Beat 3+) -->
+              <!-- Minimal Woodstack Board (Beat 3+) -->
               <g id="boardLayer">
                 <rect x="224" y="128" width="1152" height="292" rx="16" fill="#FFFFFF" stroke="#DCD5C7" stroke-width="1.8"/>
                 <!-- Column dividers -->
@@ -155,7 +112,7 @@
                   <text x="1108" y="161" fill="#15803D">SHIPPED</text>
                 </g>
 
-                <!-- Static quiet backlog card -->
+                <!-- Static backlog card -->
                 <g transform="translate(241, 196)">
                   <rect x="0" y="0" width="254" height="90" rx="10" fill="#FAF9F6" stroke="#E4E4E7" stroke-width="1.5"/>
                   <text x="16" y="33" font-family="var(--jp-sans)" font-size="17" font-weight="600" fill="#52525B">Update API docs</text>
@@ -269,7 +226,6 @@
               <path d="M6,-106 L35,-96 L56,-104" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <polygon points="20.4,-112 -8.4,-116 -12.9,-58.5 8.9,-55.5" fill="#111318"/>
               <circle cx="10" cy="-142" r="16" fill="#111318"/>
-              
             </g>
                 </g>
               </g>
@@ -286,7 +242,6 @@
               <path d="M6,-108 L38,-118 L64,-125" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <polygon points="19.4,-114.8 -9.4,-117.2 -11,-58.9 11,-57.1" fill="#111318"/>
               <circle cx="8" cy="-144" r="16" fill="#111318"/>
-              
             </g>
                 </g>
                 <g transform="translate(610, 756)">
@@ -305,7 +260,6 @@
                 <g transform="translate(840, 756)">
                   <g class="agent-bounce agent-b2"><g transform="scale(1.1656, 1.1656)">
               <ellipse cx="0" cy="3" rx="34" ry="4.5" fill="#111318" opacity="0.13"/>
-              
               <path d="M-3,-64 L-15,-30 L-19,0" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M3,-64 L15,-30 L19,0" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M0,-108 L-27,-89 L-22,-62" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
@@ -342,7 +296,6 @@
               <path d="M6,-108 L38,-118 L64,-125" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <polygon points="19.4,-114.8 -9.4,-117.2 -11,-58.9 11,-57.1" fill="#111318"/>
               <circle cx="8" cy="-144" r="16" fill="#111318"/>
-              
             </g>
                 </g>
                 <!-- Agent 1 juggling cards into In Progress -->
@@ -362,13 +315,11 @@
               <rect x="-25" y="-16" width="50" height="32" rx="3" fill="#FFFFFF" stroke="#111318" stroke-width="3.2"/>
               <line x1="-18" y1="-6" x2="16" y2="-6" stroke="#111318" stroke-width="3.2" stroke-linecap="butt"/>
               <line x1="-18" y1="3" x2="8" y2="3" stroke="#52525B" stroke-width="2.4" stroke-linecap="butt" opacity="0.65"/>
-              
             </g></g>
                   <g class="toss-card" style="animation-delay:.35s"><g transform="translate(58,-220) rotate(16)">
               <rect x="-25" y="-16" width="50" height="32" rx="3" fill="var(--accent-tint)" stroke="var(--ws-accent)" stroke-width="3.2"/>
               <line x1="-18" y1="-6" x2="16" y2="-6" stroke="var(--ws-accent)" stroke-width="3.2" stroke-linecap="butt"/>
               <line x1="-18" y1="3" x2="8" y2="3" stroke="#52525B" stroke-width="2.4" stroke-linecap="butt" opacity="0.65"/>
-              
             </g></g>
                 </g>
                 <!-- Agent 2 rushing a card forward -->
@@ -388,7 +339,6 @@
               <rect x="-26" y="-16" width="52" height="32" rx="3" fill="var(--accent-tint)" stroke="var(--ws-accent)" stroke-width="3.2"/>
               <line x1="-19" y1="-6" x2="17" y2="-6" stroke="var(--ws-accent)" stroke-width="3.2" stroke-linecap="butt"/>
               <line x1="-19" y1="3" x2="9" y2="3" stroke="#52525B" stroke-width="2.4" stroke-linecap="butt" opacity="0.65"/>
-              
             </g>
                 </g>
                 <!-- Agent 3 catching / sorting -->
@@ -408,7 +358,6 @@
               <rect x="-25" y="-16" width="50" height="32" rx="3" fill="#FFFFFF" stroke="#111318" stroke-width="3.2"/>
               <line x1="-18" y1="-6" x2="16" y2="-6" stroke="#111318" stroke-width="3.2" stroke-linecap="butt"/>
               <line x1="-18" y1="3" x2="8" y2="3" stroke="#52525B" stroke-width="2.4" stroke-linecap="butt" opacity="0.65"/>
-              
             </g></g>
                 </g>
               </g>
@@ -418,20 +367,17 @@
                 <g transform="translate(330, 756)">
                   <g transform="scale(1.32, 1.32)">
               <ellipse cx="0" cy="3" rx="34" ry="4.5" fill="#111318" opacity="0.13"/>
-              
               <path d="M-3,-64 L-15,-30 L-19,0" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M3,-64 L15,-30 L19,0" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M0,-108 L-27,-89 L-22,-62" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M0,-108 L28,-89 L35,-64" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <polygon points="14.5,-116 -14.5,-116 -11,-58 11,-58" fill="#111318"/>
               <circle cx="0" cy="-144" r="16" fill="#111318"/>
-              
             </g>
                 </g>
                 <g transform="translate(550, 756)">
                   <g transform="scale(1.1656, 1.1656)">
               <ellipse cx="0" cy="3" rx="34" ry="4.5" fill="#111318" opacity="0.13"/>
-              
               <path d="M-3,-64 L-15,-30 L-19,0" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M3,-64 L15,-30 L19,0" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M0,-108 L-27,-89 L-22,-62" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
@@ -444,7 +390,6 @@
                 <g transform="translate(730, 756)">
                   <g transform="scale(1.1656, 1.1656)">
               <ellipse cx="0" cy="3" rx="34" ry="4.5" fill="#111318" opacity="0.13"/>
-              
               <path d="M-3,-64 L-18,-30 L-24,0" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M3,-64 L19,-30 L25,0" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M3,-108 L-24,-92 L-18,-68" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
@@ -469,13 +414,11 @@
               <path d="M-10,-101 L-38,-92 L-46,-74" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <polygon points="-6.4,-111 -29.6,-105 0.4,-51 23.6,-57" fill="var(--ws-accent)"/>
               <circle cx="-8" cy="-136" r="15" fill="#111318"/>
-              
             </g>
                   <g transform="translate(76,-142) rotate(6)">
               <rect x="-27" y="-17" width="54" height="34" rx="3" fill="var(--accent-tint)" stroke="var(--ws-accent)" stroke-width="3.2"/>
               <line x1="-20" y1="-7" x2="18" y2="-7" stroke="var(--ws-accent)" stroke-width="3.2" stroke-linecap="butt"/>
               <line x1="-20" y1="2" x2="10" y2="2" stroke="#52525B" stroke-width="2.4" stroke-linecap="butt" opacity="0.65"/>
-              
             </g>
                   <g class="q-pulse">
                     <g transform="translate(-10,-214) scale(1.08)">
@@ -494,7 +437,6 @@
                 <g transform="translate(460, 756)">
                   <g transform="scale(1.1656, 1.1656)">
               <ellipse cx="0" cy="3" rx="34" ry="4.5" fill="#111318" opacity="0.13"/>
-              
               <path d="M-3,-64 L-18,-30 L-24,0" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M3,-64 L19,-30 L25,0" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M3,-108 L-24,-92 L-18,-68" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
@@ -507,7 +449,6 @@
                 <g transform="translate(650, 756)">
                   <g transform="scale(1.1656, 1.1656)">
               <ellipse cx="0" cy="3" rx="34" ry="4.5" fill="#111318" opacity="0.13"/>
-              
               <path d="M-3,-64 L-15,-30 L-19,0" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M3,-64 L15,-30 L19,0" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M0,-108 L-27,-89 L-22,-62" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
@@ -528,7 +469,6 @@
               <path d="M10,-104 L42,-110 L66,-116" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <polygon points="23.2,-109.2 -5.2,-114.8 -12.8,-58.1 8.8,-53.9" fill="#111318"/>
               <circle cx="14" cy="-140" r="16" fill="#111318"/>
-              
             </g>
                 </g>
                 <!-- Floating Approve -> Approved ✓ pill tapped by the conductor -->
@@ -558,38 +498,32 @@
                 <g transform="translate(400, 756)">
                   <g class="leap-pop"><g transform="scale(1.1656, 1.1656)">
               <ellipse cx="0" cy="3" rx="26" ry="4.5" fill="#111318" opacity="0.08"/>
-              
                   <g class="ws-ticks"><line x1="-32.7" y1="-173.4" x2="-45.2" y2="-177" stroke="var(--ws-accent)" stroke-width="4" stroke-linecap="butt"/><line x1="-25.8" y1="-186.2" x2="-35.7" y2="-194.6" stroke="var(--ws-accent)" stroke-width="4" stroke-linecap="butt"/><line x1="-14.2" y1="-194.9" x2="-19.6" y2="-206.7" stroke="var(--ws-accent)" stroke-width="4" stroke-linecap="butt"/><line x1="0" y1="-198" x2="0" y2="-211" stroke="var(--ws-accent)" stroke-width="4" stroke-linecap="butt"/><line x1="14.2" y1="-194.9" x2="19.6" y2="-206.7" stroke="var(--ws-accent)" stroke-width="4" stroke-linecap="butt"/><line x1="25.8" y1="-186.2" x2="35.7" y2="-194.6" stroke="var(--ws-accent)" stroke-width="4" stroke-linecap="butt"/><line x1="32.7" y1="-173.4" x2="45.2" y2="-177" stroke="var(--ws-accent)" stroke-width="4" stroke-linecap="butt"/></g>
                   <g class="ws-ticks"><line x1="-38.7" y1="-16.5" x2="-41.8" y2="-8" stroke="#111318" stroke-width="3.4" stroke-linecap="butt"/><line x1="-42.1" y1="-18.9" x2="-49" y2="-13.1" stroke="#111318" stroke-width="3.4" stroke-linecap="butt"/><line x1="-43.9" y1="-22.6" x2="-52.7" y2="-21" stroke="#111318" stroke-width="3.4" stroke-linecap="butt"/></g>
                   <g class="ws-ticks"><line x1="43.9" y1="-22.6" x2="52.7" y2="-21" stroke="#111318" stroke-width="3.4" stroke-linecap="butt"/><line x1="42.1" y1="-18.9" x2="49" y2="-13.1" stroke="#111318" stroke-width="3.4" stroke-linecap="butt"/><line x1="38.7" y1="-16.5" x2="41.8" y2="-8" stroke="#111318" stroke-width="3.4" stroke-linecap="butt"/></g>
-                
               <path d="M-3,-84 L-26,-54 L-36,-28" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M3,-84 L26,-54 L36,-28" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M-2,-126 L-34,-152 L-48,-174" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M2,-126 L34,-152 L48,-174" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <polygon points="20,-134 -4,-134 -20,-78 4,-78" fill="var(--ws-accent)"/>
               <circle cx="0" cy="-162" r="15" fill="#111318"/>
-              
             </g></g>
                 </g>
                 <!-- Human Conductor + Agent mid-air High-Five -->
                 <g transform="translate(744, 756)">
                   <g class="leap-pop" style="animation-delay:80ms"><g transform="scale(1.32, 1.32)">
               <ellipse cx="0" cy="3" rx="28" ry="4.5" fill="#111318" opacity="0.13"/>
-              
               <path d="M-4,-74 L-24,-40 L-30,-12" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M2,-74 L18,-38 L22,-6" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M2,-116 L-28,-106 L-38,-86" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M6,-116 L30,-146 L42,-170" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <polygon points="18.4,-122.5 -10.4,-125.5 -12.9,-69.2 8.9,-66.8" fill="#111318"/>
               <circle cx="8" cy="-152" r="16" fill="#111318"/>
-              
             </g></g>
                 </g>
                 <g transform="translate(856, 756)">
                   <g class="leap-pop" style="animation-delay:110ms"><g transform="scale(-1.2408, 1.2408)">
               <ellipse cx="0" cy="3" rx="28" ry="4.5" fill="#111318" opacity="0.13"/>
-              
               <path d="M-4,-74 L-24,-40 L-30,-12" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M2,-74 L18,-38 L22,-6" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M2,-116 L-28,-106 L-38,-86" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
@@ -606,527 +540,122 @@
                 <g transform="translate(1195, 756)">
                   <g class="leap-pop" style="animation-delay:160ms"><g transform="scale(1.1656, 1.1656)">
               <ellipse cx="0" cy="3" rx="26" ry="4.5" fill="#111318" opacity="0.08"/>
-              
                   <g class="ws-ticks"><line x1="-32.7" y1="-173.4" x2="-45.2" y2="-177" stroke="var(--ws-accent)" stroke-width="4" stroke-linecap="butt"/><line x1="-25.8" y1="-186.2" x2="-35.7" y2="-194.6" stroke="var(--ws-accent)" stroke-width="4" stroke-linecap="butt"/><line x1="-14.2" y1="-194.9" x2="-19.6" y2="-206.7" stroke="var(--ws-accent)" stroke-width="4" stroke-linecap="butt"/><line x1="0" y1="-198" x2="0" y2="-211" stroke="var(--ws-accent)" stroke-width="4" stroke-linecap="butt"/><line x1="14.2" y1="-194.9" x2="19.6" y2="-206.7" stroke="var(--ws-accent)" stroke-width="4" stroke-linecap="butt"/><line x1="25.8" y1="-186.2" x2="35.7" y2="-194.6" stroke="var(--ws-accent)" stroke-width="4" stroke-linecap="butt"/><line x1="32.7" y1="-173.4" x2="45.2" y2="-177" stroke="var(--ws-accent)" stroke-width="4" stroke-linecap="butt"/></g>
                   <g class="ws-ticks"><line x1="-38.7" y1="-16.5" x2="-41.8" y2="-8" stroke="#111318" stroke-width="3.4" stroke-linecap="butt"/><line x1="-42.1" y1="-18.9" x2="-49" y2="-13.1" stroke="#111318" stroke-width="3.4" stroke-linecap="butt"/><line x1="-43.9" y1="-22.6" x2="-52.7" y2="-21" stroke="#111318" stroke-width="3.4" stroke-linecap="butt"/></g>
                   <g class="ws-ticks"><line x1="43.9" y1="-22.6" x2="52.7" y2="-21" stroke="#111318" stroke-width="3.4" stroke-linecap="butt"/><line x1="42.1" y1="-18.9" x2="49" y2="-13.1" stroke="#111318" stroke-width="3.4" stroke-linecap="butt"/><line x1="38.7" y1="-16.5" x2="41.8" y2="-8" stroke="#111318" stroke-width="3.4" stroke-linecap="butt"/></g>
-                
               <path d="M-3,-84 L-26,-54 L-36,-28" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M3,-84 L26,-54 L36,-28" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M-2,-126 L-34,-152 L-48,-174" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <path d="M2,-126 L34,-152 L48,-174" fill="none" stroke="#111318" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
               <polygon points="20,-134 -4,-134 -20,-78 4,-78" fill="var(--ws-accent)"/>
               <circle cx="0" cy="-162" r="15" fill="#111318"/>
-              
             </g></g>
                 </g>
               </g>
             </g>
           </svg>
 
-          </div>
-        </div>
       </div>
     </section>
 
-    <!-- =============================================================== -->
-    <!-- INTERACTIVE WORKSPACE STAGE (#product-views)                    -->
-    <!-- =============================================================== -->
     <section id="product-views" class="jp-section">
       <div class="jp-container">
-        <div class="jp-stage-shell">
-          <div class="jp-stage-bar">
-            <div class="jp-stage-tabs" role="tablist" aria-label="Woodstack product views">
-              <button type="button" class="jp-tab-btn" role="tab" aria-selected="true" data-stage-tab="kanban">Kanban Board</button>
-              <button type="button" class="jp-tab-btn" role="tab" aria-selected="false" data-stage-tab="speak">Speak-to-Build</button>
-              <button type="button" class="jp-tab-btn" role="tab" aria-selected="false" data-stage-tab="gantt">Live Gantt</button>
-              <button type="button" class="jp-tab-btn" role="tab" aria-selected="false" data-stage-tab="gate">Approval Gate</button>
-              <button type="button" class="jp-tab-btn" role="tab" aria-selected="false" data-stage-tab="mobile">Mobile</button>
-            </div>
-            <div class="jp-stage-crew">
-              <svg width="78" height="28" viewBox="0 0 130 46" aria-label="One human and two AI Stacky teammates">
-                <g class="stacky-actor" transform="translate(22,44) scale(0.22)">
-                  <path d="M-3,-64 L-15,-30 L-19,0 M3,-64 L15,-30 L19,0 M0,-108 L-26,-88 L-22,-62 M0,-108 L26,-88 L32,-64" stroke="#111318" stroke-width="14" fill="none" stroke-linejoin="bevel"/>
-                  <polygon points="-16,-116 8,-116 18,-58 -6,-58" fill="#111318"/>
-                  <circle cx="0" cy="-144" r="15" fill="#111318"/>
-                </g>
-                <g class="stacky-actor" transform="translate(65,44) scale(0.22)">
-                  <path d="M-3,-64 L-15,-30 L-19,0 M3,-64 L15,-30 L19,0 M0,-108 L-26,-88 L-22,-62 M0,-108 L26,-88 L32,-64" stroke="#111318" stroke-width="14" fill="none" stroke-linejoin="bevel"/>
-                  <polygon points="-16,-116 8,-116 18,-58 -6,-58" fill="var(--ws-accent)"/>
-                  <circle cx="0" cy="-144" r="15" fill="#111318"/>
-                </g>
-                <g class="stacky-actor" transform="translate(108,44) scale(0.22)">
-                  <path d="M-3,-64 L-15,-30 L-19,0 M3,-64 L15,-30 L19,0 M0,-108 L-26,-88 L-22,-62 M0,-108 L26,-88 L32,-64" stroke="#111318" stroke-width="14" fill="none" stroke-linejoin="bevel"/>
-                  <polygon points="-16,-116 8,-116 18,-58 -6,-58" fill="var(--ws-accent)"/>
-                  <circle cx="0" cy="-144" r="15" fill="#111318"/>
-                </g>
-              </svg>
-              <span>3 teammates on board</span>
-            </div>
+        <figure class="lh-product">
+          <img src="/assets/screens/real-kanban.webp" alt="Woodstack Kanban board with columns, priorities, and assignees" width="1920" height="1200" loading="lazy" />
+          <div id="colorways" class="lh-colorways" data-cw-picker role="radiogroup" aria-label="Choose colorway">
+              <button type="button" class="lh-swatch" role="radio" aria-checked="true" aria-label="Signal Orange" title="Signal Orange" data-cw-set="signal-orange"><span class="lh-swatch-dot" style="background:#EA580C"></span></button>
+              <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Timber Pine" title="Timber Pine" data-cw-set="timber-pine"><span class="lh-swatch-dot" style="background:#2B6B2A"></span></button>
+              <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Lagoon Teal" title="Lagoon Teal" data-cw-set="lagoon-teal"><span class="lh-swatch-dot" style="background:#0F766E"></span></button>
+              <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Blueprint Cobalt" title="Blueprint Cobalt" data-cw-set="blueprint-cobalt"><span class="lh-swatch-dot" style="background:#0E5CAD"></span></button>
+              <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Ochre Amber" title="Ochre Amber" data-cw-set="ochre-amber"><span class="lh-swatch-dot" style="background:#B45309"></span></button>
+              <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Plum Iris" title="Plum Iris" data-cw-set="plum-iris"><span class="lh-swatch-dot" style="background:#8B2D8A"></span></button>
+              <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Carbon Mono" title="Carbon Mono" data-cw-set="carbon-mono"><span class="lh-swatch-dot" style="background:#111318"></span></button>
+              <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Coral-Rose" title="Coral-Rose" data-cw-set="coral-rose"><span class="lh-swatch-dot" style="background:#F43F5E"></span></button>
           </div>
-
-          <div class="jp-stage-body">
-            <!-- Tab 1: Kanban -->
-            <div class="jp-stage-pane" id="pane-kanban">
-              <div class="jp-kanban-grid">
-                <div class="jp-col">
-                  <div class="jp-col-head"><span><span class="jp-col-dot"></span>Queued</span><span style="font-family:var(--jp-mono);color:var(--jp-ink-muted);">3</span></div>
-                  <div class="jp-card"><strong>Draft launch checklist</strong><span style="color:var(--jp-ink-muted);">Docs Agent &middot; Mon</span></div>
-                  <div class="jp-card"><strong>Verify Trello photo covers</strong><span style="color:var(--jp-ink-muted);">Checklist &middot; 4/6</span></div>
-                  <div class="jp-card"><strong>Review customer notes</strong><span style="color:var(--jp-ink-muted);">Human owner</span></div>
-                </div>
-                <div class="jp-col jp-col-active">
-                  <div class="jp-col-head"><span style="color:var(--accent-text);">In Motion</span><span style="font-family:var(--jp-mono);color:var(--jp-ink-muted);">2</span></div>
-                  <div class="jp-card">
-                    <span class="jp-status jp-status-warn">! Waiting at gate</span>
-                    <strong>Shift milestone date +3d</strong>
-                    <span style="color:var(--jp-ink-muted);">Proposed by Studio Engineer</span>
-                  </div>
-                  <div class="jp-card">
-                    <span class="jp-status jp-status-accent">Active &middot; live</span>
-                    <strong>Refactor OAuth scope check</strong>
-                    <span style="color:var(--jp-ink-muted);">Running 14m ago</span>
-                  </div>
-                </div>
-                <div class="jp-col">
-                  <div class="jp-col-head"><span><span class="jp-col-dot" style="background:var(--ws-done-dot);"></span>Complete</span><span style="font-family:var(--jp-mono);color:var(--jp-ink-muted);">9</span></div>
-                  <div class="jp-card"><strong>Mobile layout pass</strong><span style="color:var(--ws-done-ink);font-weight:600;">&check; Approved &amp; shipped</span></div>
-                  <div class="jp-card"><strong>SQLite cache cap added</strong><span style="color:var(--jp-ink-muted);">512 prepared statements</span></div>
-                </div>
-                <button type="button" class="jp-add-list" aria-label="Add list">+</button>
-              </div>
-            </div>
-
-            <!-- Tab 2: Speak-to-Build -->
-            <div class="jp-stage-pane" id="pane-speak" hidden>
-              <div class="jp-speak-grid">
-                <div class="jp-prompt-box">
-                  <span class="jp-status jp-status-accent">Speak-to-Build &middot; Prompt</span>
-                  <p class="jp-prompt-quote">&ldquo;Build a 6-week launch board with dependencies, owners, and weekly milestones.&rdquo;</p>
-                  <div style="font-family:var(--jp-mono);font-size:12px;color:var(--jp-ink-muted);">Keyboard or browser dictation &middot; Preview before apply</div>
-                </div>
-                <div class="jp-prompt-box">
-                  <strong style="font-size:13px;">Proposed draft (nothing written until you approve)</strong>
-                  <div class="jp-card"><strong>List 1 &middot; Discovery &amp; Spec</strong><span style="color:var(--jp-ink-muted);">3 cards &middot; Week 1 &ndash; Week 2</span></div>
-                  <div class="jp-card"><strong>List 2 &middot; Build &amp; QA</strong><span style="color:var(--jp-ink-muted);">5 cards &middot; Finish-to-start links &middot; Week 2 &ndash; Week 5</span></div>
-                  <div class="jp-card"><strong>Milestone &middot; Public Launch</strong><span style="color:var(--accent-text);font-weight:600;">Week 6 &middot; Ready to approve</span></div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Tab 3: Live Gantt -->
-            <div class="jp-stage-pane" id="pane-gantt" hidden>
-              <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:14px;font-family:var(--jp-mono);font-size:12px;color:var(--jp-ink-muted);">
-                <span>Live Machine-Speed Gantt &middot; Minute / Hour / Day / Week</span>
-                <span>Selected path highlighted in active colorway</span>
-              </div>
-              <div class="jp-gantt-list">
-                <div class="jp-gantt-row">
-                  <span>Import QA pass</span>
-                  <div class="jp-gantt-track"><div class="jp-gantt-bar jp-gantt-done" style="width:36%;">&check; Complete</div></div>
-                </div>
-                <div class="jp-gantt-row">
-                  <span>Launch checklist</span>
-                  <div class="jp-gantt-track"><div class="jp-gantt-bar jp-gantt-active" style="margin-left:24%;width:44%;">Active &middot; Fri</div></div>
-                </div>
-                <div class="jp-gantt-row">
-                  <span>Docs &amp; rollout note</span>
-                  <div class="jp-gantt-track"><div class="jp-gantt-bar jp-gantt-neutral" style="margin-left:52%;width:38%;">Queued &middot; Mon</div></div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Tab 4: Approval Gate -->
-            <div class="jp-stage-pane" id="pane-gate" hidden>
-              <div class="jp-gate-card">
-                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-                  <strong>Agent Approval Gate &middot; Before / After</strong>
-                  <span id="stageGateStatus" class="jp-status jp-status-warn">! Waiting for human</span>
-                </div>
-                <p style="margin:0;color:var(--jp-ink-secondary);"><strong>Studio Engineer</strong> proposes moving <em>Finish sample</em> due date by +3 days. Every destructive or high-impact change pauses here.</p>
-                <div class="jp-diff-grid">
-                  <div class="jp-diff-cell"><div style="color:var(--jp-ink-muted);">Before</div><div style="text-decoration:line-through;margin-top:4px;">Due: Jan 12, 2027</div></div>
-                  <div class="jp-diff-cell"><div style="color:var(--accent-text);">After</div><div style="font-weight:700;margin-top:4px;">Due: Jan 15, 2027</div></div>
-                </div>
-                <div id="stageGateActions" style="display:flex;gap:8px;flex-wrap:wrap;">
-                  <button type="button" id="stageGateApprove" class="jp-btn jp-btn-primary jp-btn-sm">Approve change &check;</button>
-                  <button type="button" id="stageGateHold" class="jp-btn jp-btn-secondary jp-btn-sm">Keep waiting</button>
-                </div>
-                <div id="stageGateDone" style="display:none;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:6px;background:var(--ws-ship-bg);color:var(--ws-ship-ink);font-weight:600;">
-                  <span>&check; Approved &amp; logged in Unified Audit Log</span>
-                  <button type="button" id="stageGateUndo" style="background:none;border:0;text-decoration:underline;font-weight:600;color:inherit;cursor:pointer;">Undo</button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Tab 5: Mobile -->
-            <div class="jp-stage-pane" id="pane-mobile" hidden>
-              <div class="jp-mobile-frame">
-                <div class="jp-mobile-top"><span>Woodstack</span><span>R88 Build</span></div>
-                <div class="jp-mobile-body">
-                  <div class="jp-card"><span class="jp-status jp-status-warn">! 1 gate waiting</span><strong>Shift milestone +3d</strong><span style="color:var(--jp-ink-muted);">Tap to inspect diff</span></div>
-                  <div class="jp-card"><strong>Launch checklist</strong><span style="color:var(--jp-ink-muted);">Board &middot; Timeline &middot; Calendar</span></div>
-                  <a href="#trial" class="jp-btn jp-btn-primary jp-btn-sm" style="width:100%;">Review &amp; Approve</a>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+          <figcaption>Woodstack Kanban board, on desktop and mobile.</figcaption>
+        </figure>
       </div>
     </section>
 
-    <!-- =============================================================== -->
-    <!-- CHAPTER I · ARCHITECTURE (#explainer)                           -->
-    <!-- =============================================================== -->
-    <section id="explainer" class="jp-section jp-section-warm">
+    <section id="features" class="jp-section jp-section-warm">
       <div class="jp-container">
-        <div class="jp-chapter-head">
-          <div class="jp-chapter-marker">
-            <div class="jp-chapter-num">I &middot; Architecture</div>
-            <h2 class="jp-chapter-title">All your work, joined cleanly.</h2>
-          </div>
-          <p class="jp-chapter-copy">
-            Existing boards, spoken plans, and your own AI agents converge inside one quiet workspace &mdash; without seat-tax cliffs or token markups.
-          </p>
-        </div>
-
-        <div class="jp-tatami-grid">
-          <article class="jp-tatami-cell">
-            <div>
-              <div class="jp-tatami-num">01 &middot; Migrate</div>
-              <h3>Bring 7 tools cleanly</h3>
-              <p>Import boards, dates, checklists, cover photos, and custom fields from Trello, Asana, monday.com, Jira, ClickUp, Smartsheet, or Airtable with dry-run preview and one-click undo.</p>
-            </div>
-            <div class="jp-colophon">Preview &middot; Field map &middot; Undo</div>
+        <h2 class="jp-chapter-title">What Woodstack does</h2>
+        <div class="lh-three">
+          <article id="agents">
+            <h3>People and AI agents</h3>
+            <p>Put people and AI agents on the same board, and review changes proposed by dedicated agent members.</p>
           </article>
-          <article class="jp-tatami-cell">
-            <div>
-              <div class="jp-tatami-num">02 &middot; Draft</div>
-              <h3>Build in plain English</h3>
-              <p>Type or use your device or browser dictation to describe a project, and Woodstack drafts the lists, cards, milestones, and schedule for you to approve before anything changes.</p>
-            </div>
-            <div class="jp-colophon">Speak-to-Build &middot; Human preview</div>
+          <article id="explainer">
+            <h3>Your own AI</h3>
+            <p>Bring your own AI key with zero markup, or connect agents through native MCP with 42 tools.</p>
           </article>
-          <article class="jp-tatami-cell">
-            <div>
-              <div class="jp-tatami-num">03 &middot; Connect</div>
-              <h3>Your AI key &amp; native MCP</h3>
-              <p>Connect OpenAI, Anthropic, or Gemini directly at cost, and wire AI agents through Woodstack&rsquo;s native MCP server with zero per-agent fees and zero credit meters.</p>
-            </div>
-            <div class="jp-colophon">42 MCP tools &middot; 0% markup</div>
-          </article>
-        </div>
-
-        <!-- Calm Architectural Convergence Ledger -->
-        <div class="jp-diagram" aria-label="Diagram showing 7 live importers, Speak-to-Build, and BYOAI with native MCP converging into the unified Woodstack workspace">
-          <div class="jp-diag-col">
-            <div class="jp-diag-node"><strong>7 Live Importers</strong><span>Trello, Asana, monday.com, Jira, ClickUp, Smartsheet, Airtable &middot; CSV / .xlsx / JSON</span></div>
-            <div class="jp-diag-node"><strong>Speak-to-Build</strong><span>Plain-English prompt drafts lists, cards, milestones, and dependencies.</span></div>
-            <div class="jp-diag-node"><strong>BYOAI + Native MCP</strong><span>OpenAI, Anthropic, Gemini at cost &middot; 42 scoped MCP tools &middot; zero per-agent fees.</span></div>
-          </div>
-          <div class="jp-diag-arrow" aria-hidden="true">&rarr;</div>
-          <div class="jp-diag-col">
-            <div class="jp-diag-node jp-diag-node-accent"><strong>Unified Woodstack Workspace</strong><span>4 synced views sharing one live schedule</span></div>
-            <div class="jp-diag-node"><strong>Kanban Board &amp; Table View</strong><span>Drag, WIP limits, bulk edit, and filters</span></div>
-            <div class="jp-diag-node"><strong>Gantt Timeline &amp; Workload</strong><span>Dependencies &middot; Design 76% &middot; Eng 62% &middot; Ops 48%</span></div>
-          </div>
-          <div class="jp-diag-arrow" aria-hidden="true">&rarr;</div>
-          <div class="jp-diag-col">
-            <div class="jp-diag-node jp-diag-node-accent"><strong>Agent Approval Gates</strong><span>Before/After diffs, one-click approve, reject, or undo.</span></div>
-            <div class="jp-diag-node"><strong>Unified Human + Agent Audit Log</strong><span>Every edit recorded with member identity.</span></div>
-            <div class="jp-diag-node"><strong>Cloud or Local Docker</strong><span>Isolated AWS Cloud or GNU AGPLv3 self-host.</span></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =============================================================== -->
-    <!-- CHAPTER II · SHARED GROUND (#agents)                            -->
-    <!-- =============================================================== -->
-    <section id="agents" class="jp-section">
-      <div class="jp-container">
-        <div class="jp-chapter-head">
-          <div class="jp-chapter-marker">
-            <div class="jp-chapter-num">II &middot; Shared Ground</div>
-            <h2 class="jp-chapter-title">Shared ground for humans and AI agents &mdash; not another chat window.</h2>
-          </div>
-          <p class="jp-chapter-copy">
-            Bring whatever agents you already use. Woodstack is the calm board, shared clock, and safety rail where those agents coordinate alongside your team.
-          </p>
-        </div>
-
-        <div class="jp-agent-strip" aria-label="Compatible AI agents">
-          <span class="jp-agent-tag">Grok Bot</span>
-          <span class="jp-agent-tag">Claude</span>
-          <span class="jp-agent-tag">Grok Build</span>
-          <span class="jp-agent-tag">ChatGPT</span>
-          <span class="jp-agent-tag">Cursor</span>
-          <span class="jp-agent-tag">Custom scripts</span>
-        </div>
-
-        <div class="jp-tatami-grid jp-tatami-2">
-          <article class="jp-tatami-cell">
-            <div>
-              <div class="jp-tatami-num">I &middot; Membership</div>
-              <h3>First-class teammates, not a sidebar bot</h3>
-              <p>Each agent is its own workspace member, marked with an AGENT badge, scoped permissions, and full audit history right alongside humans. Agents connect over Woodstack&rsquo;s native MCP server and OAuth 2.1.</p>
-            </div>
-            <div class="jp-colophon">42 scoped MCP tools &middot; OAuth 2.1 &middot; zero per-agent fees</div>
-          </article>
-          <article class="jp-tatami-cell">
-            <div>
-              <div class="jp-tatami-num">II &middot; Context</div>
-              <h3>Talk to agents on the work itself</h3>
-              <p>Tag <code>@agent</code> in a card comment and Woodstack fires a <code>mention.created</code> outbound webhook so the right agent picks up the task. Its reply lands right on the card instead of vanishing in private chat.</p>
-            </div>
-            <div class="jp-colophon">comment.created &middot; mention.created webhooks</div>
-          </article>
-          <article class="jp-tatami-cell">
-            <div>
-              <div class="jp-tatami-num">III &middot; Rhythm</div>
-              <h3>See work happening at machine speed</h3>
-              <p>The Live Machine-Speed Gantt adds Minute and Hour zoom plus calm active-work bars. Glance at a board and see which human or agent is active, and what action is running right now.</p>
-            </div>
-            <div class="jp-colophon">Minute / Hour zoom &middot; live active-work bars</div>
-          </article>
-          <article class="jp-tatami-cell">
-            <div>
-              <div class="jp-tatami-num">IV &middot; Restraint</div>
-              <h3>Autonomy with guardrails</h3>
-              <p>Agents move fast on routine work, while high-impact or destructive actions pause at Agent Approval Gates for a human Before/After diff and one-click approve, reject, or undo.</p>
-            </div>
-            <div class="jp-colophon">Before/After diffs &middot; Unified Audit Log</div>
+          <article id="importers">
+            <h3>Import your work</h3>
+            <p>Import from 7 tools: <a href="/switch-from-trello">Trello</a>, <a href="/switch-from-asana">Asana</a>, <a href="/switch-from-monday">monday.com</a>, <a href="/switch-from-jira">Jira</a>, <a href="/switch-from-clickup">ClickUp</a>, <a href="/switch-from-smartsheet">Smartsheet</a>, <a href="/switch-from-airtable">Airtable</a>.</p>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- =============================================================== -->
-    <!-- CHAPTER III · PRINCIPLES & FLEXIBLE COLORWAYS (#features)       -->
-    <!-- =============================================================== -->
-    <section id="features" class="jp-section jp-section-white">
-      <div class="jp-container">
-        <div class="jp-chapter-head">
-          <div class="jp-chapter-marker">
-            <div class="jp-chapter-num">III &middot; Principles</div>
-            <h2 class="jp-chapter-title">No seat-tax traps. No AI middleman.</h2>
-          </div>
-          <p class="jp-chapter-copy">
-            Every core view works out of the box for human and agent teams, whether you run Woodstack in our isolated AWS cloud or on your own Docker host.
-          </p>
-        </div>
-
-        <div class="jp-timber-ledger">
-          <div class="jp-ledger-row">
-            <div class="jp-ledger-idx">01</div>
-            <h3 class="jp-ledger-title">BYOAI with zero markup</h3>
-            <div>
-              <p class="jp-ledger-body">Plug in your own OpenAI, Anthropic, or Gemini API key. Woodstack never marks up token usage, never throttles your team behind an AI credit meter, and never trains on your workspace.</p>
-              <span class="jp-ledger-meta">OpenAI &middot; Anthropic &middot; Gemini</span>
-            </div>
-          </div>
-          <div class="jp-ledger-row">
-            <div class="jp-ledger-idx">02</div>
-            <h3 class="jp-ledger-title">Built for human + agent teams</h3>
-            <div>
-              <p class="jp-ledger-body">Connect AI agents through Woodstack&rsquo;s native JSON-RPC 2.0 MCP server with 42 scoped tools, zero per-agent fees, and zero AI credit meters. Gated changes pause cleanly for Before/After human review.</p>
-              <span class="jp-ledger-meta">42 scoped MCP tools &middot; Unified Human + Agent Audit Log</span>
-            </div>
-          </div>
-          <div class="jp-ledger-row">
-            <div class="jp-ledger-idx">03</div>
-            <h3 class="jp-ledger-title">Speak-to-Build workflows</h3>
-            <div>
-              <p class="jp-ledger-body">Describe a project in plain English using your keyboard or device dictation. Review the proposed lists, cards, milestones, and dates before a single item lands on your board.</p>
-              <span class="jp-ledger-meta">Human-in-the-loop preview before apply</span>
-            </div>
-          </div>
-          <div class="jp-ledger-row">
-            <div class="jp-ledger-idx">04</div>
-            <h3 class="jp-ledger-title">Cloud or Local Docker</h3>
-            <div>
-              <p class="jp-ledger-body">Start fast on isolated single-tenant AWS infrastructure, or self-host the exact same application locally with Docker under GNU AGPLv3. Need your data out? Email <a href="mailto:support@woodstack.ai" style="text-decoration:underline;color:var(--accent-text);">support@woodstack.ai</a> and we&rsquo;ll export it for you. Workspaces that don&rsquo;t convert stay read-only for 30 days.</p>
-              <span class="jp-ledger-meta">Dual-licensed GNU AGPLv3 + Commercial License</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Flexible Colorway Architecture (#colorways) -->
-        <div id="colorways" class="jp-colorway-band">
-          <div>
-            <div class="jp-eyebrow">One Mark &middot; Eight Colorways</div>
-            <h3 style="font-family:var(--jp-serif);font-size:26px;font-weight:400;margin:0 0 10px;">Choose your colorway at every layer.</h3>
-            <p style="margin:0;font-size:14px;color:var(--jp-ink-secondary);line-height:1.6;">
-              Developers set the default site colorway in one line, site owners choose their workspace look during setup or in Admin Console &rarr; Branding, and every board can select its own colorway theme independently.
-            </p>
-            <div class="cw-dot-nest cw-dot-nest-lg" data-cw-picker>
-              <button type="button" class="cw-dot-btn cw-dot-trigger" data-cw-trigger aria-haspopup="true" aria-expanded="false" aria-label="Change colorway">
-                <span class="cw-dot" data-cw-current-dot style="background:#EA580C"></span>
-              </button>
-              <div class="cw-dot-drawer" role="radiogroup" aria-label="Preview all eight colorways">
-                <button type="button" class="cw-dot-btn" role="radio" aria-checked="true" aria-label="Colorway option 1" data-cw-set="signal-orange"><span class="cw-dot" style="background:#EA580C"></span></button>
-                <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 2" data-cw-set="timber-pine"><span class="cw-dot" style="background:#2B6B2A"></span></button>
-                <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 3" data-cw-set="lagoon-teal"><span class="cw-dot" style="background:#0F766E"></span></button>
-                <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 4" data-cw-set="blueprint-cobalt"><span class="cw-dot" style="background:#0E5CAD"></span></button>
-                <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 5" data-cw-set="ochre-amber"><span class="cw-dot" style="background:#B45309"></span></button>
-                <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 6" data-cw-set="plum-iris"><span class="cw-dot" style="background:#8B2D8A"></span></button>
-                <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 7" data-cw-set="carbon-mono"><span class="cw-dot" style="background:#111318"></span></button>
-                <button type="button" class="cw-dot-btn" role="radio" aria-checked="false" aria-label="Colorway option 8" data-cw-set="coral-rose"><span class="cw-dot" style="background:#F43F5E"></span></button>
-              </div>
-            </div>
-          </div>
-
-          <div class="jp-code-card">
-            <div style="color:var(--accent-text);font-weight:700;">LIVE DEVELOPER &amp; SITE CONFIG</div>
-            <pre id="cwDevSnippet">&lt;!-- Marketing site (index.html) --&gt;
-&lt;html lang="en" data-accent="signal-orange"&gt;
-
-&lt;!-- Self-hosted Woodstack app (.env) --&gt;
-WOODSTACK_COLORWAY=signal-orange</pre>
-            <div id="cwActiveNote" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--jp-shoji-line);color:var(--jp-ink-secondary);font-family:var(--jp-sans);font-size:13px;">
-              WCAG AA contrast verified (5.22:1 AA &middot; hover 5.18:1) &mdash; updates mark, actions, gates, and agents together.
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =============================================================== -->
-    <!-- CHAPTER IV · CONTINUITY (#importers)                            -->
-    <!-- =============================================================== -->
-    <section id="importers" class="jp-section jp-section-warm">
-      <div class="jp-container">
-        <div class="jp-chapter-head">
-          <div class="jp-chapter-marker">
-            <div class="jp-chapter-num">IV &middot; Continuity</div>
-            <h2 class="jp-chapter-title">7 live file importers, ready today.</h2>
-          </div>
-          <p class="jp-chapter-copy">
-            Bring existing boards, tasks, owners, checklists, and due dates over without rewriting your workflow from scratch.
-          </p>
-        </div>
-
-        <div class="jp-importers-grid">
-          <a class="jp-importer-tile" href="https://woodstack.ai/switch-from-trello"><div class="jp-importer-head"><span class="jp-importer-mono">T</span><span class="jp-status jp-status-done">Live</span></div><span class="jp-importer-name">Trello</span><span class="jp-importer-fmt">JSON / CSV &middot; + covers</span></a>
-          <a class="jp-importer-tile" href="https://woodstack.ai/switch-from-asana"><div class="jp-importer-head"><span class="jp-importer-mono">A</span><span class="jp-status jp-status-done">Live</span></div><span class="jp-importer-name">Asana</span><span class="jp-importer-fmt">CSV / JSON</span></a>
-          <a class="jp-importer-tile" href="https://woodstack.ai/switch-from-monday"><div class="jp-importer-head"><span class="jp-importer-mono">m</span><span class="jp-status jp-status-done">Live</span></div><span class="jp-importer-name">monday.com</span><span class="jp-importer-fmt">XLSX / CSV</span></a>
-          <a class="jp-importer-tile" href="https://woodstack.ai/switch-from-jira"><div class="jp-importer-head"><span class="jp-importer-mono">J</span><span class="jp-status jp-status-done">Live</span></div><span class="jp-importer-name">Jira</span><span class="jp-importer-fmt">CSV / XLSX</span></a>
-          <a class="jp-importer-tile" href="https://woodstack.ai/switch-from-clickup"><div class="jp-importer-head"><span class="jp-importer-mono">C</span><span class="jp-status jp-status-done">Live</span></div><span class="jp-importer-name">ClickUp</span><span class="jp-importer-fmt">CSV / XLSX</span></a>
-          <a class="jp-importer-tile" href="https://woodstack.ai/switch-from-smartsheet"><div class="jp-importer-head"><span class="jp-importer-mono">S</span><span class="jp-status jp-status-done">Live</span></div><span class="jp-importer-name">Smartsheet</span><span class="jp-importer-fmt">XLSX / CSV</span></a>
-          <a class="jp-importer-tile" href="https://woodstack.ai/switch-from-airtable"><div class="jp-importer-head"><span class="jp-importer-mono">A</span><span class="jp-status jp-status-done">Live</span></div><span class="jp-importer-name">Airtable</span><span class="jp-importer-fmt">CSV / XLSX</span></a>
-          <div class="jp-importer-tile" style="background:var(--jp-paper);"><div class="jp-importer-head"><span class="jp-importer-mono">+</span><span style="font-family:var(--jp-mono);font-size:12px;color:var(--jp-ink-muted);">All tools</span></div><span class="jp-importer-name">Dry-run &amp; Undo</span><span class="jp-importer-fmt">Field mapping &middot; Direct OAuth on roadmap</span></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =============================================================== -->
-    <!-- CHAPTER V · STEWARDSHIP (#pricing)                              -->
-    <!-- =============================================================== -->
     <section id="pricing" class="jp-section">
       <div class="jp-container">
-        <div class="jp-chapter-head">
-          <div class="jp-chapter-marker">
-            <div class="jp-chapter-num">V &middot; Stewardship</div>
-            <h2 class="jp-chapter-title">Free in public beta. Built with the teams shaping it.</h2>
-          </div>
-          <p class="jp-chapter-copy">
-            Self-host free forever under GNU AGPLv3, run Woodstack Cloud free during public beta with no 30-day cliff, or lock in a Founding Team rate for 24 months after launch.
-          </p>
-        </div>
-
+        <h2 class="jp-chapter-title">Pricing</h2>
+            <div class="hero-trust lh-chips">
+              <span><span aria-hidden="true">✓</span> Free in public beta</span>
+              <span><span aria-hidden="true">✓</span> $25/mo Founding Team</span>
+              <span><span aria-hidden="true">✓</span> BYOAI (zero markup)</span>
+              <span><span aria-hidden="true">✓</span> 42 MCP tools</span>
+              <span><span aria-hidden="true">✓</span> Zero per-agent fees</span>
+              <span><span aria-hidden="true">✓</span> Cloud or Docker</span>
+            </div>
         <div class="jp-pricing-grid">
           <article class="jp-price-card">
-            <div class="jp-tatami-num" style="margin:0;">GNU AGPLv3 &middot; Community</div>
-            <h3 style="font-family:var(--jp-serif);font-size:24px;font-weight:400;margin:0;">Self-Hosted</h3>
-            <div class="jp-price-amount">$0 <span style="font-family:var(--jp-mono);font-size:12px;color:var(--jp-ink-muted);">forever</span></div>
-            <ul class="jp-price-list">
-              <li>Unlimited local boards, views &amp; 42 MCP tools</li>
-              <li>All 7 live file importers &amp; 8 colorways</li>
-              <li>BYOAI (zero markup) + Docker Compose</li>
-            </ul>
+            <h3>Self-host</h3>
+            <div class="jp-price-amount">$0 <span>forever</span></div>
+            <p>Run Woodstack with Docker under GNU AGPLv3.</p>
             <a href="#trial" class="jp-btn jp-btn-secondary">Self-host free</a>
           </article>
-
           <article class="jp-price-card">
-            <div class="jp-tatami-num" style="margin:0;">Public Beta &middot; No Credit Card</div>
-            <h3 style="font-family:var(--jp-serif);font-size:24px;font-weight:400;margin:0;">Cloud Beta</h3>
-            <div class="jp-price-amount">$0 <span style="font-family:var(--jp-mono);font-size:12px;color:var(--jp-ink-muted);">during beta</span></div>
-            <ul class="jp-price-list">
-              <li>Full Kanban, Gantt, Table &amp; Workload</li>
-              <li>Speak-to-Build, BYOAI &amp; 42 MCP tools</li>
-              <li>Agent Approval Gates &amp; Unified Audit Log</li>
-              <li>Automated daily encrypted backups</li>
-            </ul>
-            <a href="#trial" class="jp-btn jp-btn-secondary">Start free in Cloud Beta</a>
+            <h3>Cloud Beta</h3>
+            <div class="jp-price-amount">$0 <span>during beta</span></div>
+            <p>No credit card. Includes approval gates, audit log, and daily encrypted backups.</p>
+            <a href="#trial" class="jp-btn jp-btn-secondary">Start free</a>
           </article>
-
           <article class="jp-price-card jp-price-featured">
-            <div class="jp-tatami-num" style="margin:0;">Paid Plan &middot; First 50 Teams Only</div>
-            <h3 style="font-family:var(--jp-serif);font-size:24px;font-weight:400;margin:0;">Founding Team</h3>
-            <div class="jp-price-amount">$25 <span style="font-family:var(--jp-mono);font-size:12px;color:var(--jp-ink-muted);">/ workspace / mo</span></div>
-            <p style="margin:0;font-size:12.5px;color:var(--jp-ink-secondary);">Up to 10 human seats ($2.50/seat/mo at capacity) &middot; Rate locked 24 months after launch.</p>
-            <ul class="jp-price-list">
-              <li>Isolated single-tenant AWS cloud hosting</li>
-              <li>Unlimited AI agents over native MCP &amp; OAuth 2.1</li>
-              <li>Zero AI markup &middot; zero per-agent fees</li>
-              <li>Billed by Klopp US LLC via Stripe (card or invoice)</li>
-              <li>Priority support &amp; direct roadmap requests</li>
-            </ul>
-            <a href="#trial" class="jp-btn jp-btn-primary">Join as a Founding Team</a>
+            <h3>Founding Team</h3>
+            <div class="jp-price-amount">$25 <span>/ workspace / month</span></div>
+            <p>First 50 teams, up to 10 people. Rate locked for 24 months after launch.</p>
+            <a href="#trial" class="jp-btn jp-btn-primary">Choose Founding Team</a>
           </article>
         </div>
-
-        <div class="jp-pricing-notes">
-          <div class="jp-note-box">
-            <strong>Standard pricing after launch &amp; Founding math.</strong><br />
-            Team: $5/user/mo billed annually ($6 monthly) &middot; Business: $10/user/mo billed annually ($12 monthly) &middot; Enterprise On-Prem: Custom Commercial License.<br />
-            Founding Teams save up to <strong>$75/mo ($1,800 over 24 months)</strong> vs. Business, or <strong>$25/mo ($600)</strong> vs. Team. Adding an 11th seat moves to a standard plan only after admin confirmation.
-          </div>
-          <div class="jp-note-box">
-            <strong>Beta-to-launch guarantee.</strong><br />
-            Cloud Beta workspaces receive at least 30 days&rsquo; advance email notice before paid launch plus a fresh 30-day free trial. Need your data out? Email <a href="mailto:support@woodstack.ai" style="text-decoration:underline;color:var(--accent-text);">support@woodstack.ai</a> for export. Non-converting workspaces stay read-only for 30 days.
-          </div>
+        <p class="lh-guarantee">Cloud Beta teams get at least 30 days’ email notice before paid launch and a 30-day free trial, followed by 30 days read-only if they don’t subscribe.</p>
+        <div class="lh-faq">
+          <details>
+            <summary>How do I export my data?</summary>
+            <p>Email <a href="mailto:support@woodstack.ai">support@woodstack.ai</a> and we’ll export it.</p>
+          </details>
+          <details>
+            <summary>How does Founding Team billing work?</summary>
+            <p>Klopp US LLC bills by card or invoice through Stripe. Adding an 11th person switches to a standard plan only after an admin confirms.</p>
+          </details>
+          <details>
+            <summary>Which agent changes need approval?</summary>
+            <p>By default, writes from dedicated agent members wait for approval, except comments and live work updates. Trusted agents skip approval. A person can undo approved proposals.</p>
+          </details>
         </div>
       </div>
     </section>
 
-    <!-- =============================================================== -->
-    <!-- CHAPTER VI · BEGIN (#trial)                                     -->
-    <!-- =============================================================== -->
     <section id="trial" class="jp-section jp-section-warm">
       <div class="jp-container">
         <div class="jp-trial-grid">
-          <div class="space-y-4">
-            <div class="jp-chapter-marker" style="margin-bottom:20px;">
-              <div class="jp-chapter-num">VI &middot; Begin</div>
-              <h2 class="jp-chapter-title">Start free in the Woodstack public beta</h2>
-            </div>
-            <p class="jp-chapter-copy" style="margin-bottom:20px;">
-              Spin up a calm workspace in the cloud free during public beta, or self-host the Community edition free forever with Docker.
-            </p>
-            <ul class="jp-price-list" style="margin-bottom:24px;">
-              <li>Free during public beta &mdash; no credit card, no 30-day cliff</li>
-              <li>Optional Founding Team: $25/workspace/mo (up to 10 seats), locked 24 months</li>
-              <li>Zero per-agent fees and zero AI credit meters</li>
-              <li>Clear GNU AGPLv3 vs. Commercial Enterprise License guidance</li>
+          <div>
+            <h2 class="jp-chapter-title">Request a workspace</h2>
+            <ul class="jp-price-list">
+              <li>Free during public beta, no credit card.</li>
+              <li>Choose Founding Team or self-hosting in the form.</li>
             </ul>
-            <!-- Calm human + AI Stacky duo -->
-            <div style="padding-top:12px;">
-              <svg width="110" height="44" viewBox="0 0 130 56" aria-label="Human and AI Stacky teammates">
-                <g class="stacky-actor" transform="translate(38,52) scale(0.28)">
-                  <path d="M-3,-64 L-15,-30 L-19,0 M3,-64 L15,-30 L19,0 M0,-108 L-26,-88 L-22,-62 M0,-108 L26,-88 L32,-64" stroke="#111318" stroke-width="14" fill="none" stroke-linejoin="bevel"/>
-                  <polygon points="-16,-116 8,-116 18,-58 -6,-58" fill="#111318"/>
-                  <circle cx="0" cy="-144" r="15" fill="#111318"/>
-                </g>
-                <g class="stacky-actor" transform="translate(86,52) scale(0.28)">
-                  <path d="M-3,-64 L-15,-30 L-19,0 M3,-64 L15,-30 L19,0 M0,-108 L-26,-88 L-22,-62 M0,-108 L26,-88 L32,-64" stroke="#111318" stroke-width="14" fill="none" stroke-linejoin="bevel"/>
-                  <polygon points="-16,-116 8,-116 18,-58 -6,-58" fill="var(--ws-accent)"/>
-                  <circle cx="0" cy="-144" r="15" fill="#111318"/>
-                </g>
-              </svg>
-            </div>
           </div>
-
           <form id="trialForm" class="jp-trial-form" method="post" action="https://api.woodstack.ai/api/trial" novalidate>
             <div class="jp-field-row">
               <div class="jp-field">
@@ -1208,66 +737,16 @@ WOODSTACK_COLORWAY=signal-orange</pre>
     </section>
   </main>
 
-  <!-- =============================================================== -->
-  <!-- DARK SHOJI FOOTER (data-surface="dark" synced with colorway)    -->
-  <!-- =============================================================== -->
   <footer class="jp-footer" data-surface="dark" data-accent="signal-orange">
     <div class="jp-container">
-      <div class="jp-footer-grid">
-        <div>
-          <a class="jp-brand" href="#top" aria-label="Woodstack home" style="margin-bottom:12px;">
-            <svg class="ws-mark" viewBox="0 0 512 512" fill="none" aria-hidden="true">
-              <polygon class="ws-truss" points="35,96 109,96 164,287.3 219,96 293,96 327.2,214.9 290.2,343.6 256,224.7 201,416 127,416"/>
-              <polygon class="ws-signal" points="403,96 477,96 385,416 311,416"/>
-            </svg>
-            <span>Woodstack</span>
-          </a>
-          <p style="margin:0 0 12px;font-size:13.5px;color:var(--jp-dark-muted);max-width:340px;line-height:1.6;">
-            Open-source project management built for human and agent teams. Run on isolated AWS Cloud or self-host locally with Docker.
-          </p>
-          <a href="mailto:support@woodstack.ai" style="font-family:var(--jp-mono);font-size:12.5px;text-decoration:underline;color:#FFFFFF;">support@woodstack.ai</a>
-        </div>
-
-        <div>
-          <h4>Product</h4>
-          <div class="jp-footer-links">
-            <a href="#explainer">How it works</a>
-            <a href="#features">Features &amp; MCP</a>
-            <a href="#colorways">Colorways</a>
-            <a href="#importers">7 Live Importers</a>
-            <a href="#pricing">Pricing &amp; Self-Hosted</a>
-            <a href="#trial">Start Free in Cloud Beta</a>
-          </div>
-        </div>
-
-        <div>
-          <h4>Switch</h4>
-          <div class="jp-footer-links">
-            <a href="https://woodstack.ai/switch-from-trello">Switch from Trello</a>
-            <a href="https://woodstack.ai/switch-from-asana">Switch from Asana</a>
-            <a href="https://woodstack.ai/switch-from-monday">Switch from monday.com</a>
-            <a href="https://woodstack.ai/switch-from-jira">Switch from Jira</a>
-            <a href="https://woodstack.ai/switch-from-clickup">Switch from ClickUp</a>
-            <a href="https://woodstack.ai/switch-from-smartsheet">Switch from Smartsheet</a>
-            <a href="https://woodstack.ai/switch-from-airtable">Switch from Airtable</a>
-          </div>
-        </div>
-
-        <div>
-          <h4>Legal</h4>
-          <div class="jp-footer-links">
-            <a href="https://woodstack.ai/terms">Terms</a>
-            <a href="https://woodstack.ai/privacy">Privacy</a>
-            <a href="https://woodstack.ai/license">License</a>
-            <a href="https://woodstack.ai/subprocessors">Subprocessors</a>
-          </div>
-        </div>
-      </div>
-
-      <div class="jp-footer-bottom">
-        <span>&copy; 2026 Klopp US LLC d/b/a Woodstack. All rights reserved.</span>
-        <span>GNU AGPLv3 (Community) + Commercial Enterprise License</span>
-      </div>
+      <p>Stacky put the last card on the stack.</p>
+      <nav class="lh-footer-links" aria-label="Legal">
+        <a href="https://woodstack.ai/terms">Terms</a>
+        <a href="https://woodstack.ai/privacy">Privacy</a>
+        <a href="https://woodstack.ai/license">License</a>
+        <a href="https://woodstack.ai/subprocessors">Subprocessors</a>
+      </nav>
+      <p>Dual-licensed GNU AGPLv3 + Commercial License</p>
     </div>
   </footer>
 
@@ -1291,35 +770,6 @@ WOODSTACK_COLORWAY=signal-orange</pre>
           });
         });
       }
-
-      // Product views tab switcher
-      var tabs = document.querySelectorAll('[data-stage-tab]');
-      tabs.forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          var target = btn.getAttribute('data-stage-tab');
-          tabs.forEach(function (b) { b.setAttribute('aria-selected', b === btn ? 'true' : 'false'); });
-          document.querySelectorAll('.jp-stage-pane').forEach(function (pane) {
-            pane.hidden = pane.id !== 'pane-' + target;
-          });
-        });
-      });
-
-      // Interactive Approval Gate demo inside stage
-      var gateApprove = document.getElementById('stageGateApprove');
-      var gateHold = document.getElementById('stageGateHold');
-      var gateUndo = document.getElementById('stageGateUndo');
-      var gateActions = document.getElementById('stageGateActions');
-      var gateDone = document.getElementById('stageGateDone');
-      var gateStatus = document.getElementById('stageGateStatus');
-      function setStageGate(approved) {
-        gateActions.style.display = approved ? 'none' : 'flex';
-        gateDone.style.display = approved ? 'flex' : 'none';
-        gateStatus.textContent = approved ? '\u2713 Approved' : '! Waiting for human';
-        gateStatus.className = 'jp-status ' + (approved ? 'jp-status-ship' : 'jp-status-warn');
-      }
-      if (gateApprove) gateApprove.addEventListener('click', function () { setStageGate(true); });
-      if (gateHold) gateHold.addEventListener('click', function () { setStageGate(false); });
-      if (gateUndo) gateUndo.addEventListener('click', function () { setStageGate(false); });
 
     })();
   </script>
