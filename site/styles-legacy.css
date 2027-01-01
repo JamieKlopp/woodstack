@@ -2,7 +2,7 @@
 
    Woodstack Production Site — v2 Bright High-Contrast Light + Coral-Rose (#F43F5E)
 
-   Copyright 2026 Klopp US LLC. GNU AGPLv3 + Commercial Enterprise License.
+   Copyright 2026 Woodstack. GNU AGPLv3 + Commercial Enterprise License.
 
    ========================================================================== */
 
@@ -67,7 +67,6 @@
    timber-pine | lagoon-teal | blueprint-cobalt | plum-iris | carbon-mono.
    Only the W-Joinery Monogram's rising signal beam, accent UI, and primary buttons follow.
    The two lower mark bars stay Carbon #111318 (light) / White (dark).
-   Spec: /workspace/woodstack-marketing/FLEXIBLE-ACCENT-PALETTE.md
    ===================================================================== */
 :root,
 [data-accent="coral-rose"] {

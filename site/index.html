@@ -26,7 +26,7 @@
   <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="stylesheet" href="styles.css?v=20261231e" />
+  <link rel="stylesheet" href="styles.css?v=20270101a" />
   <style>.lh-shot{position:relative;aspect-ratio:1920/1200;overflow:hidden}.lh-shot .lh-shot-layer{position:absolute;inset:0;width:100%;height:100%;opacity:0}.lh-shot .lh-shot-layer.is-shown{opacity:1}</style>
 </head>
 <body>
@@ -43,7 +43,7 @@
         </a>
         <nav class="jp-nav-links" aria-label="Primary">
           <a href="#features">What it does</a>
-          <a href="#colorways">Colorways</a>
+          <a href="#product-views">Product</a>
           <a href="#pricing">Pricing</a>
         </nav>
       </div>
@@ -68,12 +68,10 @@
         <a href="#trial" class="jp-btn jp-btn-primary jp-btn-sm">Start free</a>
         <button id="mobileMenuBtn" type="button" class="jp-mobile-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="mobileDrawer">&#9776;</button>
       </div>
-      <!-- Stacky in the header. Figure geometry from the Joyful Line v3 character system
-           (/workspace/woodstack-design/splash-explorations/v3-joyful-line/chars-v3.mjs, agent role).
-           Decorative only; animated by assets/header-tweaks.js inside the free gap of the header. -->
+      <!-- Stacky in the header. Decorative only. -->
       <div class="hdr-stacky" data-hdr-stacky aria-hidden="true">
         <span class="st-shadow"></span>
-        <svg viewBox="-64 -190 128 196" width="21" height="32" focusable="false">
+        <svg viewBox="-64 -196 128 196" width="26.25" height="40" focusable="false">
           <g class="st-face">
             <g class="st-pose st-stand">
               <path d="M-3,-64 L-15,-30 L-19,0 M3,-64 L15,-30 L19,0 M0,-108 L-27,-89 L-22,-62 M0,-108 L28,-89 L35,-64" fill="none" stroke="var(--mark-bars, #111318)" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
@@ -107,7 +105,7 @@
 
     <nav id="mobileDrawer" class="jp-mobile-drawer" aria-label="Mobile navigation">
       <a href="#features">What it does</a>
-      <a href="#colorways">Colorways</a>
+      <a href="#product-views">Product</a>
       <a href="#pricing">Pricing</a>
       <a href="#trial" class="jp-btn jp-btn-primary" style="margin-top:8px;">Start free</a>
     </nav>
@@ -639,16 +637,6 @@
             <style>.lh-shot { display: none; }</style>
             <img class="lh-shot-noscript" src="/assets/screens/board-coral-rose.webp" alt="Woodstack Kanban board with columns, priorities, and assignees, in the Coral-Rose colorway" width="1920" height="1200" />
           </noscript>
-          <div id="colorways" class="lh-colorways" data-cw-picker role="radiogroup" aria-label="Choose colorway">
-              <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Signal Orange" title="Signal Orange" data-cw-set="signal-orange"><span class="lh-swatch-dot" style="background:#EA580C"></span></button>
-              <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Timber Pine" title="Timber Pine" data-cw-set="timber-pine"><span class="lh-swatch-dot" style="background:#2B6B2A"></span></button>
-              <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Lagoon Teal" title="Lagoon Teal" data-cw-set="lagoon-teal"><span class="lh-swatch-dot" style="background:#0F766E"></span></button>
-              <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Blueprint Cobalt" title="Blueprint Cobalt" data-cw-set="blueprint-cobalt"><span class="lh-swatch-dot" style="background:#0E5CAD"></span></button>
-              <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Ochre Amber" title="Ochre Amber" data-cw-set="ochre-amber"><span class="lh-swatch-dot" style="background:#B45309"></span></button>
-              <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Plum Iris" title="Plum Iris" data-cw-set="plum-iris"><span class="lh-swatch-dot" style="background:#8B2D8A"></span></button>
-              <button type="button" class="lh-swatch" role="radio" aria-checked="false" aria-label="Carbon Mono" title="Carbon Mono" data-cw-set="carbon-mono"><span class="lh-swatch-dot" style="background:#111318"></span></button>
-              <button type="button" class="lh-swatch" role="radio" aria-checked="true" aria-label="Coral-Rose" title="Coral-Rose" data-cw-set="coral-rose"><span class="lh-swatch-dot" style="background:#F43F5E"></span></button>
-          </div>
           <figcaption>Woodstack Kanban board, on desktop and mobile.</figcaption>
         </figure>
       </div>
@@ -840,13 +828,14 @@
         <a href="https://woodstack.ai/subprocessors">Subprocessors</a>
       </nav>
       <p>Dual-licensed GNU AGPLv3 + Commercial License</p>
+      <p class="lh-footer-copyright">&copy; 2026 Woodstack.</p>
     </div>
   </footer>
 
   <script src="colorways.js"></script>
   <script src="board-screens.js?v=20261231b"></script>
   <script src="assets/joyful-line.js"></script>
-  <script src="assets/header-tweaks.js?v=20261231e" defer></script>
+  <script src="assets/header-tweaks.js?v=20270101a" defer></script>
   <script src="/trial-submit.js"></script>
   <script>
     (function () {

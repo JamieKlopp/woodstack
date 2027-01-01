@@ -191,7 +191,7 @@
 
     function measure() {
       var hb = header.getBoundingClientRect();
-      var w = el.offsetWidth || 21;
+      var w = el.getBoundingClientRect().width || 26.25;
       var lb = left.getBoundingClientRect();
       var rb = actions.getBoundingClientRect().left;
       Array.prototype.forEach.call(actions.children, function (c) {
@@ -199,9 +199,10 @@
         if (r.width > 0 && r.left < rb) rb = r.left;
       });
       if (picker && !picker.hidden) rb = Math.min(rb, picker.getBoundingClientRect().left);
-      // 28px clearance also contains the padded 44px hover area.
-      var min = lb.right - hb.left + 28;
-      var max = rb - hb.left - 28 - w;
+      // Clearance contains the padded 44px hover area and the scaled shadow.
+      var clearance = Math.max(28, (44 - w) / 2 + 16);
+      var min = lb.right - hb.left + clearance;
+      var max = rb - hb.left - clearance - w;
       var mobile = window.innerWidth <= 820;
       var need = mobile ? 24 : 120;
       if (max - min < need) { lane = null; el.classList.remove('is-ready'); return; }
@@ -385,7 +386,15 @@
     if (reduceMotion && reduceMotion.addEventListener) reduceMotion.addEventListener('change', start);
   }
 
-  function boot() { initPicker(); initStacky(); }
+  // Keep old #colorways bookmarks working now that the lower picker is gone.
+  function legacyAnchor() {
+    if (location.hash !== '#colorways') return;
+    var product = document.getElementById('product-views');
+    if (product) product.scrollIntoView();
+  }
+  window.addEventListener('hashchange', legacyAnchor);
+
+  function boot() { initPicker(); initStacky(); legacyAnchor(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();
