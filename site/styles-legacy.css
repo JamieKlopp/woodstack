@@ -2427,17 +2427,17 @@ a.importer-tile:hover .importer-name {
 }
 
 .switch-note {
-  border-left: 3px solid var(--accent);
-  background: var(--accent-soft);
+  border: 1px solid #E4E4E7;
+  background: #FAF9F6;
   padding: 15px 18px;
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-  color: var(--ink);
+  border-radius: 6px;
+  color: #111318;
   font-size: 14.5px;
   line-height: 1.55;
   margin-top: 22px;
 }
 .switch-note a {
-  color: var(--accent-text);
+  color: #111318;
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -3340,10 +3340,6 @@ a.importer-tile:hover .importer-name {
   body.switch-page .pain-card h3,
   body.switch-page .stack-item h3 { margin: 3px 0 5px; }
   body.switch-page .switch-note { margin-top: 12px; padding: 11px 14px; font-size: 13.5px; }
-  body.switch-page #trello-price-change { margin-top: 12px; padding: 14px; }
-  body.switch-page #trello-price-change .founding-roi-lead { margin-bottom: 10px; }
-  body.switch-page #trello-price-change .founding-roi-grid { gap: 8px; }
-  body.switch-page #trello-price-change .roi-cell { padding: 9px 11px; }
   body.switch-page .proof-card figcaption { padding: 8px 12px; }
 
   body.switch-page .compare-table { font-size: 13px; min-width: 0; table-layout: fixed; }
@@ -3751,3 +3747,21 @@ html.jl-play .joyful-line:not(.is-live) .bcard-ship { opacity: 0; }
 
 /* Wrap long URLs in legal text on narrow screens */
 .legal-doc a, .legal-doc code { overflow-wrap: anywhere; }
+
+/* Moving from pages: short FAQ */
+.voice-faq { margin-top: 18px; border-top: 1px solid var(--border); max-width: 760px; }
+.voice-faq details { border-bottom: 1px solid var(--border); padding: 14px 0; }
+.voice-faq summary { cursor: pointer; font-weight: 600; }
+.voice-faq details p { margin: 10px 0 0; color: var(--ink-secondary); }
+.voice-faq a { text-decoration: underline; text-underline-offset: 2px; }
+
+.legal-back-to-top { margin: 24px 0 0; font-size: 13px; line-height: 1.5; }
+.legal-back-to-top a { color: var(--ink-secondary); text-decoration: underline; text-underline-offset: 2px; }
+.legal-back-to-top a:hover { color: var(--ink); }
+
+.footer-brand { max-width: 440px; }
+.footer-brand > p:not(.footer-contact) { text-wrap: balance; white-space: nowrap; }
+@media (max-width: 480px) {
+  .footer-brand { max-width: 100%; }
+  .footer-brand > p:not(.footer-contact) { white-space: normal; }
+}

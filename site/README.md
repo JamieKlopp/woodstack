@@ -1,42 +1,36 @@
-# Woodstack Marketing Site (`#05 Japandi · Coral-Rose`)
+# Woodstack marketing site
 
-Static, zero-CDN website implementing the **#05 Japandi** editorial layout with **Coral-Rose** (`coral-rose`) as the default colorway and all 8 **Woodstack Flexible Identity v2** colorways built in.
+Static website for Woodstack. The homepage uses Brand Kit v2: the W-Joinery Monogram, an unboxed Geist SemiBold wordmark, and Coral-Rose (coral-rose) as the default accent. All 8 colorways are available.
 
 ## Files
 
-- `index.html` — Complete landing page with inline 7-beat Joyful Line Stacky hero, interactive 5-tab workspace preview, Shoji Monograph chapters, colorway configurator, 7 live importers, pricing ledger, trial request form, and dark shoji footer.
-- `styles.css` — Japandi paper/joinery design tokens, all 8 canonical light + dark colorway definitions (including the Signal Orange light-hover white text AA fix, `5.18:1`), and responsive reduced-motion rules.
-- `colorways.js` — Developer and visitor colorway controller.
-- `assets/joyful-line.svg` & `assets/joyful-line.js` — Accent-adaptive 7-beat Joyful Line Stacky animation (works both inline and via external fetch).
+- index.html — Homepage with five sections: hero with the Joyful Line animation, product screenshot and colorway picker, what Woodstack does, pricing, and the signup form.
+- styles.css — Homepage styles, colorway tokens, and responsive rules.
+- styles-legacy.css — Styles for the Moving from pages and the legal pages.
+- colorways.js — Colorway controller for the homepage.
+- assets/joyful-line.js — Joyful Line animation controller. The animation is inline in index.html.
+- switch-from-* — Moving from pages for Trello, Asana, monday.com, Jira, ClickUp, Smartsheet, and Airtable.
+- terms, privacy, license, subprocessors — Legal pages.
 
 ## Developer Colorway Configuration
 
 Change the site default in one line using any of the 8 keys:
 
-- `signal-orange`
-- `timber-pine`
-- `lagoon-teal`
-- `blueprint-cobalt`
-- `ochre-amber`
-- `plum-iris`
-- `carbon-mono`
-- `coral-rose` *(default)*
+- coral-rose (default)
+- signal-orange
+- timber-pine
+- lagoon-teal
+- blueprint-cobalt
+- ochre-amber
+- plum-iris
+- carbon-mono
 
 Options (highest priority wins):
 
-1. URL query preview: `https://woodstack.ai/?colorway=lagoon-teal`
-2. Visitor preview selection in `sessionStorage` (`woodstack-site-colorway`)
-3. JavaScript config before `colorways.js`:
-   ```html
-   <script>
-     window.WOODSTACK_SITE_CONFIG = {
-       defaultColorway: 'timber-pine',
-       allowUrlOverride: true,
-       allowVisitorPicker: true,
-     };
-   </script>
-   ```
-4. `<meta name="woodstack-colorway" content="coral-rose">`
-5. `<html lang="en" data-accent="coral-rose">`
+1. URL query preview: https://woodstack.ai/?colorway=lagoon-teal
+2. Visitor preview selection in sessionStorage (woodstack-site-colorway)
+3. JavaScript config before colorways.js.
+4. meta name woodstack-colorway content coral-rose
+5. html data-accent coral-rose
 
-For self-hosted Woodstack app instances, set `WOODSTACK_COLORWAY=signal-orange` in `.env` (or choose a colorway during first-run setup or in **Admin Console → Branding**).
+For self-hosted Woodstack app instances, set WOODSTACK_COLORWAY in .env, or choose a colorway during first-run setup or in Admin Console, Branding.
