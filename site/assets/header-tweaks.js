@@ -145,13 +145,13 @@
   /* ---------------- Stacky in the header ---------------- */
   function initStacky() {
     var el = document.querySelector('[data-hdr-stacky]');
-    var header = document.querySelector('.jp-header');
+    var header = document.querySelector('.jp-header-inner');
     if (!el || !header) return;
     var left = header.querySelector('.jp-nav-left');
     var actions = header.querySelector('.jp-nav-actions');
     var picker = header.querySelector('[data-hdr-cw]');
 
-    var lane = null;        // { min, max } left positions, relative to header
+    var lane = null;        // { min, max } left positions, relative to the main header bar
     var x = 0, dir = 1;
     var pose = 'stand';
     var timer = null, raf = null;

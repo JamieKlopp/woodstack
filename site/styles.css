@@ -838,21 +838,23 @@ img, svg { display: block; max-width: 100%; }
 .lh-faq summary { font-family: var(--jp-sans); font-weight: 600; letter-spacing: -0.01em; }
 
 /* 1. Import tiles: initials in our own style, neutral colors only. */
+#importers { --import-grid-width: 100%; }
 .lh-import-tiles {
   list-style: none;
   margin: 14px 0 0;
   padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 10px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: var(--import-grid-width);
+  gap: 12px 8px;
 }
-.lh-import-tiles li { margin: 0; }
+.lh-import-tiles li { margin: 0; min-width: 0; display: flex; justify-content: center; }
 .lh-import-tile {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  width: 62px;
+  width: 100%;
   text-decoration: none !important;
   color: var(--jp-ink) !important;
   border-radius: 8px;
@@ -875,11 +877,10 @@ img, svg { display: block; max-width: 100%; }
 }
 .lh-import-tile:hover .lh-import-mono { border-color: var(--jp-ctrl-border); background: var(--jp-surface); }
 .lh-import-tile:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
-.lh-import-name { font-size: 11.5px; line-height: 1.2; color: var(--jp-ink-secondary); white-space: nowrap; }
-.lh-three .lh-import-note { margin: 14px 0 0; font-size: 12px; line-height: 1.45; color: var(--jp-ink-muted); max-width: 44ch; }
+.lh-import-name { max-width: 100%; text-align: center; font-size: 11.5px; line-height: 1.2; color: var(--jp-ink-secondary); white-space: nowrap; }
+.lh-three .lh-import-note { margin: 14px 0 0; font-size: 12px; line-height: 1.45; color: var(--jp-ink-muted); width: var(--import-grid-width); max-width: var(--import-grid-width); box-sizing: border-box; }
 @media (max-width: 800px) {
   .lh-import-tiles { gap: 12px 6px; }
-  .lh-import-tile { width: 64px; }
 }
 
 /* 3. Header colorway picker */
@@ -959,10 +960,11 @@ img, svg { display: block; max-width: 100%; }
 .hdr-cw-opt[aria-checked="true"] .hdr-cw-dot { box-shadow: 0 0 0 2px var(--jp-surface), 0 0 0 3.5px var(--jp-ink); }
 
 /* 4. Stacky in the header */
+.jp-header-inner { position: relative; }
 .hdr-stacky {
   position: absolute;
   left: 0;
-  bottom: 0;
+  bottom: 4px;
   width: 21px;
   height: 32px;
   pointer-events: none;

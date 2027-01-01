@@ -26,7 +26,7 @@
   <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="stylesheet" href="styles.css?v=20261231c" />
+  <link rel="stylesheet" href="styles.css?v=20261231d" />
   <style>.lh-shot{position:relative;aspect-ratio:1920/1200;overflow:hidden}.lh-shot .lh-shot-layer{position:absolute;inset:0;width:100%;height:100%;opacity:0}.lh-shot .lh-shot-layer.is-shown{opacity:1}</style>
 </head>
 <body>
@@ -68,6 +68,35 @@
         <a href="#trial" class="jp-btn jp-btn-primary jp-btn-sm">Start free</a>
         <button id="mobileMenuBtn" type="button" class="jp-mobile-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="mobileDrawer">&#9776;</button>
       </div>
+      <!-- Stacky in the header. Figure geometry from the Joyful Line v3 character system
+           (/workspace/woodstack-design/splash-explorations/v3-joyful-line/chars-v3.mjs, agent role).
+           Decorative only; animated by assets/header-tweaks.js inside the free gap of the header. -->
+      <div class="hdr-stacky" data-hdr-stacky aria-hidden="true">
+        <svg viewBox="-64 -190 128 196" width="21" height="32" focusable="false">
+          <g class="st-face">
+            <g class="st-pose st-stand">
+              <path d="M-3,-64 L-15,-30 L-19,0 M3,-64 L15,-30 L19,0 M0,-108 L-27,-89 L-22,-62 M0,-108 L28,-89 L35,-64" fill="none" stroke="var(--mark-bars, #111318)" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
+              <polygon points="20,-116 -4,-116 -20,-58 4,-58" fill="var(--ws-accent, #F43F5E)"/>
+              <circle cx="0" cy="-144" r="15" fill="var(--mark-bars, #111318)"/>
+            </g>
+            <g class="st-pose st-walk-a">
+              <path d="M-4,-63 L-24,-30 L-40,-2 M2,-63 L24,-31 L30,0 M4,-106 L-24,-90 L-42,-74 M6,-106 L35,-96 L56,-104" fill="none" stroke="var(--mark-bars, #111318)" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
+              <polygon points="25.9,-112.3 2.1,-115.7 -21.9,-58.7 1.9,-55.3" fill="var(--ws-accent, #F43F5E)"/>
+              <circle cx="10" cy="-142" r="15" fill="var(--mark-bars, #111318)"/>
+            </g>
+            <g class="st-pose st-walk-b">
+              <path d="M-4,-63 L16,-31 L24,0 M2,-63 L-20,-30 L-36,-2 M4,-106 L-22,-96 L-40,-104 M6,-106 L30,-90 L44,-74" fill="none" stroke="var(--mark-bars, #111318)" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
+              <polygon points="25.9,-112.3 2.1,-115.7 -21.9,-58.7 1.9,-55.3" fill="var(--ws-accent, #F43F5E)"/>
+              <circle cx="10" cy="-142" r="15" fill="var(--mark-bars, #111318)"/>
+            </g>
+            <g class="st-pose st-dance">
+              <path d="M-4,-60 L-24,-30 L-28,0 M2,-60 L22,-28 L26,0 M-2,-103 L-33,-118 L-44,-142 M2,-103 L33,-122 L46,-146" fill="none" stroke="var(--mark-bars, #111318)" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
+              <polygon points="20,-109.6 -4,-110.4 -22,-54.4 2,-53.6" fill="var(--ws-accent, #F43F5E)"/>
+              <circle cx="2" cy="-138" r="15" fill="var(--mark-bars, #111318)"/>
+            </g>
+          </g>
+        </svg>
+      </div>
     </div>
 
     <nav id="mobileDrawer" class="jp-mobile-drawer" aria-label="Mobile navigation">
@@ -76,35 +105,6 @@
       <a href="#pricing">Pricing</a>
       <a href="#trial" class="jp-btn jp-btn-primary" style="margin-top:8px;">Start free</a>
     </nav>
-    <!-- Stacky in the header. Figure geometry from the Joyful Line v3 character system
-         (/workspace/woodstack-design/splash-explorations/v3-joyful-line/chars-v3.mjs, agent role).
-         Decorative only; animated by assets/header-stacky.js inside the free gap of the header. -->
-    <div class="hdr-stacky" data-hdr-stacky aria-hidden="true">
-      <svg viewBox="-64 -190 128 196" width="21" height="32" focusable="false">
-        <g class="st-face">
-          <g class="st-pose st-stand">
-            <path d="M-3,-64 L-15,-30 L-19,0 M3,-64 L15,-30 L19,0 M0,-108 L-27,-89 L-22,-62 M0,-108 L28,-89 L35,-64" fill="none" stroke="var(--mark-bars, #111318)" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
-            <polygon points="20,-116 -4,-116 -20,-58 4,-58" fill="var(--ws-accent, #F43F5E)"/>
-            <circle cx="0" cy="-144" r="15" fill="var(--mark-bars, #111318)"/>
-          </g>
-          <g class="st-pose st-walk-a">
-            <path d="M-4,-63 L-24,-30 L-40,-2 M2,-63 L24,-31 L30,0 M4,-106 L-24,-90 L-42,-74 M6,-106 L35,-96 L56,-104" fill="none" stroke="var(--mark-bars, #111318)" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
-            <polygon points="25.9,-112.3 2.1,-115.7 -21.9,-58.7 1.9,-55.3" fill="var(--ws-accent, #F43F5E)"/>
-            <circle cx="10" cy="-142" r="15" fill="var(--mark-bars, #111318)"/>
-          </g>
-          <g class="st-pose st-walk-b">
-            <path d="M-4,-63 L16,-31 L24,0 M2,-63 L-20,-30 L-36,-2 M4,-106 L-22,-96 L-40,-104 M6,-106 L30,-90 L44,-74" fill="none" stroke="var(--mark-bars, #111318)" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
-            <polygon points="25.9,-112.3 2.1,-115.7 -21.9,-58.7 1.9,-55.3" fill="var(--ws-accent, #F43F5E)"/>
-            <circle cx="10" cy="-142" r="15" fill="var(--mark-bars, #111318)"/>
-          </g>
-          <g class="st-pose st-dance">
-            <path d="M-4,-60 L-24,-30 L-28,0 M2,-60 L22,-28 L26,0 M-2,-103 L-33,-118 L-44,-142 M2,-103 L33,-122 L46,-146" fill="none" stroke="var(--mark-bars, #111318)" stroke-width="13.5" stroke-linecap="butt" stroke-linejoin="bevel"/>
-            <polygon points="20,-109.6 -4,-110.4 -22,-54.4 2,-53.6" fill="var(--ws-accent, #F43F5E)"/>
-            <circle cx="2" cy="-138" r="15" fill="var(--mark-bars, #111318)"/>
-          </g>
-        </g>
-      </svg>
-    </div>
   </header>
 
   <main id="top">
@@ -840,7 +840,7 @@
   <script src="colorways.js"></script>
   <script src="board-screens.js?v=20261231b"></script>
   <script src="assets/joyful-line.js"></script>
-  <script src="assets/header-tweaks.js?v=20261231c" defer></script>
+  <script src="assets/header-tweaks.js?v=20261231d" defer></script>
   <script src="/trial-submit.js"></script>
   <script>
     (function () {
